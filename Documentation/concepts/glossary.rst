@@ -323,8 +323,8 @@ it.
       that carries the ``shirudo`` executable, the initial BPF certificate
       ``keys/cert.der``, the config verification certificates and the
       bootstrap settings. The UKI's initrd names its root hash, so the
-      measured boot covers it. Every executable on it gains runtime
-      authority when it runs. See :doc:`/internals/config-images`.
+      measured boot covers it. Every executable of its ``usr/bin`` gains
+      runtime authority when it runs. See :doc:`/internals/config-images`.
 
    seal
       The BPF LSM programs from :src:`bpf/seal.c` that protect shirudo's

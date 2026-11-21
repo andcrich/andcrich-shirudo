@@ -46,9 +46,9 @@ Two images
 The runtime image carries what may execute and what decides trust. The
 UKI's bootstrap settings name its exact root hash, so no other image can
 take its place, and no signature is involved. It is mounted at
-``/run/shirudo/runtime`` with ``ro,nodev,nosuid``. Every executable on it
-is eligible for runtime authority, which is why a config image, however
-validly signed, can never be one.
+``/run/shirudo/runtime`` with ``ro,nodev,nosuid``. Every executable of its
+``usr/bin`` is eligible for runtime authority, which is why a config
+image, however validly signed, can never be one.
 
 The config image carries what may change during a boot. A CMS signature
 over its root hash authorizes it, so the operator can sign a new one at

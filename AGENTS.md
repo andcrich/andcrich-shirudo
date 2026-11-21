@@ -275,9 +275,12 @@ one usually still compiles and passes tests.
   signed upatches and binds the register. Mounts and pins live under `/run`
   across switch-root. The root service uses the verified runtime and adopts
   the pending initrd event. Missing images or settings are errors. No mode
-  selector, executable inode identity or unsealed fallback may be added.
+  selector, executable identity outside the verified runtime or unsealed
+  fallback may be added.
 - **Seal labels mark targets, not caller authority.** Only successful exec
-  from the authenticated runtime grants the committed task mark. Fork inherits
+  of an executable the bootstrap bound from the authenticated runtime's
+  `usr/bin` grants the committed task mark, and a task that holds it keeps
+  it across exec of another file of that runtime. Fork inherits
   it, successful exec re-evaluates it and failed exec preserves it. Writable
   state retains its seal xattrs; runtime and config files use dm-verity. Only
   an authorized caller may set or remove the exact seal xattr. Both rename

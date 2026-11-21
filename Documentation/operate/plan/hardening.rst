@@ -180,9 +180,9 @@ Boot chain
        register.
      - no: ``shirudo status`` and attestation show it
    * - Only shirudo's own executables on the runtime image
-     - Every executable on the runtime image runs with shirudo's
-       authority. Never add a shell, a debugger or an interpreter with
-       ``--extra-binary``.
+     - Every executable in ``usr/bin`` of the runtime image runs with
+       shirudo's authority. Never add a shell, a debugger or an
+       interpreter with ``--extra-binary``.
      - no
 
 TPM

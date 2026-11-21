@@ -154,9 +154,10 @@ How the parts depend on each other
 
 Runtime authority ties the kernel and userspace parts together. A task
 has it when it carries a mark in the task map that both BPF objects
-share. It gets the mark by a successful exec of a file on the runtime
-image, or, as the initrd's ``init`` process, from a seed ``init`` writes
-before it freezes the map. Every guard that lets shirudo do what it
+share. It gets the mark by a successful exec of an executable the
+bootstrap bound from the runtime image's ``usr/bin``, or, as the initrd's
+``init`` process, from a seed ``init`` writes before it freezes the map.
+Every guard that lets shirudo do what it
 refuses to everyone else asks for that mark, not for a user ID, a
 capability or an executable path.
 
@@ -177,6 +178,28 @@ Delivery runs in one direction. The operator publishes to an OCI
 registry, and a target timer pulls, verifies and loads. A ``.upatch``
 copied to the target by any other means loads through the same path.
 shirudo has no push transport and no fleet state.
+
+Authenticated runtime entry
+---------------------------
+
+Runtime services start ``/run/shirudo/runtime/usr/bin/shirudo`` directly.
+A runtime image holds static executables only, so it carries no program
+interpreter and no shared library (see :doc:`/reference/cli/gen-tools`).
+
+The exec check grants the full shirudo role only on exec of an executable
+the bootstrap bound from the image's ``usr/bin``. Any other file of the
+image, and any file outside it, gets none.
+
+The bootstrap binds the entry after it creates the final runtime mapping:
+the mapping's device number, its disk sequence and the inodes of the
+regular executables of its ``usr/bin``, ``usr/bin/shirudo`` first, go into
+``shirudo_rt_ent``, a versioned one-slot map. At most 16 executables are
+bound; a symlink, a directory or a non-executable file is not.
+The map is read-only to BPF programs. Only the bootstrap may open it
+writable, and it freezes the map after the one installation. An empty,
+malformed or mismatched binding grants no role. Executable mappings of a
+trusted task must come from the bound runtime, and the boot completion
+and runtime configuration paths check the binding again.
 
 Where to read more
 ------------------

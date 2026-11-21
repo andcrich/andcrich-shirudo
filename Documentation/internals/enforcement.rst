@@ -86,6 +86,11 @@ The objects share eight maps, which ``init`` hands from ``bpf2`` to
      - ``config_roots``
      - Task storage with the config root an authorized task expects to
        map next.
+   * - ``shirudo_rt_ent``
+     - ``runtime_entry_v1``
+     - The bound runtime: the device number and disk sequence of its
+       mapping and the inodes of the executables of its ``usr/bin``, at
+       most 16. Read-only to programs.
    * - ``shirudo_tamper``
      - ``tamper``
      - One counter per refusal point, see :doc:`/security/tamper-counters`.
@@ -96,7 +101,8 @@ The objects share eight maps, which ``init`` hands from ``bpf2`` to
 
 ``init`` freezes every one of them against userspace writes except
 ``shirudo_roots``, which an authorized task writes before each config
-mapping. ``bpf2`` also keeps ``shirudo_mnt_rec`` for the bpffs
+mapping, and ``shirudo_rt_ent``, which the bootstrap writes once, after
+it creates the final runtime mapping, and then freezes. ``bpf2`` also keeps ``shirudo_mnt_rec`` for the bpffs
 mount it records, and ``seal`` keeps its scratch buffer and
 ``seal_dir_marks``, the inode storage of its marks on files and
 directories.
@@ -234,8 +240,8 @@ order:
 #. Seed the bootstrap mark for its own process through a pidfd, freeze
    ``shirudo_tasks``, ``shirudo_devices``, ``shirudo_tamper``,
    ``shirudo_task_policy``, ``shirudo_sock_policy`` and
-   ``shirudo_integrity``, and pin them with ``shirudo_roots``. Pin the
-   identity map.
+   ``shirudo_integrity``, and pin them with ``shirudo_roots`` and
+   ``shirudo_rt_ent``, which stay unfrozen. Pin the identity map.
 #. Attach ``task_prctl``, ``bprm_check_security``, ``inode_rmdir``,
    ``inode_rename``, ``inode_mkdir``, ``inode_symlink``, ``inode_link``,
    ``kernel_load_data``, ``kernel_read_file`` and ``locked_down``.
@@ -347,9 +353,10 @@ Hooks in bpf2
        ``.bpf``)
      - Closed: no frozen keyring serial refuses every load, uncounted.
    * - ``lsm/bpf_map``
-     - Every map descriptor to a task without authority.
+     - Every map descriptor to a task without authority, and a writable
+       descriptor of ``shirudo_rt_ent`` to every task but the bootstrap.
      - ``EACCES``: ``MapFdWrite`` (writable), ``ObjGet``
-       (read-only)
+       (read-only); ``shirudo_rt_ent`` uncounted
      - Closed.
    * - ``lsm/bpf_prog``
      - An XDP program descriptor to a task without authority, including
@@ -504,7 +511,9 @@ Hooks in seal
      - Cannot decide
    * - ``lsm.s/bprm_check_security``
      - Stages the mark candidate: trusted when the file is a direct, not
-       overlay, inode on a recorded runtime device. Refuses a trusted
+       overlay, inode on the bound runtime device that is one of the
+       ``usr/bin`` executables in ``shirudo_rt_ent``, or any direct file
+       of that device when the task holds authority. Refuses a trusted
        candidate that is traced, shares its ``fs_struct`` with another
        process or has a seccomp filter.
      - ``EACCES``: ``ExecTraced``, ``ExecShared``;

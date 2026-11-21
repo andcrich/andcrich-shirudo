@@ -176,9 +176,9 @@ the operator did not sign.
 The mark authorizes a process, not a person. Root can still run the
 runtime binary, and that process acts with authority within what its
 commands do: ``shirudo upatch map`` run by root reads upatch maps, and
-without ``--peek`` it drains a serializer-backed map. Every executable on
-the runtime image gets the same authority, so the image must hold only
-what is meant to have it, and no shells, interpreters or debuggers.
+without ``--peek`` it drains a serializer-backed map. Every executable in
+``usr/bin`` of the runtime image gets the same authority, so it must hold
+only what is meant to have it, and no shells, interpreters or debuggers.
 :doc:`/internals/seal` explains the marks and labels in detail.
 
 Agentless target

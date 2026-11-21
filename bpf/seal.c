@@ -755,6 +755,7 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 	     struct linux_binprm *bprm, int ret)
 {
 	struct task_struct *task = bpf_get_current_task_btf();
+	struct sb_id *id = shirudo_policy();
 	struct task_authority *authority;
 	struct seal_scratch *scratch;
 	struct task_policy *policy;
@@ -766,7 +767,7 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 
 	if (ret)
 		return ret;
-	if (!shirudo_policy())
+	if (!id)
 		return -EACCES;
 	scratch = seal_scratch_get(task);
 	if (!scratch)
@@ -785,7 +786,8 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 	policy->candidate |= value;
 	real_inode = bpf_real_data_inode(bprm->file);
 	trusted = real_inode == BPF_CORE_READ(bprm, file, f_inode) &&
-		  shirudo_file_runtime(bprm->file);
+		  shirudo_file_runtime_entry(bprm->file,
+					     shirudo_task_is_self(id));
 	if (trusted && BPF_CORE_READ(task, ptrace))
 		return shirudo_tamper_deny(TAMPER_EXEC_TRACED, -EACCES);
 	if (trusted && (BPF_CORE_READ(bprm, unsafe) & LSM_UNSAFE_SHARE))

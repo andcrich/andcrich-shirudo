@@ -59,7 +59,10 @@ when all of these hold:
 - the file is a direct inode, not an overlay copy: the real data inode
   the kernel reports for the file is the file's own inode;
 - the inode is on a read-only superblock whose block device is recorded
-  as the runtime device, with the same device number and disk sequence;
+  as the runtime device, with the same device number and disk sequence,
+  and is the device the bootstrap bound in ``shirudo_rt_ent``;
+- the inode is one of the executables of that device's ``usr/bin`` the
+  bootstrap bound, or the task already holds authority;
 - the task is not traced;
 - no other process shares the task's root and working directory;
 - the task has no seccomp filter.
@@ -73,7 +76,8 @@ before the exec would control the trusted process.
 Figure 1 shows the states of a task's mark and what moves a task
 between them. ``lsm.s/bprm_committed_creds`` commits the candidate when
 an exec succeeds, so that every successful exec replaces the mark: a
-runtime file gives a fresh one, any other file none. A failed exec
+bound executable gives a fresh one, another file of the runtime image
+keeps the one a task holds, and any other file gives none. A failed exec
 never reaches that hook and changes nothing. ``lsm/task_alloc`` gives
 every child its parent's state.
 
@@ -146,10 +150,12 @@ when its root hash equals the runtime root the UKI authenticated, which
 ``init`` froze in the identity map. :doc:`config-images` explains the
 images.
 
-Every executable on the runtime image is equally eligible. The image
-holds the ``shirudo`` binary and any ``--extra-binary`` the operator
-added, all static; each extra binary is a further holder of runtime
-authority.
+Every executable of the runtime image's ``usr/bin`` is equally
+eligible: the ``shirudo`` binary and any ``--extra-binary`` the operator
+added, all static. Each extra binary is a further holder of runtime
+authority. The bootstrap binds them by inode, at most 16, after it
+creates the final runtime mapping, and no other file of the image
+starts a task with authority.
 
 Bootstrap seed
 ~~~~~~~~~~~~~~

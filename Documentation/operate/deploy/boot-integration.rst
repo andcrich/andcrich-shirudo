@@ -205,9 +205,10 @@ Build the runtime image
    and the drop-in of Figure 1, prints the root hash on standard output
    and the runtime invocation on standard error.
 
-   Every executable on the runtime image runs with shirudo's authority.
-   Add one with ``--extra-binary`` only when it should have that
-   authority, and never add a shell or an interpreter.
+   Every executable in ``usr/bin`` of the runtime image runs with
+   shirudo's authority, and ``--extra-binary`` puts one there. Add one
+   only when it should have that authority, and never add a shell or an
+   interpreter.
 
 3. Read the runtime root hash:
 

@@ -395,6 +395,10 @@ by ``BPF_OBJ_GET`` (``ObjGet``). Directories stay listable.
        :doc:`/security/integrity-counters`.
    * - ``task_authority``, ``config_roots``
      - Task storage maps of runtime authority and expected config roots.
+   * - ``runtime_entry_v1``
+     - Map ``shirudo_rt_ent``: the runtime mapping and the executables of
+       its ``usr/bin`` that the bootstrap bound, frozen after that one
+       write.
    * - ``unlink_grant``
      - Per-task permission to remove pins in one open upatch directory.
    * - ``task_policy``, ``socket_policy``

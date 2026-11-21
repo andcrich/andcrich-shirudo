@@ -495,6 +495,11 @@ signed config image.
        ``init`` refuses the trusted set and names the certificate,
        ``.bpf`` stays empty and the target runs without enforcement.
        Runs in the signer-algorithm VM
+   * - ``t5011-runtime-entry``
+     - The runtime entry binding: a fresh full role only on exec of a
+       bound ``usr/bin`` executable on the exact frozen device, one
+       installation that refuses an overwrite, and refusal of symlinks,
+       directories and wrong devices
    * - ``t5100-verity-stage``
      - A new signer may be staged without live enrollment, activation or
        measurement; same-boot init leaves it staged and cancellation is
