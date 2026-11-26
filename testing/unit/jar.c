@@ -4,7 +4,7 @@
 #include <errno.h>
 #include <string.h>
 
-#include "tools/shirudo-build/jar.h"
+#include "util/jar.h"
 #include "unit.h"
 
 /* Jars python3's zipfile wrote: a manifest and one class each. */

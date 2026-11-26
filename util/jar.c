@@ -15,7 +15,7 @@
 #include <shirudo/string.h>
 
 #include "jar.h"
-#include "util/malloc.h"
+#include "malloc.h"
 
 #define ZIP_END_SIG		0x06054b50u
 #define ZIP_END_LEN		22u

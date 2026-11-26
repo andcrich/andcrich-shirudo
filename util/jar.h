@@ -2,11 +2,11 @@
 /*
  * Copyright (c) 2026 Authors of shirudo
  *
- * What the builder checks of a jar before it signs it as a Java agent.
+ * The manifest attributes of a jar that make it a Java agent.
  */
 
-#ifndef SHIRUDO_BUILD_JAR_H
-#define SHIRUDO_BUILD_JAR_H
+#ifndef SHIRUDO_UTIL_JAR_H
+#define SHIRUDO_UTIL_JAR_H
 
 #include <stddef.h>
 
@@ -21,4 +21,4 @@
  */
 int jar_premain_class(const __u8 *jar, size_t len) __must_check;
 
-#endif /* SHIRUDO_BUILD_JAR_H */
+#endif /* SHIRUDO_UTIL_JAR_H */

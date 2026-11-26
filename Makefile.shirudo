@@ -243,6 +243,7 @@ UTIL_SRCS := \
     util/xdp.c \
     util/measured.c \
     util/java_agent.c \
+    util/jar.c \
     util/keyring.c \
     util/keys.c \
     util/identity.c \
@@ -356,7 +357,6 @@ BUILD_SRCS := \
     tools/shirudo-build/shirudo-build.c \
     tools/shirudo-build/compile.c \
     tools/shirudo-build/package.c \
-    tools/shirudo-build/jar.c \
     tools/shirudo-build/vmlinux.c \
     tools/shirudo-build/bpm-build.c \
     tools/shirudo-build/bpm-publish.c \
@@ -571,7 +571,7 @@ tools/shirudo-build/shirudo-build: $(BUILD_OBJS) $(SIGN_OBJ) util/config_image.o
                                    util/upatch_rodata.o util/format.o \
                                    util/bpm_tree.o util/bpm_tree_overlap.o \
                                    util/chain_history.o util/options.o \
-                                   util/help.o util/similar.o \
+                                   util/help.o util/similar.o util/jar.o \
                                    util/kernel_release.o $(VERSION_OBJ) \
                                    $(LIBBPF_A)
 	@printf '  LD      $@\n'
@@ -1129,10 +1129,6 @@ $(UNIT_LIB): $(UTIL_OBJS) $(VERSION_OBJ)
 # object the program is built from.
 build/unit/quote_check: UNIT_OBJS := tools/quote-check/row.o
 build/unit/quote_check: tools/quote-check/row.o
-
-# The same for the builder's jar check.
-build/unit/jar: UNIT_OBJS := tools/shirudo-build/jar.o
-build/unit/jar: tools/shirudo-build/jar.o
 
 UNIT_COVERAGE_CFLAGS = $(if $(filter --coverage,$(CFLAGS)),-DUNIT_GCOV)
 

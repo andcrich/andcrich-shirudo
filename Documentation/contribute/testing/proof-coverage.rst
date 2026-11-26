@@ -1963,7 +1963,7 @@ a proof covers.
        through the emitters the proofs cover
    * - :src:`util/loader.c`
      - Data only: the embedded BPF objects
-   * - :src:`tools/shirudo-build/jar.c`
+   * - :src:`util/jar.c`
      - The builder's check of a jar the operator hands it, which reads
        the zip directory and has zlib inflate the manifest. The ``jar``
        unit cases run it on every truncation and every byte flip of a
@@ -2018,7 +2018,7 @@ server's answer: ``bpm-oci-token`` takes every outcome of
 ``json_parse()`` its contract allows, as parsing 17 bytes of any value
 outgrew 6 GB, and the ``bpm_oci`` unit cases and the ``oci-http`` fuzz
 target read real answers. The zip directory walk of
-``jar_premain_class()`` in :src:`tools/shirudo-build/jar.c` has neither
+``jar_premain_class()`` in :src:`util/jar.c` has neither
 a fuzz target nor a proof; its unit cases cut and flip a jar byte by
 byte.
 
