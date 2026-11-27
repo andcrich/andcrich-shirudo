@@ -15,7 +15,7 @@ for which inputs, the source files no proof reads and the parsers no
 proof covers yet. The :ref:`Specifications <existing-proof-specifications>`
 section explains where the properties come from. :doc:`proofs`
 explains how to run and write them. CI
-runs every proof after a push to main but the CBMC proofs
+runs every proof every night on main but the CBMC proofs
 :src:`testing/proofs/cbmc/ci-skip.list` names, which take hours each:
 only a run a developer starts checks those.
 

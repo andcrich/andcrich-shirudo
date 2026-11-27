@@ -66,7 +66,7 @@ make proofs-cbmc CHANGED=origin/main..HEAD       # changed C
 make proofs-lean4                                # algorithm models
 ```
 
-The Proofs workflow runs after a push to main. Before sending a change,
+The Proofs workflow runs every night on main. Before sending a change,
 run the proofs that cover it. `testing/proofs/kani/proofs.list` selects
 Kani harnesses, and `testing/proofs/cbmc/proofs.list` selects the two
 remaining C harnesses. Both runners save a failed proof's output under
