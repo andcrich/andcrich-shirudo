@@ -1258,7 +1258,7 @@ Coverage by area
        ``t6140``
    * - Signing keys and the trusted set
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t2005``,
-       ``t5003``. Unit: ``io``
+       ``t5003``. Unit: ``crypto_openssl``, ``io``
    * - TPM register
      - ``t4001``, ``t4003``, ``t4101``, ``t4102``, ``t4103``,
        ``t6125``, ``t6128``, ``t6143``, ``t6144``. Unit: ``chain``

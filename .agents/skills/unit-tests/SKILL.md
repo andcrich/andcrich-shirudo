@@ -92,6 +92,10 @@ The tree has no mocking library. These are its ways:
   `drop_fixtures()` in `testing/unit/sysinfo.c`). An anonymous file is
   a `memfd_create()`. `testing/unit/archive_test.h` writes a `.bee`
   archive into a descriptor with `archive_write()`.
+- Certificates and signatures. `testing/unit/cert_test.h` makes a key
+  of the algorithm a case names with its self-signed certificate,
+  `test_signer_new()`, and a detached CMS signature under it,
+  `test_sign()`.
 - A path the code opens itself. Prefer a function that takes the path
   or a directory descriptor and test that. Where the code opens a fixed
   path, or a failure must happen that the kernel does not give on
