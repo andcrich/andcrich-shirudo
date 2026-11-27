@@ -577,6 +577,27 @@ Action
    Fix the requirement, see :doc:`/operate/plan/system-requirements`, and
    reboot. :doc:`/operate/deploy/initialize` describes the init runs.
 
+``keys: <certificate> is <algorithm>; shirudo accepts only ML-DSA-87``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Meaning
+   A trusted set holds a certificate whose key is not ML-DSA-87: the
+   runtime image's ``keys/cert.der``, or a signer under ``keys/trusted``
+   of the config image. The whole set is refused. In the initrd ``init``
+   then fails with ``init: BPF keyring initialization failed: Key was
+   rejected by service`` before it enrolls a certificate, and the target
+   runs without enforcement. ``shirudo image update`` refuses such a
+   config and changes nothing.
+
+Causes
+   The image was built with a certificate that ``shirudo genkey`` did
+   not make, an RSA or ECDSA one or one of a smaller ML-DSA parameter
+   set.
+
+Action
+   Build the image again with ML-DSA-87 certificates only and boot it,
+   see :doc:`/operate/maintain/keys`.
+
 ``init: boot-restore failed; further changes and attestation remain blocked``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

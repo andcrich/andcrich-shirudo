@@ -316,7 +316,10 @@ a Python companion with the same stem, such as
 
 ``t4003`` and ``t4004`` carry operator numbers but test the register
 before ``init``. They skip on the build host and run in a separate VM
-that the ``tpm`` family boots without the production initrd.
+that the ``tpm`` family boots without the production initrd. ``t5010``
+is the second of the kind: it checks that ``init`` refuses a boot config
+that vouches for a signer whose key is not ML-DSA-87, and runs in a
+separate VM that the ``image`` family boots with such a config.
 
 ``t9109`` to ``t9114`` carry target numbers but run on the host:
 :src:`testing/end2end/host.sh` runs them after node A's suite, ``t9109``,

@@ -190,8 +190,9 @@ signed config image.
    * - ``t2003-keys-set``
      - The trusted set and its digest, revoked certificates left out,
        ``attest predict`` agreement, signatures accepted from either
-       active signer and refused after that signer is revoked, and
-       non-ML-DSA-87 primary and vouched certificates refused
+       active signer and refused after that signer is revoked, a set
+       refused for a primary or a vouched certificate whose key is not
+       ML-DSA-87, and a revoked certificate of any key
    * - ``t2004-keys-vouch``
      - ``keys vouch``, and ``keys add`` admitting only vouched
        certificates
@@ -464,8 +465,9 @@ signed config image.
    * - ``t5002-image-config``
      - Settings a config may set, symbolic links and special files
    * - ``t5003-image-keys``
-     - Signer set, ML-DSA-87 key enforcement and revocation records in a
-       config
+     - Signer set and revocation records in a config; a runtime
+       certificate or a vouched signer whose key is not ML-DSA-87
+       refused, at validation and for a live update
    * - ``t5004-image-cli``
      - Local key and repository changes refused, ``config`` output,
        repository certificates inside the image, tree trust
@@ -484,12 +486,19 @@ signed config image.
        TPM reset and not after a resume or a restart, cancellation, stale
        parents, malformed records and process death while replacing a
        staged selection
+   * - ``t5010-signer-algorithm``
+     - With a boot config that vouches for an RSA signer, the initrd's
+       ``init`` refuses the trusted set and names the certificate,
+       ``.bpf`` stays empty and the target runs without enforcement.
+       Runs in the signer-algorithm VM
    * - ``t5100-verity-stage``
      - A new signer may be staged without live enrollment, activation or
        measurement; same-boot init leaves it staged and cancellation is
        idempotent
    * - ``t5101-verity-boot-signers``
-     - The ``.dm-verity`` keyring, boot enrollment of a vouched signer
+     - The ``.dm-verity`` keyring, boot enrollment of a vouched signer,
+       refusal of a config that needs a new signer or vouches for an RSA
+       one
    * - ``t5102-verity-config``
      - Config classification, corruption, live activation from A to B,
        refusal of a kernel-trusted config signer not named by the runtime
@@ -1258,7 +1267,8 @@ Coverage by area
        ``t6140``
    * - Signing keys and the trusted set
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t2005``,
-       ``t5003``. Unit: ``crypto_openssl``, ``io``, ``keys``
+       ``t5003``, ``t5010``, ``t5101``. Unit: ``crypto_openssl``,
+       ``io``, ``keys``
    * - TPM register
      - ``t4001``, ``t4003``, ``t4101``, ``t4102``, ``t4103``,
        ``t6125``, ``t6128``, ``t6143``, ``t6144``. Unit: ``chain``
@@ -1270,8 +1280,8 @@ Coverage by area
      - ``t4002``, ``t4007``, ``t4102``, ``t5007``, ``t6114``, ``t6128``.
        Fuzz: ``eventlog``. Unit: ``eventlog``, ``io``
    * - Boot and initrd
-     - ``t1006``, ``t4002``, ``t4101``, ``t5006``, ``t6115``,
-       ``t6126``, ``t6157``. Unit: ``kernel_prereq``
+     - ``t1006``, ``t4002``, ``t4101``, ``t5006``, ``t5010``,
+       ``t6115``, ``t6126``, ``t6157``. Unit: ``kernel_prereq``
    * - Config images
      - ``t4004``, ``t5001`` to ``t5008``, ``t5101`` to ``t5105``,
        ``t6112``, ``t6127``, ``t6130``, ``t6132``. Fuzz: ``config``,
@@ -1359,7 +1369,8 @@ The threats are those of :doc:`/security/threat-model`.
        ``t8005``, ``t9105``
    * - T8 Quantum-capable adversaries
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``, ``t5003``,
-       ``t7008``, ``t8005``. Unit: ``bpm_package``, ``crypto_openssl``
+       ``t5010``, ``t5101``, ``t7008``, ``t8005``. Unit: ``bpm_package``,
+       ``crypto_openssl``, ``keys``
    * - T9 A target lying about its state
      - ``t4001``, ``t4003``, ``t4004``, ``t4102``, ``t9105``, ``t9112``
    * - T10 An attempt that leaves no trace

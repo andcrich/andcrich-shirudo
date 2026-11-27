@@ -102,8 +102,22 @@ test_expect_success 'add refuses a revoked certificate however well vouched' '
 
 test_expect_success 'add needs a primary certificate to extend' '
 	mkdir -p "$W/empty" &&
-	! $S keys add "$W/b/cert.der" --vouch "$W/b/cert.der.vouch" --keys-dir "$W/empty" >/dev/null 2>&1 &&
+	! $S keys add "$W/b/cert.der" --vouch "$W/b/cert.der.vouch" --keys-dir "$W/empty" >/dev/null 2>"$W/add.err" &&
+	grep -q "install the primary certificate first" "$W/add.err" &&
 	! [ -d "$W/empty/trusted" ]
+'
+
+test_expect_success 'add names the certificate that keeps a set from loading' '
+	mkdir -p "$W/refused/trusted" &&
+	cp "$W/a/cert.der" "$W/refused/cert.der" &&
+	openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/refused/rsa.pem" \
+		-outform DER -out "$W/refused/trusted/rsa.der" -days 1 \
+		-subj "/CN=t2004" >/dev/null 2>&1 &&
+	! $S keys add "$W/b/cert.der" --vouch "$W/b/cert.der.vouch" --keys-dir "$W/refused" >/dev/null 2>"$W/add.err" &&
+	grep -q "trusted/rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/add.err" &&
+	grep -q "keys add: load the trusted set under .*/refused: Key was rejected" "$W/add.err" &&
+	! grep -q "install the primary certificate first" "$W/add.err" &&
+	! [ -e "$W/refused/trusted/$fp_b.der" ]
 '
 
 test_done

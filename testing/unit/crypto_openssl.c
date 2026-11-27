@@ -70,7 +70,6 @@ static bool is_mldsa87(const char *algorithm)
 	ASSERT_TRUE(test_signer_new(&s, algorithm));
 	ASSERT_EQ(cert_read_der(s.der, s.der_len, &cert), 0);
 	is = cert_is_mldsa87(&cert);
-	EXPECT_EQ(cert_der_is_mldsa87(s.der, s.der_len), is);
 	cert_free(&cert);
 	test_signer_free(&s);
 	return is;
@@ -78,7 +77,6 @@ static bool is_mldsa87(const char *algorithm)
 
 static void only_an_mldsa87_certificate_is_one(void)
 {
-	static const __u8 junk[] = "no certificate";
 	struct cert none = {};
 
 	EXPECT_TRUE(is_mldsa87("ML-DSA-87"));
@@ -89,7 +87,6 @@ static void only_an_mldsa87_certificate_is_one(void)
 	EXPECT_FALSE(is_mldsa87("ED25519"));
 	EXPECT_FALSE(cert_is_mldsa87(NULL));
 	EXPECT_FALSE(cert_is_mldsa87(&none));
-	EXPECT_FALSE(cert_der_is_mldsa87(junk, sizeof(junk)));
 }
 
 #define SIGNED	"signed for a target"

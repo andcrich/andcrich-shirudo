@@ -66,13 +66,31 @@ live_fp=$(cat "$output/public/live.fingerprint")
 [ "$boot_fp" != "$live_fp" ]
 cp "$keys_dir/cert.der" "$output/public/primary.der"
 primary_fp=$("$operator" bpm key fingerprint "$keys_dir/cert.der")
+# A signer no target takes, as its key is not ML-DSA-87. shirudo-build
+# vouches for no such certificate, so openssl signs what keys vouch would
+# with the primary key: the prefix, its NUL and the DER.
+mkdir "$output/private/rsa"
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+	-subj '/CN=shirudo-test-rsa-signer' \
+	-keyout "$output/private/rsa/signing_key.pem" -outform DER \
+	-out "$output/public/rsa.der" 2>"$output/rsa-genkey.log"
+rsa_fp=$("$operator" bpm key fingerprint "$output/public/rsa.der")
+openssl x509 -inform DER -in "$keys_dir/cert.der" \
+	-out "$output/private/primary.pem"
+{ printf 'shirudo-key-vouch\0'; cat "$output/public/rsa.der"; } \
+	>"$output/private/rsa/vouch.payload"
+openssl cms -sign -binary -md sha512 -in "$output/private/rsa/vouch.payload" \
+	-signer "$output/private/primary.pem" \
+	-inkey "$keys_dir/signing_key.pem" -outform DER -nocerts -nosmimecap \
+	-keyid -out "$output/private/rsa/rsa.vouch" 2>"$output/rsa-vouch.log"
 for name in config-c config-d config-untrusted; do
 	"$operator" genkey --keys-dir "$output/private/$name" \
 		>"$output/$name-genkey.log" 2>&1
 	cp "$output/private/$name/cert.der" "$output/public/$name.der"
 done
 
-for name in config-boot-keys config-live-new-key config-live-revoke-a config-a config-b config-bad config-revoke \
+for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa-signer \
+	config-a config-b config-bad config-revoke \
 	config-tree-stable config-tree-updated config-tree-deleted config-tree-restored \
 	config-tree-kconfig config-tree-reloaded config-tree-outcomes \
 	config-tree-stopped config-tree-fetched config-tree-fixes \
@@ -153,6 +171,11 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-a c
 			--keys-dir "$output/private/boot" \
 			>"$output/$name-live-vouch.log" 2>&1
 	fi
+	if [ "$name" = config-rsa-signer ]; then
+		cp "$output/public/rsa.der" "$root/keys/trusted/$rsa_fp.der"
+		cp "$output/private/rsa/rsa.vouch" \
+			"$root/keys/trusted/$rsa_fp.vouch"
+	fi
 	if [ "$name" = config-live-revoke-a ]; then
 		cp "$output/public/primary.der" "$root/keys/revoked/$primary_fp.der"
 	elif [[ "$name" == config-revoke || "$name" == config-interrupted ]]; then
@@ -160,7 +183,14 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-a c
 	elif [ "$name" = config-bad ]; then
 		printf 'invalid certificate\n' >"$root/keys/revoked/$boot_fp.der"
 	fi
-	if [ "$name" != config-bad ]; then
+	if [ "$name" = config-rsa-signer ]; then
+		if "$validator" "$keys_dir/cert.der" "$root" \
+			>"$output/$name-validation.log" 2>&1; then
+			printf 'Unexpected acceptance of an RSA signer\n' >&2
+			exit 1
+		fi
+		grep -q 'rc=-129 ' "$output/$name-validation.log"
+	elif [ "$name" != config-bad ]; then
 		"$validator" "$keys_dir/cert.der" "$root" >"$output/$name-validation.log"
 		expected=2
 		[[ "$name" != config-revoke && "$name" != config-interrupted ]] || expected=1

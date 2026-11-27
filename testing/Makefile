@@ -269,9 +269,10 @@ endef
 # of functional tests in number order, and the end-to-end tests. A test with
 # a target number (t?1??) runs in a VM its family boots from the bundle, so
 # no test finds what another family left behind; tpm boots a second VM
-# before init, without the initrd, for the TPM register tests. VM=0 leaves
-# out every test that boots a VM. BACKEND=0 leaves out the SQL tests of
-# tools/backend, which need docker or podman and read no C.
+# before init, without the initrd, for the TPM register tests, and image
+# one whose boot config vouches for an RSA signer, which init must refuse.
+# VM=0 leaves out every test that boots a VM. BACKEND=0 leaves out the SQL
+# tests of tools/backend, which need docker or podman and read no C.
 VM ?= 1
 BACKEND ?= 1
 UNIT_SUITES := $(sort $(basename $(notdir $(filter-out %/unit.c, \
@@ -289,7 +290,8 @@ vm-tests = $(if $(strip $(1)),$(if $(filter 0,$(VM)),:,\
 	$(MAKE) $(addprefix vm-test-,$(1))),:)
 .PHONY: functional-ci-1 functional-ci-2 functional-ci-3 functional-ci-4
 .PHONY: $(addprefix unit/,$(UNIT_SUITES)) $(addprefix functional/,$(FAMILIES)) \
-	$(addprefix vm-test-,register $(VM_SUITES)) vm-node-end2end
+	$(addprefix vm-test-,register signer-algorithm $(VM_SUITES)) \
+	vm-node-end2end
 
 all:
 	+$(Q)$(MAKE) unit
@@ -370,8 +372,10 @@ vm-node-end2end:
 		$(call run-target-vm,end2end,$(if $(VM_NAME),$(VM_NAME)-end2end-$(END2END_NODE)),1,node)
 
 vm-test-tpm: vm-test-register
+vm-test-image: vm-test-signer-algorithm
 
-$(addprefix vm-test-,register $(filter-out end2end,$(VM_SUITES))): \
+$(addprefix vm-test-,register signer-algorithm \
+		$(filter-out end2end,$(VM_SUITES))): \
 		vm-test-%: require-vm-kernel test-vm-bundle
 	$(Q)$(call run-target-vm,$*,$(if $(VM_NAME),$(VM_NAME)-$*),$(if $(filter register,$*),0,1))
 

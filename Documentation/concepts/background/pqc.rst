@@ -141,10 +141,12 @@ verify either form.
    * - upatch tree publications
      - shirudo, against the active config's trusted set
 
-``init``'s pre-flight check refuses a certificate in the trust set it
-reads whose key is not ML-DSA-87, and ``shirudo keys vouch`` refuses to
-vouch for or with any other key. shirudo identifies certificates by the
-SHA-256 of their public key. Payload digests, OCI digests, the
+Each of shirudo's own checks verifies only under an ML-DSA-87
+certificate, and a trust set takes no other: ``init`` refuses a set in
+which the runtime image's certificate or a vouched signer holds another
+key, before it enrolls one in ``.bpf``. ``shirudo keys vouch`` refuses
+to vouch for or with any other key. shirudo identifies certificates by
+the SHA-256 of their public key. Payload digests, OCI digests, the
 measurement register, the TPM PCR bank and the dm-verity hash trees use
 SHA-256.
 
@@ -179,12 +181,12 @@ What stays classical
 Limits
 ------
 
-shirudo requires ML-DSA-87 when it creates a key, when it signs, when
-it vouches and in ``init``'s pre-flight check, but not everywhere it
-verifies a signature.
-Index and tree signatures are verified with whatever key the configured
-certificate holds, and no step refuses a classical repository
-certificate.
+The kernel does not know the ML-DSA-87 rule. It verifies a signed
+loader with whatever algorithm a key in ``.bpf`` has, so the rule holds
+there by what ``init`` enrolls, ML-DSA-87 certificates alone. Its
+dm-verity check of a config root takes any algorithm the kernel
+supports; shirudo checks the root itself first, under an ML-DSA-87
+config certificate.
 
 Certificate validity periods are not enforced. shirudo's own checks
 skip them, and its signatures carry no signing time for the kernel to

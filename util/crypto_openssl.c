@@ -318,18 +318,6 @@ bool cert_is_mldsa87(const struct cert *cert)
 	return pub && EVP_PKEY_is_a(pub, "ML-DSA-87") == 1;
 }
 
-bool cert_der_is_mldsa87(const __u8 *der, size_t len)
-{
-	struct cert cert = {};
-	bool ok;
-
-	if (cert_read_der(der, len, &cert))
-		return false;
-	ok = cert_is_mldsa87(&cert);
-	cert_free(&cert);
-	return ok;
-}
-
 int cert_subject(const struct cert *cert, char *out, size_t out_sz)
 {
 	char *text;

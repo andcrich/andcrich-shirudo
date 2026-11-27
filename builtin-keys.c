@@ -649,9 +649,14 @@ static int keys_add(int argc, const char **argv)
 	hex_encode(fp, 32, fp_hex);
 
 	ret = keys_load(keys_dir, NULL, true, &set);
+	if (ret == -ENOENT) {
+		pr_err("keys add: no trusted set under %s: %s (install the primary certificate first)",
+		       keys_dir, strerror(-ret));
+		goto out;
+	}
 	if (ret) {
-		pr_err("keys add: no trusted set under %s: %s (install the "
-		       "primary certificate first)", keys_dir, strerror(-ret));
+		pr_err("keys add: load the trusted set under %s: %s",
+		       keys_dir, strerror(-ret));
 		goto out;
 	}
 	if (keys_is_revoked(revoked, fp)) {

@@ -1327,24 +1327,29 @@ vouch`` and ``shirudo keys add`` refuse another kind of certificate.
 Digests are SHA-256 and SHA-512. :doc:`cryptography` lists every
 algorithm and where it is used.
 
-On the target, every detached CMS signature check refuses a certificate
-whose key is not ML-DSA-87, vouch admission refuses a vouched
-certificate of another algorithm, ``init`` and ``shirudo image`` refuse
-a runtime or vouched signer that is not ML-DSA-87 before enrolling or
-activating a trust set, and the pre-flight check ``cert_algorithm``
-refuses one in the key directory it reads.
+On the target, every signature shirudo checks itself verifies only
+under an ML-DSA-87 certificate, whatever key the certificate it is given
+holds: a repository index, a tree publication, a vouch, a config root
+and a Java upatch. The kernel verifies a loader with whatever algorithm
+a key in ``.bpf`` has, so there the rule is kept by what the keyring
+holds. A trusted set takes only ML-DSA-87 certificates, the runtime
+image's certificate and every vouched signer, the smaller ML-DSA
+parameter sets refused like RSA: ``init`` refuses a set with any other
+certificate before it enrolls one, and ``shirudo image update`` a config
+that vouches for one. The pre-flight check ``cert_algorithm`` reads the
+initrd's ``/etc/shirudo/keys``, which is not that set.
 
 .. rst-class:: facts
 
 :Adversary: a future adversary with a cryptographically relevant
    quantum computer and recorded signatures and traffic
-:Enforced at: no hook; the operator's signing code, detached CMS
-   verification, trust-set validation and the pre-flight check
-   ``cert_algorithm``
-:Refusal: the signing or verification command fails; ``init`` fails its
-   pre-flight or keyring setup
+:Enforced at: no hook; the operator's signing code, shirudo's check of
+   a signature and the trusted set ``init`` enrolls
+:Refusal: the signing command fails; a signature does not verify;
+   ``init`` and ``shirudo image update`` fail and name the certificate
 :Counters: none
-:Tests: ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5003``, ``t7008``
+:Tests: ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5003``,
+   ``t5010``, ``t5101``, ``t7008``
 :Residual: R9
 
 .. _tm-t9:

@@ -23,6 +23,7 @@ require = config.require
 FIXTURES = Path(os.environ["SHIRUDO_TEST_KEY_FIXTURES"])
 BOOT = FIXTURES / "config-boot-keys"
 CANDIDATE = FIXTURES / "config-live-new-key"
+OTHER = FIXTURES / "config-rsa-signer"
 ROOT = BOOT.with_suffix(".roothash").read_text()
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.syscall.restype = ctypes.c_long
@@ -231,16 +232,21 @@ def main():
         (config.RESULTS / "anchor.json").unlink(missing_ok=True)
         check_members(keyring())
         snapshot("initial")
-    elif mode in ("new-signer", "repeat"):
+    elif mode in ("new-signer", "other-signer", "repeat"):
         before = snapshot(mode + "-before")
         config.run(mode + "-update", "image", "update",
-                   CANDIDATE if mode == "new-signer" else BOOT,
-                   success=mode == "repeat")
+                   {"new-signer": CANDIDATE, "other-signer": OTHER,
+                    "repeat": BOOT}[mode], success=mode == "repeat")
+        error = (config.RESULTS / (mode + "-update.stderr")).read_text()
         if mode == "new-signer":
-            error = (config.RESULTS / (mode + "-update.stderr")).read_text()
             require("BPF signer was not enrolled at boot" in error and
                     "reboot with the new trusted key set required" in error,
                     "update failed for a reason other than boot-only enrollment")
+        if mode == "other-signer":
+            # Its key decides, before the question of its enrollment.
+            require("is RSA; shirudo accepts only ML-DSA-87" in error and
+                    "BPF signer was not enrolled at boot" not in error,
+                    "update failed for a reason other than the signer's key")
         after = snapshot(mode + "-after")
         differences = [key for key in before if before[key] != after[key]]
         require(not differences, f"{mode} changed state: {differences}")

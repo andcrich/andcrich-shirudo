@@ -128,28 +128,6 @@ test_expect_success 'malformed additional certificates fail before mutation' '
 	invalid bad-trusted
 '
 
-test_expect_success 'non-ML-DSA-87 primary and vouched signers fail before mutation' '
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-		-nodes -keyout "$W/ec.key" -outform DER -out "$W/ec.der" \
-		-days 1 -subj "/CN=t5003-ec" >/dev/null 2>&1 &&
-	! "$H" "$W/ec.der" "$W/initial" >"$W/result" &&
-	grep -q "rc=-129 mutations=0" "$W/result" &&
-	fp_ec=$(../shirudo bpm key fingerprint "$W/ec.der" 2>/dev/null) &&
-	fresh ec-trusted &&
-	python3 - "$W/ec.der" "$W/ec-vouch.in" <<"PY" &&
-from pathlib import Path
-import sys
-Path(sys.argv[2]).write_bytes(b"shirudo-key-vouch\0" + Path(sys.argv[1]).read_bytes())
-PY
-	openssl x509 -inform DER -in "$W/a/cert.der" -out "$W/a.pem" &&
-	openssl cms -sign -binary -md sha512 -in "$W/ec-vouch.in" \
-		-signer "$W/a.pem" -inkey "$W/a/signing_key.pem" \
-		-outform DER -out "$W/ec-trusted/keys/trusted/$fp_ec.vouch" \
-		-nosmimecap -nocerts -keyid &&
-	cp "$W/ec.der" "$W/ec-trusted/keys/trusted/$fp_ec.der" &&
-	invalid ec-trusted
-'
-
 test_expect_success 'a live config with a new signer fails before PCR measurement or activation' '
 	fresh new-live && vouch new-live b "$fp_b" a &&
 	mkdir -m 700 "$W/new-journal" &&
@@ -173,6 +151,51 @@ test_expect_success 'an interrupted enrolled-key config refuses same-boot comple
 		"$W/pending-journal" "$W/a/cert.der" "$W/b/cert.der" >"$W/result" &&
 	grep -q "extends=1 activations=1" "$W/result" &&
 	grep -q "rc=-5 mutations=0" "$W/result"
+'
+
+if ! openssl list -public-key-algorithms 2>/dev/null | grep -qi 'ML-DSA'; then
+	printf '# openssl without ML-DSA (needs OpenSSL >= 3.5); signers of other algorithms not run\n'
+	test_done
+fi
+
+# A signer whose key openssl makes, in <config>/keys/trusted under <name>.
+# shirudo-build vouches for no certificate but an ML-DSA-87 one, so openssl
+# signs what keys vouch would with key a: the prefix, its NUL and the DER.
+other_signer() {
+	openssl req -x509 -newkey "$3" -nodes -keyout "$W/$2.pem" -outform DER \
+		-out "$W/$2.der" -days 1 -subj "/CN=t5003-$2" >/dev/null 2>&1 &&
+	openssl x509 -inform DER -in "$W/a/cert.der" -out "$W/a.pem" &&
+	{ printf "shirudo-key-vouch\\0" && cat "$W/$2.der"; } >"$W/$2.payload" &&
+	openssl cms -sign -binary -in "$W/$2.payload" -signer "$W/a.pem" \
+		-inkey "$W/a/signing_key.pem" -outform DER -nocerts -nosmimecap \
+		-keyid -md sha512 -out "$W/$1/keys/trusted/$2.vouch" 2>/dev/null &&
+	cp "$W/$2.der" "$W/$1/keys/trusted/$2.der"
+}
+
+test_expect_success 'a vouch that openssl signed admits an ML-DSA-87 signer' '
+	fresh other-mldsa87 && other_signer other-mldsa87 mldsa87 ML-DSA-87 &&
+	valid other-mldsa87 && grep -q "signers=2" "$W/result"
+'
+
+test_expect_success 'a vouched signer that is not ML-DSA-87 fails validation' '
+	fresh other-rsa && other_signer other-rsa rsa rsa:2048 &&
+	invalid other-rsa && grep -q "rc=-129 " "$W/result" &&
+	fresh other-mldsa65 && other_signer other-mldsa65 mldsa65 ML-DSA-65 &&
+	invalid other-mldsa65 && grep -q "rc=-129 " "$W/result"
+'
+
+test_expect_success 'a runtime certificate that is not ML-DSA-87 fails validation' '
+	! "$H" "$W/rsa.der" "$W/initial" >"$W/result" 2>"$W/error" &&
+	grep -q "rc=-129 mutations=0" "$W/result" &&
+	grep -q "rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/error"
+'
+
+test_expect_success 'a live config with such a signer fails before its update, whatever is enrolled' '
+	mkdir -m 700 "$W/other-journal" &&
+	! "$H" "$W/a/cert.der" "$W/other-rsa" "$W/other-journal" \
+		"$W/a/cert.der" "$W/rsa.der" >"$W/result" &&
+	! grep -q "extends=" "$W/result" &&
+	grep -q "rc=-129 mutations=0" "$W/result"
 '
 
 test_done

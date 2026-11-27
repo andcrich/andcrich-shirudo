@@ -219,9 +219,23 @@ int keys_cert_read(const struct trusted_cert *c,
 	return ret ? ret : cert_read_der(der, len, cert);
 }
 
+/*
+ * The digests of a certificate a set is about to take. init enrolls
+ * every member in .bpf, where the kernel verifies a loader with whatever
+ * algorithm the signer's key has, so a set takes ML-DSA-87 alone.
+ */
+static int member_digest_der(const char *path, const __u8 *der, size_t der_sz,
+			     __u8 sha256[32], __u8 fingerprint[32])
+{
+	int ret;
+
+	ret = keys_digest_der(der, der_sz, sha256, fingerprint);
+	return ret ? ret : keys_require_mldsa87(der, der_sz, path);
+}
+
 /* The certificate at path, its digests, and its bytes kept for the set. */
-static int keys_take_file(const char *path, bool require_mldsa87,
-			  __u8 sha256[32], __u8 fingerprint[32])
+static int keys_take_file(const char *path, __u8 sha256[32],
+			  __u8 fingerprint[32])
 {
 	size_t der_sz = 0;
 	__u8 *der = NULL;
@@ -230,9 +244,7 @@ static int keys_take_file(const char *path, bool require_mldsa87,
 	ret = keys_read_der(path, &der, &der_sz);
 	if (ret)
 		return ret;
-	ret = keys_digest_der(der, der_sz, sha256, fingerprint);
-	if (!ret && require_mldsa87 && !cert_der_is_mldsa87(der, der_sz))
-		ret = -EKEYREJECTED;
+	ret = member_digest_der(path, der, der_sz, sha256, fingerprint);
 	if (!ret)
 		ret = der_keep(sha256, der, der_sz);
 	xfree(der, der_sz);
@@ -464,8 +476,6 @@ static int admit_vouched(struct trusted_set *set,
 				c->done = true;
 				continue;
 			}
-			if (!cert_der_is_mldsa87(c->der, c->der_sz))
-				continue;
 			if (vouch_path_for(c->dirfd >= 0 ? c->name : c->path,
 					   vouch, sizeof(vouch)) ||
 			    (c->dirfd >= 0 ?
@@ -535,8 +545,8 @@ static int scan_trusted(const char *keys_dir, const char *revoked_dir,
 		ret = keys_read_der(c->path, &c->der, &c->der_sz);
 		if (ret)
 			break;
-		ret = keys_digest_der(c->der, c->der_sz, c->sha256,
-				      c->fingerprint);
+		ret = member_digest_der(c->path, c->der, c->der_sz, c->sha256,
+					c->fingerprint);
 		if (ret) {
 			xfree(c->der, c->der_sz);
 			c->der = NULL;
@@ -593,8 +603,8 @@ static int scan_trusted_at(int keys_fd, const char *display,
 				       &c->der_sz);
 		if (ret)
 			break;
-		ret = keys_digest_der(c->der, c->der_sz, c->sha256,
-				      c->fingerprint);
+		ret = member_digest_der(c->path, c->der, c->der_sz, c->sha256,
+					c->fingerprint);
 		if (ret) {
 			xfree(c->der, c->der_sz);
 			c->der = NULL;
@@ -625,7 +635,7 @@ static int load_set(const char *primary, const char *keys_dir,
 			return -ENAMETOOLONG;
 		revoked_dir = revoked;
 	}
-	ret = keys_take_file(primary, false, sha256, fingerprint);
+	ret = keys_take_file(primary, sha256, fingerprint);
 	if (ret)
 		return ret;
 	if (!keys_is_revoked(revoked_dir, fingerprint)) {
@@ -668,7 +678,7 @@ static int load_set_at(const char *primary, int keys_fd, const char *display,
 	int ret;
 
 	memset(set, 0, sizeof(*set));
-	ret = keys_take_file(primary, true, sha256, fingerprint);
+	ret = keys_take_file(primary, sha256, fingerprint);
 	if (ret)
 		return ret;
 	ret = set_add(set, primary, sha256, fingerprint, NULL, NULL, 0);

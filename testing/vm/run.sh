@@ -4,13 +4,14 @@
 #
 # Boot an Ubuntu guest with a selected Linux kernel and an swtpm vTPM.
 # In test mode it runs the target tests of the family TEST_VM_SUITE names,
-# or the TPM register tests for "register"; in serve mode the guest only
-# prepares itself and the host runs the family's target tests in it over
-# SSH; in interactive mode it prepares the guest and leaves QEMU and swtpm
-# running. Node mode boots another node of the end2end suite, with the role
-# TEST_VM_NODE_ROLE names, core by default or edge: prepared like the
-# suite's VM, with no tests and no timers, and left running until
-# TEST_VM_TIMEOUT or a --stop.
+# the TPM register tests for "register", or for "signer-algorithm" the
+# check that init refuses a boot config that vouches for a signer whose
+# key is not ML-DSA-87; in serve mode the guest only prepares itself and
+# the host runs the family's target tests in it over SSH; in interactive
+# mode it prepares the guest and leaves QEMU and swtpm running. Node mode
+# boots another node of the end2end suite, with the role TEST_VM_NODE_ROLE
+# names, core by default or edge: prepared like the suite's VM, with no
+# tests and no timers, and left running until TEST_VM_TIMEOUT or a --stop.
 #
 # VM_MODE=test|serve|interactive|node selects the mode. VM_NAME optionally
 # selects a stable state directory; if omitted, a unique name is allocated
@@ -231,11 +232,15 @@ validate_mode()
 		[[ "$VM_MODE" == test && "$VM_INITRD" == 0 && "$SKIP_SEAL" == 0 ]] ||
 			die "register suite requires test mode without a production initrd"
 		;;
+	signer-algorithm)
+		[[ "$VM_MODE" == test ]] ||
+			die "signer-algorithm suite requires test mode"
+		;;
 	end2end) ;;
 	*)
 		[[ "$VM_SUITE" =~ ^[a-z0-9-]+$ &&
 		   -d "$REPO_ROOT/testing/functional/$VM_SUITE" ]] ||
-			die "TEST_VM_SUITE must be register, end2end or a directory of testing/functional: $VM_SUITE"
+			die "TEST_VM_SUITE must be register, signer-algorithm, end2end or a directory of testing/functional: $VM_SUITE"
 		;;
 	esac
 	case "$SKIP_SEAL" in
@@ -1395,6 +1400,14 @@ build_initrd()
 	mkdir -p "$seed/shirudo-test-images"
 	cp "$TEST_VM_HOST_BUNDLE/verity/"*.{img,verity,roothash,p7s} \
 		"$seed/shirudo-test-images/"
+	# The runtime image names its boot config, and nothing but the
+	# signature binds the config's content to that name.
+	if [[ "$VM_SUITE" == signer-algorithm ]]; then
+		for suffix in img verity roothash p7s; do
+			cp "$TEST_VM_HOST_BUNDLE/verity/config-rsa-signer.$suffix" \
+				"$seed/shirudo-test-images/config-boot-keys.$suffix"
+		done
+	fi
 	cp "$TEST_VM_HOST_BUNDLE/verity/bootstrap.conf" \
 		"$seed/shirudo-test-images/bootstrap.conf"
 	cp "$REPO_ROOT/testing/vm/files/seed-images.sh" \
@@ -1433,6 +1446,7 @@ initrd_cache_key()
 		die "cannot read the kernel release from $KERNEL"
 	{
 		printf '%s\n' "$kver" "$(dracut --version)"
+		[[ "$VM_SUITE" != signer-algorithm ]] || printf '%s\n' "$VM_SUITE"
 		sha256sum "$KERNEL"
 		if [[ -n "$KERNEL_ARTIFACT_DIR" ]]; then
 			sha256sum "$KERNEL_ARTIFACT_DIR/${TEST_VM_ARCH_KIMAGE}.sha256sum"

@@ -996,8 +996,11 @@ test_expect_success 'image VM requires initrd enrollment and complete guards' '
 test_expect_success 'test VM takes register or a test family' '
 	! TEST_VM_MODE=verity TEST_VM_INITRD=1 TEST_VM_SUITE=all "$RUNNER" \
 		>"$WORK/image-suite.out" 2>&1 &&
-	grep -q "TEST_VM_SUITE must be register, end2end or a directory" \
+	grep -q "TEST_VM_SUITE must be register, signer-algorithm, end2end or a directory" \
 		"$WORK/image-suite.out" &&
+	! TEST_VM_MODE=verity TEST_VM_INITRD=1 TEST_VM_SUITE=signer-algorithm \
+		VM_MODE=interactive "$RUNNER" >"$WORK/image-suite.out" 2>&1 &&
+	grep -q "signer-algorithm suite requires test mode" "$WORK/image-suite.out" &&
 	! TEST_VM_MODE=verity TEST_VM_INITRD=1 TEST_VM_SUITE= "$RUNNER" \
 		>"$WORK/image-suite.out" 2>&1 &&
 	grep -q "test mode requires TEST_VM_SUITE" "$WORK/image-suite.out"

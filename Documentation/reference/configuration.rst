@@ -389,7 +389,9 @@ links, devices, FIFOs and sockets are refused with ``EPERM``.
      - The labels tree selectors match, see `Node labels`_.
    * - ``keys/trusted/<name>.der``
      - Further BPF signing certificates. Each needs a
-       ``keys/trusted/<name>.vouch`` from an already trusted key.
+       ``keys/trusted/<name>.vouch`` from an already trusted key, and
+       holds an ML-DSA-87 key: the target refuses the whole config for
+       one that holds another.
    * - ``keys/revoked/<fingerprint>.der``
      - A revoked certificate. ``<fingerprint>`` is the lowercase hex
        SHA-256 of its DER ``SubjectPublicKeyInfo``.

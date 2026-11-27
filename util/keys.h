@@ -38,7 +38,10 @@ struct trusted_cert {
  * verifies under the primary or under a member admitted before it;
  * one without is counted in n_unvouched and is not a member, nor is
  * one whose fingerprint the revoked directory names. n_revoked counts
- * that directory's certificates.
+ * that directory's certificates. A set holds ML-DSA-87 keys alone: each
+ * loader below refuses the whole set, with -EKEYREJECTED after the
+ * message of keys_require_mldsa87(), when cert.der or a certificate
+ * under trusted/ holds another key.
  */
 struct trusted_set {
 	struct trusted_cert	certs[KEYS_MAX];

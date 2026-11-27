@@ -115,30 +115,64 @@ test_expect_success 'revoking A leaves B signatures valid and refuses earlier A 
 	! ./$H verify-signature "$W/keys" "$W/payload" "$W/signed-a"
 '
 
-test_expect_success 'non-ML-DSA-87 primary and vouched certificates are refused' '
-	mkdir -p "$W/classical/trusted" "$W/classical-vouched/trusted" &&
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-		-nodes -keyout "$W/ec.key" -outform DER -out "$W/ec.der" \
-		-days 1 -subj "/CN=t2003-ec" >/dev/null 2>&1 &&
-	cp "$W/ec.der" "$W/classical/cert.der" &&
-	! ./$H image "$W/classical" >"$W/classical.out" &&
-	grep -qx "rc=-129" "$W/classical.out" &&
-	fp_ec=$(../shirudo bpm key fingerprint "$W/ec.der" 2>/dev/null) &&
-	cp "$W/a/cert.der" "$W/classical-vouched/cert.der" &&
-	python3 - "$W/ec.der" "$W/ec-vouch.in" <<"PYTEST" &&
-from pathlib import Path
-import sys
-Path(sys.argv[2]).write_bytes(b"shirudo-key-vouch\0" + Path(sys.argv[1]).read_bytes())
-PYTEST
+if ! openssl list -public-key-algorithms 2>/dev/null | grep -qi 'ML-DSA'; then
+	printf '# openssl without ML-DSA (needs OpenSSL >= 3.5); certificates of other algorithms not run\n'
+	test_done
+fi
+
+# A certificate openssl makes, with the vouch of a for it. keys vouch
+# makes none for a key that is not ML-DSA-87, so openssl signs what it
+# would: the prefix, its NUL and the DER.
+other_cert() {
+	openssl req -x509 -newkey "$2" -nodes -keyout "$W/$1.key" -outform DER \
+		-out "$W/$1.der" -days 1 -subj "/CN=t2003-$1" >/dev/null 2>&1 &&
 	openssl x509 -inform DER -in "$W/a/cert.der" -out "$W/a.pem" &&
-	openssl cms -sign -binary -md sha512 -in "$W/ec-vouch.in" \
-		-signer "$W/a.pem" -inkey "$W/a/signing_key.pem" \
-		-outform DER -out "$W/classical-vouched/trusted/$fp_ec.vouch" \
-		-nosmimecap -nocerts -keyid &&
-	cp "$W/ec.der" "$W/classical-vouched/trusted/$fp_ec.der" &&
-	./$H load "$W/classical-vouched" >"$W/with-ec" &&
-	grep -qx "n=1 revoked=0 unvouched=1" "$W/with-ec" &&
-	! grep -q "$fp_ec" "$W/with-ec"
+	{ printf "shirudo-key-vouch\\0" && cat "$W/$1.der"; } >"$W/$1.payload" &&
+	openssl cms -sign -binary -md sha512 -in "$W/$1.payload" \
+		-signer "$W/a.pem" -inkey "$W/a/signing_key.pem" -outform DER \
+		-nocerts -nosmimecap -keyid -out "$W/$1.vouch" 2>/dev/null
+}
+
+# A keys directory <dir> with a as its primary that trusts <name>.
+vouched_set() {
+	mkdir -p "$W/$1/trusted" &&
+	cp "$W/a/cert.der" "$W/$1/cert.der" &&
+	cp "$W/$2.der" "$W/$2.vouch" "$W/$1/trusted/"
+}
+
+# Both loaders refuse the keys directory <dir> and name its <certificate>.
+refused_for() {
+	! ./$H load "$W/$1" >"$W/$1.out" 2>"$W/$1.err" &&
+	grep -qx "rc=-129" "$W/$1.out" &&
+	grep -q "$2 is $3; shirudo accepts only ML-DSA-87" "$W/$1.err" &&
+	! ./$H image "$W/$1" >"$W/$1.out" 2>"$W/$1.err" &&
+	grep -qx "rc=-129" "$W/$1.out" &&
+	grep -q "$2 is $3; shirudo accepts only ML-DSA-87" "$W/$1.err"
+}
+
+test_expect_success 'a vouch that openssl signed admits an ML-DSA-87 certificate' '
+	other_cert mldsa87 ML-DSA-87 && vouched_set vouched-mldsa87 mldsa87 &&
+	./$H load "$W/vouched-mldsa87" | grep -qx "n=2 revoked=0 unvouched=0"
+'
+
+test_expect_success 'a set whose primary is not ML-DSA-87 is refused' '
+	other_cert rsa rsa:2048 &&
+	mkdir "$W/primary-rsa" && cp "$W/rsa.der" "$W/primary-rsa/cert.der" &&
+	refused_for primary-rsa cert.der RSA
+'
+
+test_expect_success 'a set with a vouched certificate that is not ML-DSA-87 is refused' '
+	vouched_set vouched-rsa rsa &&
+	refused_for vouched-rsa trusted/rsa.der RSA &&
+	other_cert mldsa65 ML-DSA-65 && vouched_set vouched-mldsa65 mldsa65 &&
+	refused_for vouched-mldsa65 trusted/mldsa65.der ML-DSA-65
+'
+
+test_expect_success 'a revoked certificate may hold any key' '
+	mkdir -p "$W/revoked-rsa/revoked" &&
+	cp "$W/a/cert.der" "$W/revoked-rsa/cert.der" &&
+	cp "$W/rsa.der" "$W/revoked-rsa/revoked/retired.der" &&
+	./$H load "$W/revoked-rsa" | grep -qx "n=1 revoked=1 unvouched=0"
 '
 
 test_done

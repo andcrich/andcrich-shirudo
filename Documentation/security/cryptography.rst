@@ -70,16 +70,16 @@ All five use one format, produced by one function on the operator:
   directly
 
 ``shirudo genkey`` creates the ML-DSA-87 key and a self-signed X.509
-certificate. Every detached CMS check in userspace, ``shirudo keys
-vouch``, ``shirudo keys add``, vouch admission, trust-set validation and
-the image tooling for the config certificate refuse a certificate whose
-key is not ML-DSA-87.
+certificate. ``shirudo keys vouch``, ``shirudo keys add`` and the image
+tooling for the config certificate refuse a certificate whose key is not
+ML-DSA-87.
 
 What accepts other algorithms
 -----------------------------
 
-shirudo enforces ML-DSA-87 where it signs, verifies a detached CMS
-signature or admits a certificate; these checks sit outside that rule:
+The ML-DSA-87 rule is enforced where shirudo signs, where it checks a
+signature itself and where it enrolls a certificate for the kernel,
+which does not know the rule:
 
 .. list-table::
    :header-rows: 1
@@ -89,10 +89,13 @@ signature or admits a certificate; these checks sit outside that rule:
      - Accepts
    * - Kernel, loader signatures
      - Any algorithm the kernel's X.509 and PKCS#7 code supports for a
-       certificate in ``.bpf``. ``init`` checks that the runtime image's
-       certificate and every vouched signer are ML-DSA-87 before
-       enrolling them, and ``cert_algorithm`` checks
-       ``/etc/shirudo/keys`` in pre-flight.
+       certificate in ``.bpf``. ``init`` enrolls only ML-DSA-87
+       certificates there: it refuses a trusted set in which the runtime
+       image's certificate or a vouched signer holds any other key
+       (threat model T8).
+   * - shirudo, indexes, tree publications, vouches and Java upatches
+     - ML-DSA-87 alone. A certificate with any other key verifies
+       nothing, whatever signed the content.
    * - Target, config roots
      - ML-DSA-87 under one of the runtime bootstrap's config certificates.
        The target checks this exact set before the kernel's dm-verity
