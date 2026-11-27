@@ -1323,9 +1323,10 @@ a future adversary could forge would let it install BPF on every device
 that still trusts the old certificate. shirudo signs with ML-DSA-87
 (FIPS 204) only. ``shirudo genkey`` makes nothing else, every operator
 signature refuses a key that is not ML-DSA-87, and ``shirudo keys
-vouch``, ``shirudo keys add`` and the image generators refuse another
-kind of certificate. Digests are SHA-256 and SHA-512.
-:doc:`cryptography` lists every algorithm and where it is used.
+vouch``, ``shirudo keys add``, ``shirudo bpm config register add``,
+``shirudo bpm key add`` and the image generators refuse another kind of
+certificate. Digests are SHA-256 and SHA-512. :doc:`cryptography` lists
+every algorithm and where it is used.
 
 On the target, every signature shirudo checks itself verifies only
 under an ML-DSA-87 certificate, whatever key the certificate it is given
@@ -1350,7 +1351,7 @@ certificates that ``init`` does not enroll.
    ``init`` and ``shirudo image update`` fail and name the certificate
 :Counters: none
 :Tests: ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``,
-   ``t5003``, ``t5010``, ``t5101``, ``t7008``
+   ``t5003``, ``t5010``, ``t5101``, ``t7001``, ``t7003``, ``t7008``
 :Residual: R9
 
 .. _tm-t9:

@@ -500,7 +500,8 @@ repository name: 1 to 127 characters from ``A-Z``, ``a-z``, ``0-9``,
        repository. The repository must end in ``/bpm-index``.
    * - ``key_file``
      - Required. DER certificate that verifies the repository's signed
-       index. With a config image, ``/etc/shirudo/bpm/keys/<file>``
+       index. It must hold an ML-DSA-87 key: under any other, no index
+       verifies. With a config image, ``/etc/shirudo/bpm/keys/<file>``
        names the image's ``etc/shirudo/bpm/keys/<file>``, a relative path
        names a file under the image root, and any other absolute path or
        a path containing ``..`` is refused with ``EINVAL``.

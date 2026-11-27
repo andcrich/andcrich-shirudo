@@ -740,7 +740,8 @@ signed config image.
      - Covers
    * - ``t7001-bpm-cli``
      - Subcommands, reference validation before network access, source
-       and tree configuration lines, ``install``, ``upgrade`` and
+       and tree configuration lines, ``config register add`` refusing a
+       certificate that is not ML-DSA-87, ``install``, ``upgrade`` and
        ``uninstall`` refused without enforcement
    * - ``t7002-bpm-info``
      - READMEs of local and OCI packages, archive integrity, a download
@@ -749,7 +750,8 @@ signed config image.
        control characters of a README and of a member name shown as
        ``?`` by ``info``, ``info upatches`` and ``info data``
    * - ``t7003-bpm-key``
-     - ``bpm key`` from files and OCI references, ``bpm pull``, which
+     - ``bpm key`` from files and OCI references, ``key add`` refusing a
+       certificate that is not ML-DSA-87, ``bpm pull``, which
        replaces no file, not even after a failed digest, and names none
        after a layer title that is not a package name
    * - ``t7004-bpm-repo-update``
@@ -1371,8 +1373,8 @@ The threats are those of :doc:`/security/threat-model`.
        ``t8005``, ``t9105``
    * - T8 Quantum-capable adversaries
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``, ``t5003``,
-       ``t5010``, ``t5101``, ``t7008``, ``t8005``. Unit: ``bpm_package``,
-       ``crypto_openssl``, ``keys``
+       ``t5010``, ``t5101``, ``t7001``, ``t7003``, ``t7008``, ``t8005``.
+       Unit: ``bpm_package``, ``crypto_openssl``, ``keys``
    * - T9 A target lying about its state
      - ``t4001``, ``t4003``, ``t4004``, ``t4102``, ``t9105``, ``t9112``
    * - T10 An attempt that leaves no trace

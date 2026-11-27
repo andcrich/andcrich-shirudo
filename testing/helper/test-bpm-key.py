@@ -35,20 +35,21 @@ def main():
         for name in ("BPM_OCI_CA_FILE", "BPM_OCI_USERNAME", "BPM_OCI_PASSWORD"):
             env.pop(name, None)
 
-        def run(*args, ok=True):
+        def run(*args, ok=True, error=None):
             result = subprocess.run([binary, "bpm", "key", *args], cwd=root,
                                     env=env, capture_output=True, text=True)
             assert (result.returncode == 0) == ok, (args, result)
+            assert error is None or error in result.stderr, (args, result)
             return result.stdout.strip()
 
         def openssl(*args, body=None):
             return subprocess.run(["openssl", *args], cwd=root, input=body,
                                   capture_output=True, check=True).stdout
 
-        def certificate(name):
+        def certificate(name, newkey="ML-DSA-87"):
             pem = root / f"{name}.pem"
             der = root / f"{name}.der"
-            openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            openssl("req", "-x509", "-newkey", newkey, "-nodes",
                     "-keyout", f"{name}.key", "-out", str(pem),
                     "-days", "1", "-subj", f"/CN={name}")
             openssl("x509", "-in", str(pem), "-outform", "DER", "-out", str(der))
@@ -67,6 +68,7 @@ def main():
 
         pem, der, fingerprint = certificate("first")
         _, other, other_fp = certificate("second")
+        rsa_pem, rsa, rsa_fp = certificate("rsa", "rsa:2048")
         bee = package("package.bee", der.read_bytes())
         assert run("--list-cmds").splitlines() == ["add", "fingerprint", "list"]
         for command in ("add", "fingerprint", "list"):
@@ -88,6 +90,12 @@ def main():
                 ("symlink.bee", "demo/cert.der", tarfile.SYMTYPE)):
             bad = package(name, der.read_bytes(), member, kind)
             run("fingerprint", str(bad), ok=False)
+        # A certificate of any key has a fingerprint; add takes ML-DSA-87
+        # alone, and refuses before it writes.
+        assert run("fingerprint", str(rsa)) == rsa_fp
+        for source in (rsa, rsa_pem, package("rsa.bee", rsa.read_bytes())):
+            run("add", str(source), ok=False,
+                error="is RSA; shirudo accepts only ML-DSA-87")
         print("certificate and package fingerprints, help, and invalid inputs: passed")
 
         if isolated:

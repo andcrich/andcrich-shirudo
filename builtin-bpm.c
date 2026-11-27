@@ -723,6 +723,18 @@ static int key_fingerprint(const __u8 *der, size_t len, char hex[65])
 	return 0;
 }
 
+static int key_require_mldsa87(const __u8 *der, size_t len, const char *source)
+{
+	struct cert cert = {};
+	int ret;
+
+	ret = cert_read_memory(der, len, &cert);
+	if (!ret)
+		ret = keys_cert_require_mldsa87(&cert, source);
+	cert_free(&cert);
+	return ret;
+}
+
 static int key_file_fingerprint(const char *path, char hex[65])
 {
 	size_t len = 0;
@@ -1483,7 +1495,10 @@ static int bpm_register_add(int argc, const char **argv)
 		pr_err("bpm: register add requires a valid endpoint, index repository and --cert certificate");
 		return EXIT_USAGE;
 	}
-	ret = source_install(&s, der, len);
+	/* An index verifies under no other, so such a source never updates. */
+	ret = key_require_mldsa87(der, len, key);
+	if (!ret)
+		ret = source_install(&s, der, len);
 	xfree(der, len);
 	return ret ? 1 : 0;
 }
@@ -2714,6 +2729,12 @@ static int cmd_bpm_key(int argc, const char **argv)
 	ret = key_source_read(source, &der, &len, &cap);
 	if (!ret) {
 		ret = key_fingerprint(der, len, hex);
+		/*
+		 * add installs what a trusted set takes, and a set takes no
+		 * other key.
+		 */
+		if (!ret && !strcmp(sub, "add"))
+			ret = key_require_mldsa87(der, len, source);
 		if (!ret && !strcmp(sub, "add"))
 			ret = install_key(der, len);
 		if (!ret)
