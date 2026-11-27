@@ -153,8 +153,6 @@ static int verify_root_signature(const char root[65], const __u8 *signature,
 	int ret;
 
 	ret = cert_read_file(path, &cert);
-	if (!ret && !cert_is_mldsa87(&cert))
-		ret = -EKEYREJECTED;
 	if (!ret && cms_signed_by(signature, size, &cert) != 1)
 		ret = -EKEYREJECTED;
 	if (!ret)

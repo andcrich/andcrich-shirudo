@@ -398,9 +398,11 @@ static CMS_ContentInfo *read_cms(const __u8 *signature, size_t len)
 }
 
 /*
- * Only an ML-DSA-87 certificate may verify a detached CMS signature:
- * with signedAttrs and SHA-512 on OpenSSL 3.x or bare on OpenSSL 4.
- * ML-DSA needs libcrypto >= 3.5.
+ * An ML-DSA-87 signature, with signedAttrs and SHA-512 on OpenSSL 3.x
+ * or bare on OpenSSL 4; ML-DSA needs libcrypto >= 3.5. OpenSSL would
+ * verify under whatever key the certificate holds, and every signature
+ * shirudo checks itself comes through here, so this is where another
+ * algorithm is refused: no caller can take one by leaving a check out.
  */
 int verify_detached(const __u8 *payload, size_t payload_len,
 		    const __u8 *signature, size_t signature_len,
