@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 /* Copyright (c) 2026 Authors of shirudo */
 
+#include <errno.h>
 #include <string.h>
 
+#include "cert_test.h"
 #include "keys.h"
 #include "unit.h"
 
@@ -36,9 +38,33 @@ static void member_past_the_count_is_none(void)
 	EXPECT_TRUE(!keys_member(&set, stale));
 }
 
+static int required_of(const char *algorithm)
+{
+	struct test_signer s;
+	int ret;
+
+	ASSERT_TRUE(test_signer_new(&s, algorithm));
+	ret = keys_require_mldsa87(s.der, s.der_len, algorithm);
+	test_signer_free(&s);
+	return ret;
+}
+
+static void only_an_mldsa87_certificate_is_taken(void)
+{
+	static const __u8 junk[] = "no certificate";
+	int ret;
+
+	EXPECT_EQ(required_of("ML-DSA-87"), 0);
+	EXPECT_EQ(required_of("ML-DSA-65"), -EKEYREJECTED);
+	EXPECT_EQ(required_of("RSA"), -EKEYREJECTED);
+	ret = keys_require_mldsa87(junk, sizeof(junk), "junk");
+	EXPECT_TRUE(ret && ret != -EKEYREJECTED);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(member_is_found_by_fingerprint),
 	UNIT_CASE(member_past_the_count_is_none),
+	UNIT_CASE(only_an_mldsa87_certificate_is_taken),
 	{}
 };
 

@@ -547,30 +547,6 @@ static const struct help keys_add_help = {
 	.n_sections = ARRAY_SIZE(keys_add_sections),
 };
 
-/* The public key must be one the kernel verifies loaders with. */
-static int check_cert_algorithm(const __u8 *der, size_t der_sz,
-				const char *what)
-{
-	struct cert cert = {};
-	char name[64] = {};
-	int ret;
-
-	ret = cert_read_der(der, der_sz, &cert);
-	if (ret) {
-		pr_err("keys add: %s is not a certificate", what);
-		return ret;
-	}
-	if (!cert_is_mldsa87(&cert)) {
-		ret = cert_key_algorithm(&cert, name, sizeof(name));
-		cert_free(&cert);
-		pr_err("keys add: %s is %s; shirudo accepts only ML-DSA-87",
-		       what, ret ? "of an unknown algorithm" : name);
-		return -EKEYREJECTED;
-	}
-	cert_free(&cert);
-	return 0;
-}
-
 /*
  * The vouching certificate must be one the kernel verifies against
  * right now, not only one on disk, when the live target's set is the
@@ -667,7 +643,7 @@ static int keys_add(int argc, const char **argv)
 		pr_err("keys add: %s is not a certificate", cert);
 		goto out;
 	}
-	ret = check_cert_algorithm(der, der_sz, cert);
+	ret = keys_require_mldsa87(der, der_sz, cert);
 	if (ret)
 		goto out;
 	hex_encode(fp, 32, fp_hex);

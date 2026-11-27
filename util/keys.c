@@ -104,6 +104,29 @@ int keys_read_der(const char *path, __u8 **out,
 	return 0;
 }
 
+int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what)
+{
+	struct cert cert = {};
+	char name[64] = {};
+	bool named, ok;
+	int ret;
+
+	ret = cert_read_der(der, der_sz, &cert);
+	if (ret) {
+		pr_err("keys: %s is not a certificate", what);
+		return ret;
+	}
+	named = !cert_key_algorithm(&cert, name, sizeof(name));
+	ok = cert_is_mldsa87(&cert);
+	cert_free(&cert);
+	if (!ok) {
+		pr_err("keys: %s is %s; shirudo accepts only ML-DSA-87", what,
+		       named ? name : "of an unknown algorithm");
+		return -EKEYREJECTED;
+	}
+	return 0;
+}
+
 int keys_digest_der(const __u8 *der, size_t der_sz,
 		    __u8 sha256[32], __u8 fingerprint[32])
 {

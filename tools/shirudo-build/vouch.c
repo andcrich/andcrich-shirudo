@@ -65,29 +65,6 @@ static const struct help vouch_help = {
 	.n_sections = ARRAY_SIZE(vouch_sections),
 };
 
-static int cert_algorithm_ok(const __u8 *der, size_t der_sz,
-			     const char *what)
-{
-	struct cert cert = {};
-	char name[64] = {};
-	int ret;
-
-	ret = cert_read_der(der, der_sz, &cert);
-	if (ret) {
-		pr_err("%s is not a certificate", what);
-		return ret;
-	}
-	if (!cert_is_mldsa87(&cert)) {
-		ret = cert_key_algorithm(&cert, name, sizeof(name));
-		cert_free(&cert);
-		pr_err("%s is %s; shirudo accepts only ML-DSA-87", what,
-		       ret ? "of an unknown algorithm" : name);
-		return -EKEYREJECTED;
-	}
-	cert_free(&cert);
-	return 0;
-}
-
 static int write_file(const char *path, const void *data, size_t len)
 {
 	int fd, ret;
@@ -195,7 +172,7 @@ int build_keys_vouch(int argc, const char **argv)
 		pr_err("keys vouch: %s is not a certificate", input);
 		goto out;
 	}
-	ret = cert_algorithm_ok(der, der_sz, input);
+	ret = keys_require_mldsa87(der, der_sz, input);
 	if (ret)
 		goto out;
 	ret = keys_read_der(cert, &own, &own_sz);
