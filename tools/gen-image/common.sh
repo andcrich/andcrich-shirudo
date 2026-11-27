@@ -13,6 +13,18 @@ require_command()
 	command -v "$1" >/dev/null || die "$2"
 }
 
+# A target takes only ML-DSA-87 certificates and refuses any other at
+# boot, when it no longer comes up protected: have the helper find one
+# among the certificates while the image is still being made.
+check_certificates()
+{
+	local builder=$1
+
+	shift
+	[ $# -eq 0 ] || "$builder" keys check "$@" ||
+		die 'an image takes only ML-DSA-87 certificates'
+}
+
 require_new_output()
 {
 	[ ! -e "$1" ] && [ ! -L "$1" ] ||

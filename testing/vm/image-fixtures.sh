@@ -89,6 +89,18 @@ for name in config-c config-d config-untrusted; do
 	cp "$output/private/$name/cert.der" "$output/public/$name.der"
 done
 
+# The image of $root signed with the key and certificate given, without
+# the generator and its checks of the source.
+build_image()
+{
+	truncate -s 8M "$output/private/$name.img"
+	mkfs.ext4 -q -F -b 4096 -O '^has_journal' -E root_owner=0:0 \
+		-d "$root" "$output/private/$name.img"
+	"$builder" image build "$output/private/$name.img" \
+		-o "$output/public/$name" --key "$1" --cert "$2" \
+		>"$output/$name-build.log" 2>&1
+}
+
 for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa-signer \
 	config-a config-b config-bad config-revoke \
 	config-tree-stable config-tree-updated config-tree-deleted config-tree-restored \
@@ -205,14 +217,13 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa
 	esac
 	verify_cert="$signing_keys/cert.der"
 	if [ "$name" = config-builtin ]; then
-		truncate -s 8M "$output/private/builtin.img"
-		mkfs.ext4 -q -F -b 4096 -O '^has_journal' -E root_owner=0:0 \
-			-d "$root" "$output/private/builtin.img"
-		"$builder" image build "$output/private/builtin.img" \
-			-o "$output/public/$name" --key "$builtin_key" \
-			--cert "$builtin_cert" >"$output/$name-build.log" 2>&1
+		build_image "$builtin_key" "$builtin_cert"
 		verify_cert="$builtin_cert"
 		cp "$builtin_cert" "$output/public/builtin.der"
+	elif [ "$name" = config-rsa-signer ]; then
+		# shirudo-gen-image refuses a source with such a certificate.
+		build_image "$signing_keys/signing_key.pem" \
+			"$signing_keys/cert.der"
 	else
 		"$source_dir/tools/gen-image/shirudo-gen-image" --source "$root" \
 			--output "$output/public/$name" --keys-dir "$signing_keys" \

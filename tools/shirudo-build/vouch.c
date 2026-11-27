@@ -2,7 +2,8 @@
 /*
  * Copyright (c) 2026 Authors of shirudo
  *
- * `shirudo-build keys vouch`: sign a vouch for another certificate.
+ * `shirudo-build keys vouch`: sign a vouch for another certificate, and
+ * `keys check`: whether certificates hold the key a vouch takes.
  */
 
 #include <errno.h>
@@ -223,4 +224,45 @@ out:
 	xfree(own, own_sz);
 	xfree(der, der_sz);
 	return ret ? 1 : 0;
+}
+
+/*
+ * What the image generators call for the certificates they put in an
+ * image: a target refuses any that is not ML-DSA-87, and then at boot.
+ */
+int build_keys_check(int argc, const char **argv)
+{
+	bool refused = false;
+	size_t der_sz, n = 0;
+	struct opt_parser p;
+	int opt, ret;
+	__u8 *der;
+
+	opt_init(&p, "keys check", NULL, 0, NULL, argc, argv, 1);
+	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {
+		switch (opt) {
+		case OPT_ARG:
+			n++;
+			ret = keys_read_der(p.value, &der, &der_sz);
+			if (ret) {
+				pr_err("keys check: read %s: %s", p.value,
+				       strerror(-ret));
+				refused = true;
+				break;
+			}
+			if (keys_require_mldsa87(der, der_sz, p.value))
+				refused = true;
+			xfree(der, der_sz);
+			break;
+		case OPT_DONE:
+			return 0;
+		default:
+			return EXIT_USAGE;
+		}
+	}
+	if (!n) {
+		opt_usage(&p, "takes <cert.der>...");
+		return EXIT_USAGE;
+	}
+	return refused ? 1 : 0;
 }

@@ -279,6 +279,39 @@ if command -v mkfs.ext4 >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; t
 		! test -e "$W/zero.img"
 	'
 
+	test_expect_success 'the generators refuse a certificate that is not ML-DSA-87' '
+		openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/rsa.pem" \
+			-outform DER -out "$W/rsa.der" -days 1 -subj "/CN=t5001" \
+			>/dev/null 2>&1 &&
+		for place in keys/trusted/rsa.der keys/trusted/.rsa.der \
+			etc/shirudo/bpm/keys/repo.der; do
+			rm -rf "$W/other-source" &&
+			mkdir -p "$W/other-source/${place%/*}" &&
+			cp "$W/rsa.der" "$W/other-source/$place" &&
+			! ../tools/gen-image/shirudo-gen-image --source "$W/other-source" \
+				--output "$W/other-config" --keys-dir "$W/keys" \
+				--builder "$B" 2>"$W/other.err" &&
+			grep -q "$place is RSA; shirudo accepts only ML-DSA-87" "$W/other.err" &&
+			! test -e "$W/other-config.img" || return 1
+		done &&
+		rm -rf "$W/other-source" && mkdir -p "$W/other-source/keys/revoked" &&
+		cp "$W/rsa.der" "$W/other-source/keys/revoked/rsa.der" &&
+		../tools/gen-image/shirudo-gen-image --source "$W/other-source" \
+			--output "$W/revoked-config" --keys-dir "$W/keys" --builder "$B" &&
+		cp fixtures/image-runtime.conf "$W/other-bootstrap.conf" &&
+		! ../tools/gen-image/shirudo-gen-runtime --binary "$S" \
+			--bootstrap-conf "$W/other-bootstrap.conf" --cert "$W/rsa.der" \
+			--config-cert "$W/other/cert.der" --keys-dir "$W/keys" \
+			--builder "$B" --output "$W/other-runtime" 2>"$W/other.err" &&
+		grep -q "rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/other.err" &&
+		! ../tools/gen-image/shirudo-gen-runtime --binary "$S" \
+			--bootstrap-conf "$W/other-bootstrap.conf" --cert "$W/keys/cert.der" \
+			--config-cert "$W/rsa.der" --keys-dir "$W/keys" \
+			--builder "$B" --output "$W/other-runtime" 2>"$W/other.err" &&
+		grep -q "rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/other.err" &&
+		! test -e "$W/other-runtime.img"
+	'
+
 	test_expect_success 'runtime generator includes interpreter, public keys and trusted probe' '
 		cp fixtures/image-runtime.conf "$W/bootstrap.conf" &&
 		${CC:-cc} -static fixtures/image-static-probe.c -o "$W/static-probe" &&

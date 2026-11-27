@@ -132,21 +132,25 @@ Other helper commands
 ~~~~~~~~~~~~~~~~~~~~~
 
 The helper also serves ``keys vouch``, ``image build``, ``image verify``
-and the operator ``bpm`` commands, and two commands that only scripts and
-tooling call:
+and the operator ``bpm`` commands, and three commands that only scripts
+and tooling call:
 
 .. code-block:: none
 
+   shirudo-build keys check <cert.der>...
    shirudo-build image sign-root <root-hash-file> -o <signature>
                  [--keys-dir <dir>] [--key <signing-key>] [--cert <certificate>]
    shirudo-build upatch rewrite-rodata <original> <modified> -o <output>
                  --data-range <offset>:<length> [--data-range ...]
                  [--keys-dir <dir>] [--key <signing-key>] [--cert <certificate>]
 
-``image sign-root`` signs the 64 lowercase hexadecimal characters of a
-dm-verity root hash. ``shirudo-gen-verity`` calls it. ``upatch
-rewrite-rodata`` re-signs an artifact whose ``.rodata`` changed inside the
-given ranges.
+``keys check`` exits 0 when every DER certificate named holds an
+ML-DSA-87 key and 1 otherwise, after a line for each that does not or
+cannot be read. ``shirudo-gen-image`` and ``shirudo-gen-runtime`` call
+it for the certificates of an image. ``image sign-root`` signs the 64
+lowercase hexadecimal characters of a dm-verity root hash.
+``shirudo-gen-verity`` calls it. ``upatch rewrite-rodata`` re-signs an
+artifact whose ``.rodata`` changed inside the given ranges.
 
 Options
 -------
