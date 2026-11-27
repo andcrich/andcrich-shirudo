@@ -11,6 +11,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "cert_test.h"
+
 #include <shirudo/misc.h>
 #include <shirudo/string.h>
 
@@ -232,6 +234,37 @@ static void tree_manifest_is_the_publisher_form(void)
 	EXPECT_EQ(len, 0);
 }
 
+/* What an index is taken for under a repository certificate of algorithm. */
+static int index_verified_under(const char *algorithm)
+{
+	static const char index[] = "{\"packages\":[]}";
+	struct test_signer s;
+	size_t sig_len;
+	int fd, ret;
+	__u8 *sig;
+
+	ASSERT_TRUE(test_signer_new(&s, algorithm));
+	ASSERT_TRUE(test_sign(&s, index, strlen(index), &sig, &sig_len));
+	fd = memfd_create("certificate", MFD_CLOEXEC);
+	ASSERT_TRUE(fd >= 0);
+	ASSERT_EQ(write(fd, s.der, s.der_len), (ssize_t)s.der_len);
+	ASSERT_EQ(lseek(fd, 0, SEEK_SET), 0);
+	ret = bpm_verify_cms_fd((const __u8 *)index, strlen(index), sig,
+				sig_len, fd);
+	close(fd);
+	OPENSSL_free(sig);
+	test_signer_free(&s);
+	return ret;
+}
+
+static void index_verifies_under_mldsa87_alone(void)
+{
+	EXPECT_EQ(index_verified_under("ML-DSA-87"), 0);
+	EXPECT_EQ(index_verified_under("ML-DSA-65"), -EKEYREJECTED);
+	EXPECT_EQ(index_verified_under("RSA"), -EKEYREJECTED);
+	EXPECT_EQ(index_verified_under("EC"), -EKEYREJECTED);
+}
+
 /* An archive in memory and an empty directory to extract it into. */
 static char dest_dir[PATH_MAX];
 static int archive = -1, dest = -1;
@@ -345,6 +378,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(version_order_is_total),
 	UNIT_CASE(archive_path_has_no_dot_component),
 	UNIT_CASE(upatch_member_goes_by_suffix),
+	UNIT_CASE(index_verifies_under_mldsa87_alone),
 	{}
 };
 
