@@ -1229,6 +1229,8 @@ $(FUZZ_OUT)/fuzz-bpm-tar: testing/fuzz/fuzz-bpm-tar.c $(FUZZ_BASE) \
                            $(FUZZ_PACKAGE)
 $(FUZZ_OUT)/fuzz-bpm-package: testing/fuzz/fuzz-bpm-package.c $(FUZZ_BASE) \
                                $(FUZZ_PACKAGE)
+$(FUZZ_OUT)/fuzz-java-attach: testing/fuzz/fuzz-java-attach.c $(FUZZ_BASE) \
+                              util/java_attach_wire.c
 $(FUZZ_OUT)/fuzz-tpm-wire: testing/fuzz/fuzz-tpm-wire.c $(FUZZ_BASE) \
                             util/tpm_wire.c util/crypto_openssl.c util/io.c \
                             $(FUZZ_SEAL)
