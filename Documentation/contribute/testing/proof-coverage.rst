@@ -223,6 +223,11 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free headers of every length from 0 to 17 bytes
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
+   * - ``bpm_beefile_name_matches_registry``
+     - ``name_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+       and ``package_name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - Every byte string of length 0 to 129
+     - The Beefile and registry accept exactly the same package names
    * - ``bpm_beefile_target_path``
      - ``target_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - NUL-free target paths of length 0 to 8

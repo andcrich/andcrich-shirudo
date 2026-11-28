@@ -40,3 +40,4 @@ bpm_beefile_target_path
 bpm_beefile_target_add_empty
 bpm_beefile_target_add_one
 bpm_oci_challenge_scheme
+bpm_beefile_name_matches_registry
