@@ -218,6 +218,11 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free digests of length 0 to 13 and hex text of 0 to 6
      - Requires ``sha256:`` and a case-insensitive match of the
        remaining bytes; an empty digest does not match
+   * - ``bpm_oci_challenge_scheme``
+     - ``challenge_params()`` of :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free headers of every length from 0 to 17 bytes
+     - Accepts only a complete, case-insensitive Bearer scheme and
+       returns the exact remaining parameter slice
    * - ``bpm_beefile_target_path``
      - ``target_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - NUL-free target paths of length 0 to 8
@@ -671,10 +676,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   limit; even fixed one- and eleven-byte cases did not finish after
   several minutes. Split the parser or use a larger Kani target, then
   check the old bound.
-* BPM OCI challenge: accepted values from every header up to 17 bytes
-  must come from quoted fields after a complete Bearer scheme. A direct
-  proof exceeded 180 seconds; split the parser or the assertions while
-  retaining the old bound.
+* BPM OCI challenge: the complete Bearer scheme is proved for headers
+  up to 17 bytes, but the quoted realm, service and scope fields are not.
+  A direct proof of the full parser exceeded 180 seconds; split the field
+  parser or the assertions while retaining the old bound.
 * BPM selector config lookup: find the first matching key among up to
   two keys of length 0 to 2. A direct proof of the heap-backed hash
   table exhausted 6 GiB even with a fixed two-entry table. Prove a

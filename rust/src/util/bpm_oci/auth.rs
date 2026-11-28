@@ -296,3 +296,7 @@ pub(super) fn token_from_body(body: &[u8], out: &mut [u8]) -> Result<(), c_int> 
     }
     strscpy(out, token).map(|_| ())
 }
+
+#[cfg(kani)]
+#[path = "auth/kani.rs"]
+mod proofs;
