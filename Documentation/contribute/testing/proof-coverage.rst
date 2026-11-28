@@ -685,6 +685,11 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   up to 17 bytes, but the quoted realm, service and scope fields are not.
   A direct proof of the full parser exceeded 180 seconds; split the field
   parser or the assertions while retaining the old bound.
+* BPM Beefile members: the builder joins a two-byte top directory and
+  targets up to six bytes, then the archive reader must accept the path.
+  The direct Kani proof of the joined, heap-allocated path and the reader
+  parser did not complete after four minutes within the 6 GiB target.
+  This composition remains unproved.
 * BPM selector config lookup: find the first matching key among up to
   two keys of length 0 to 2. A direct proof of the heap-backed hash
   table exhausted 6 GiB even with a fixed two-entry table. Prove a
