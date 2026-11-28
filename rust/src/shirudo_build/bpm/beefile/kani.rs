@@ -96,6 +96,24 @@ fn bpm_beefile_comment_cut() {
     assert_eq!(strip_comment(line), &line[..comment_end(line)]);
 }
 
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_beefile_comment_string_kept() {
+    let raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let tail: [u8; 2] = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let value = &raw[..usize::from(len)];
+    kani::assume(parse_string(value, 11).is_ok());
+
+    let mut line = [0u8; 13];
+    line[..value.len()].copy_from_slice(value);
+    line[value.len()] = b'#';
+    line[value.len() + 1..value.len() + 3].copy_from_slice(&tail);
+    kani::cover!(value.len() == 10);
+    assert_eq!(strip_comment(&line[..value.len() + 3]), value);
+}
+
 fn c_blank(c: u8) -> bool {
     c == b' ' || (b'\t'..=b'\r').contains(&c)
 }

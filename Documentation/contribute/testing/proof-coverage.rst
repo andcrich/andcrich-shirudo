@@ -264,6 +264,13 @@ harness's stated bound. The harnesses live beside that code under
      - Every line of length 0 to 10 bytes
      - Cuts at the first hash outside basic or literal quotes, respecting
        backslash escapes in basic strings
+   * - ``bpm_beefile_comment_string_kept``
+     - ``parse_string()`` and ``strip_comment()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every quoted value of length 0 to 10 accepted by the parser
+       with capacity 11, followed by a hash and two arbitrary bytes
+     - Comment removal keeps exactly the original accepted value;
+       the ten-byte case is reachable
    * - ``bpm_beefile_trim_line``
      - ``trim()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every line of length 0 to 10 bytes
@@ -747,10 +754,6 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   are proved for NUL-free inputs up to 17 bytes. Repeated-field assembly,
   field length limits beyond that bound and the full parser still need
   a proof. The direct full-parser attempt exceeded 180 seconds.
-* BPM Beefile comment and string composition: the old
-  ``string_kept`` case appends a hash and two trailing bytes to a valid
-  quoted value of up to ten bytes. The bounded comment and string proofs
-  do not yet establish that the cut returns the entire original value.
 * BPM Beefile arrays and tables: the old ``bpm-beefile-array`` and
   ``bpm-beefile-array-long`` cases check parsed elements, the element
   limit and long elements; ``bpm-beefile-tables`` checks table parsing.
