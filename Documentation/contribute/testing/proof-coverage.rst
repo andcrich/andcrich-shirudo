@@ -657,3 +657,7 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   limit; even fixed one- and eleven-byte cases did not finish after
   several minutes. Split the parser or use a larger Kani target, then
   check the old bound.
+* BPM OCI challenge: accepted values from every header up to 17 bytes
+  must come from quoted fields after a complete Bearer scheme. A direct
+  proof exceeded 180 seconds; split the parser or the assertions while
+  retaining the old bound.
