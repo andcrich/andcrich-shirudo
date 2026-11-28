@@ -248,6 +248,12 @@ harness's stated bound. The harnesses live beside that code under
      - Every value of length 0 to 12 bytes without an opening quote
        after blanks; capacities 0 to 13
      - Refuses the value with ``-EINVAL``
+   * - ``bpm_beefile_ignored_value_prefix``
+     - ``parse_value()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every value of length 0 to 12 whose first nonblank byte is not
+       a quote or ``[``, with capacities 0 to 13
+     - Rejects each with ``-EINVAL``; an ordinary invalid prefix is
+       reachable. The quoted and bracketed cases have separate proofs
    * - ``bpm_beefile_array_value``
      - ``parse_value()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with an array
@@ -761,10 +767,8 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   ``bpm-beefile-array-long`` cases check parsed elements, the element
   limit and long elements; ``bpm-beefile-tables`` checks table parsing.
   These have no Rust proofs yet.
-* BPM Beefile versions and ignored values: ``bpm-beefile-version``
-  checks version parsing; ``ignored_value`` checks that the ignored
-  value form accepts only quoted or bracket-prefixed values. These
-  have no Rust proofs yet.
+* BPM Beefile versions: ``bpm-beefile-version`` checks version
+  parsing and has no Rust proof yet.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
   but the parser's duplicate rejection and ascending order for three
   IDs at that bound remain unproved.

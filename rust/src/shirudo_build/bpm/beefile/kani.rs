@@ -279,6 +279,23 @@ fn bpm_beefile_string_prefix() {
 
 #[kani::proof]
 #[kani::unwind(15)]
+fn bpm_beefile_ignored_value_prefix() {
+    let raw: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && cap <= 13);
+    let value = &raw[..usize::from(len)];
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    kani::assume(!matches!(value.get(start), Some(b'"' | b'\'' | b'[')));
+    kani::cover!(value.get(start) == Some(&b'x'));
+    assert_eq!(parse_value(value, usize::from(cap), true), Err(-EINVAL));
+}
+
+#[kani::proof]
+#[kani::unwind(15)]
 fn bpm_beefile_array_value() {
     let raw: [u8; 12] = kani::any();
     let len: u8 = kani::any();
