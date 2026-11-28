@@ -812,3 +812,7 @@ fn build(
         out_dir.as_os_str().as_bytes(),
     )
 }
+
+#[cfg(kani)]
+#[path = "build/kani.rs"]
+mod proofs;

@@ -218,6 +218,20 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free digests of length 0 to 13 and hex text of 0 to 6
      - Requires ``sha256:`` and a case-insensitive match of the
        remaining bytes; an empty digest does not match
+   * - ``bpm_beefile_target_path``
+     - ``target_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - NUL-free target paths of length 0 to 8
+     - Takes exactly the archive reader's relative paths without a
+       final slash
+   * - ``bpm_beefile_target_add_empty``
+     - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
+     - NUL-free target paths of length 0 to 4; empty table
+     - Adds a valid target once and counts nothing on refusal
+   * - ``bpm_beefile_target_add_one``
+     - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
+     - NUL-free target and existing path of length 0 to 4
+     - Rejects a duplicate or a path above or below the existing one;
+       otherwise appends it and keeps the existing entry
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -661,3 +675,7 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   must come from quoted fields after a complete Bearer scheme. A direct
   proof exceeded 180 seconds; split the parser or the assertions while
   retaining the old bound.
+* BPM selector config lookup: find the first matching key among up to
+  two keys of length 0 to 2. A direct proof of the heap-backed hash
+  table exhausted 6 GiB even with a fixed two-entry table. Prove a
+  smaller production lookup helper or use a larger target.
