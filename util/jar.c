@@ -3,8 +3,8 @@
  * Copyright (c) 2026 Authors of shirudo
  *
  * The manifest of a jar, read from its zip central directory, and the
- * Premain-Class attribute that makes it a Java agent, with the version of
- * what shirudo and the agent expect of each other.
+ * Premain-Class and Agent-Class attributes that make it a Java agent, with
+ * the version of what shirudo and the agent expect of each other.
  */
 
 #include <errno.h>
@@ -32,6 +32,7 @@
 
 static const char manifest_name[] = "META-INF/MANIFEST.MF";
 static const char premain_attr[] = "Premain-Class:";
+static const char agent_attr[] = "Agent-Class:";
 static const char version_attr[] = "Shirudo-Agent-Version:";
 
 struct zip_entry {
@@ -284,6 +285,11 @@ static int jar_main_attr(const __u8 *jar, size_t len, const char *attr)
 int jar_premain_class(const __u8 *jar, size_t len)
 {
 	return jar_main_attr(jar, len, premain_attr);
+}
+
+int jar_agent_class(const __u8 *jar, size_t len)
+{
+	return jar_main_attr(jar, len, agent_attr);
 }
 
 int jar_agent_version(const __u8 *jar, size_t len, __u32 *version)
