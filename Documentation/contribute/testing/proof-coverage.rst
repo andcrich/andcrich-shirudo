@@ -276,6 +276,18 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free target paths of length 0 to 8
      - Takes exactly the archive reader's relative paths without a
        final slash
+   * - ``bpm_beefile_member_join``
+     - ``entry_name()`` of
+       :src:`rust/src/shirudo_build/bpm/archive.rs`
+     - Every two-byte top name and member of length 0 to 6
+     - Produces exactly the top name, one slash and the member bytes
+   * - ``bpm_beefile_member_path``
+     - The independent relative-path model used by
+       ``bpm_archive_relative``
+     - NUL-free, valid two-byte top names and member paths of length
+       0 to 6, with no final slash on either part
+     - Their joined path satisfies the relative-path rule at every
+       resulting length from 3 to 9
    * - ``bpm_beefile_target_add_empty``
      - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
      - NUL-free target paths of length 0 to 4; empty table
@@ -737,11 +749,14 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
   but the parser's duplicate rejection and ascending order for three
   IDs at that bound remain unproved.
-* BPM Beefile members: the builder joins a two-byte top directory and
-  targets up to six bytes, then the archive reader must accept the path.
-  The direct Kani proof of the joined, heap-allocated path and the reader
-  parser did not complete after four minutes within the 6 GiB target.
-  This composition remains unproved.
+* BPM Beefile members: ``bpm_beefile_member_join`` proves the builder's
+  exact output, and ``bpm_beefile_member_path`` proves the joined bytes
+  satisfy the independent relative-path rule. ``bpm_archive_relative``
+  separately proves that rule equals the archive reader's check for all
+  NUL-free paths up to ten bytes, covering the three- to nine-byte join.
+  These proofs compose at the stated bounds. The direct combined proof
+  exceeded the 6 GiB Kani limit and is not required for this result.
+  Longer paths and the complete archive-building flow remain unproved.
 * BPM selector config lookup: find the first matching key among up to
   two keys of length 0 to 2. A direct proof of the heap-backed hash
   table exhausted 6 GiB even with a fixed two-entry table. Prove a

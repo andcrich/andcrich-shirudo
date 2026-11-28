@@ -273,3 +273,7 @@ pub(super) fn write(
     }
     ret
 }
+
+#[cfg(kani)]
+#[path = "archive/kani.rs"]
+mod proofs;
