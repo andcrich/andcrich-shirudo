@@ -780,7 +780,8 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   ``archive_rel_ok()`` for NUL-free paths up to ten bytes, covering the
   three- to nine-byte join. This does not prove
   ``package_member_name_ok()``, which also checks the selected member's
-  name. The direct combined proof exceeded 6 GiB. Longer paths, the
+  name. The direct combined proof and a shorter exact-name-only attempt
+  both exceeded 6 GiB. Longer paths, the
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.
