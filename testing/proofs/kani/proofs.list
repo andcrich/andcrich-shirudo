@@ -33,3 +33,6 @@ bpm_version_full
 bpm_package_name_full
 bpm_upatch_member_kind
 bpm_upatch_member_pair
+bpm_oci_trim
+bpm_oci_copy_string
+bpm_oci_digest_matches

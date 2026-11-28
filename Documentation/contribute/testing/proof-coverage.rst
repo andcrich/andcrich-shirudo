@@ -204,6 +204,20 @@ harness's stated bound. The harnesses live beside that code under
      - Refuses names without a matching suffix and short buffers;
        otherwise writes the paired name and a terminator, and pairing
        again restores the original name
+   * - ``bpm_oci_trim``
+     - ``trim()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free strings of length 0 to 6; output capacity 0 to 4
+     - Removes C-locale blanks on both ends, copies what fits, and
+       reports ``-E2BIG`` on truncation
+   * - ``bpm_oci_copy_string``
+     - ``copy_string()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free strings of length 0 to 6; output capacity 1 to 4
+     - Copies what fits and terminates the output
+   * - ``bpm_oci_digest_matches``
+     - ``digest_matches()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free digests of length 0 to 13 and hex text of 0 to 6
+     - Requires ``sha256:`` and a case-insensitive match of the
+       remaining bytes; an empty digest does not match
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
