@@ -12,6 +12,7 @@ fn bpm_beefile_member_join() {
     kani::assume(usize::from(len) <= raw.len());
     let member = &raw[..usize::from(len)];
     let path = entry_name(&top, member);
+    kani::cover!(member.len() == 6);
     assert!(path.is_ok());
     if let Ok(path) = path {
         assert_eq!(path.len(), 3 + member.len());
@@ -61,5 +62,6 @@ fn bpm_beefile_member_path() {
     path[..2].copy_from_slice(&top);
     path[2] = b'/';
     path[3..3 + member.len()].copy_from_slice(member);
+    kani::cover!(!member.is_empty());
     assert!(expected_relative(&path[..3 + member.len()]));
 }

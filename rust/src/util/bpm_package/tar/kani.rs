@@ -72,7 +72,9 @@ fn expected_relative(name: &[u8]) -> bool {
 #[kani::proof]
 fn bpm_tar_header_bad_checksum() {
     let header: [u8; BLOCK] = kani::any();
-    if expected_octal(&header[CHKSUM]).is_err() {
+    let bad_checksum = expected_octal(&header[CHKSUM]).is_err();
+    kani::cover!(bad_checksum);
+    if bad_checksum {
         assert!(!header_ok(&header));
     }
 }
@@ -126,6 +128,7 @@ fn bpm_upatch_member_pair() {
     let kind = expected_upatch_member(name);
     let mut out = [0xa5; 26];
     let rc = upatch_pair(name, &mut out[..cap]);
+    kani::cover!(rc == 0);
     let (from_len, to): (usize, &[u8]) = match kind {
         UpatchMember::Load => (b".upatch".len(), b".unload.upatch"),
         UpatchMember::Unload => (b".unload.upatch".len(), b".upatch"),

@@ -92,6 +92,7 @@ fn bpm_beefile_comment_cut() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let line = &raw[..usize::from(len)];
+    kani::cover!(comment_end(line) < line.len());
     assert_eq!(strip_comment(line), &line[..comment_end(line)]);
 }
 
@@ -154,7 +155,10 @@ fn bpm_beefile_literal_string() {
     kani::assume(value.get(start) == Some(&b'\''));
 
     let expected = literal_value(value, usize::from(cap));
-    match parse_string(value, usize::from(cap)) {
+    let result = parse_string(value, usize::from(cap));
+    kani::cover!(result.is_ok());
+    kani::cover!(result == Err(-ENAMETOOLONG));
+    match result {
         Ok(actual) => {
             assert!(expected.is_ok());
             if let Ok(body) = expected {
@@ -225,7 +229,10 @@ fn bpm_beefile_basic_string() {
     kani::assume(value.get(start) == Some(&b'"'));
 
     let expected = basic_value(value, usize::from(cap));
-    match parse_string(value, usize::from(cap)) {
+    let result = parse_string(value, usize::from(cap));
+    kani::cover!(result.is_ok());
+    kani::cover!(result == Err(-ENAMETOOLONG));
+    match result {
         Ok(actual) => {
             assert!(expected.is_ok());
             if let Ok((n, bytes)) = expected {
@@ -276,7 +283,9 @@ fn bpm_beefile_array_value() {
                 Err(-EINVAL)
             }
         });
-    match parse_value(value, usize::from(cap), true) {
+    let result = parse_value(value, usize::from(cap), true);
+    kani::cover!(result.is_ok());
+    match result {
         Ok(bytes) => {
             assert_eq!(expected, Ok(()));
             assert!(bytes.is_empty());

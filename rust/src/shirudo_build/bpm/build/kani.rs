@@ -56,6 +56,7 @@ fn bpm_beefile_target_add_one() {
         && !below_model(old, target)
         && !below_model(target, old);
     let result = add_target(&mut seen, target);
+    kani::cover!(result.is_ok());
     assert_eq!(result.is_ok(), expected);
     assert_eq!(seen[0], old);
     if expected {
