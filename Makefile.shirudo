@@ -244,6 +244,7 @@ UTIL_SRCS := \
     util/measured.c \
     util/java_agent.c \
     util/jar.c \
+    util/java_attach_wire.c \
     util/keyring.c \
     util/keys.c \
     util/identity.c \
