@@ -42,3 +42,6 @@ bpm_beefile_target_add_one
 bpm_oci_challenge_scheme
 bpm_beefile_name_matches_registry
 bpm_beefile_fix_id
+bpm_beefile_bare_key
+bpm_beefile_comment_cut
+bpm_beefile_trim_line
