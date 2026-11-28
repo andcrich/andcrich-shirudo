@@ -1299,6 +1299,33 @@ Upatch format, metadata, and writers
      - Accepted exactly as the chunk asked for, by index, count, page and
        cursors, of this invocation and format, naming no more bytes than
        a chunk carries; ``-EINVAL`` without a chunk or for invocation 0
+   * - ``java-attach-reply``
+     - ``java_attach_reply_parse()`` of :src:`util/java_attach_wire.c`
+     - Answers of 0 to 8 and 16 bytes of any value, which reach a load
+       that succeeded, one that failed, a refusal and an answer that is
+       none
+     - Nothing read outside the answer; one that does not open with a
+       number is refused; the text of one that parses lies inside it; a
+       load succeeded only with no code and failed only with one; a
+       status of 0 is no refusal
+   * - ``java-attach-property``
+     - ``java_attach_property_parse()`` of :src:`util/java_attach_wire.c`
+     - Answers of 0 to 8 and 16 bytes of any value, which reach a
+       property found, one absent, one on a line cut short and a
+       refusal
+     - Nothing read outside the answer; one that does not open with a
+       number is refused; a value found lies inside the answer, follows
+       the key and its ``=`` at the start of a line and ends at a
+       newline, so a value cut short is not taken
+   * - ``java-attach-proc``
+     - The line of ``/proc/<pid>/status`` that
+       ``java_proc_status_parse()`` takes and
+       ``java_maps_line_is_libjvm()``, of :src:`util/java_attach_wire.c`
+     - Lines of 0 to 10 bytes of any value
+     - Nothing read outside the line; a status line is taken or refused,
+       and a refused one writes no field; a line that is no ``Uid``,
+       ``Gid``, ``Tgid``, ``NSpid`` or ``SigCgt`` marks nothing seen; no line this
+       short is a JVM's mapping
 
 .. _cbmc-coverage-cli:
 

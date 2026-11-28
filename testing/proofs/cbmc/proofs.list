@@ -161,3 +161,6 @@ keepalive-pack		--unwind 9 --unwindset strcmp.0:18,keepalive_mask.0:514,mask.0:5
 sysinfo-image		--unwind 8 --unwindset strcmp.0:8,memcmp.0:10,os_release_unquote.0:258,cmdline_image_root.0:8,cmdline_image_root.1:76,cmdline_image_root.2:5,strlen.0:11,all_hex.0:66,image_root_normalise.0:65,command_line.0:66,command_line.1:65 LEN=0-6
 xdp-attrs		--unwind 12 --unwindset memchr.0:129 LEN=0-12,16,20,24,28,32,40
 kconfig-line		--unwind 26 LEN=0-2,10,21-23
+java-attach-reply	--unwind 18 LEN=0-8,16
+java-attach-proc	--unwind 12 LEN=0-10
+java-attach-property	--unwind 18 LEN=0-8,16
