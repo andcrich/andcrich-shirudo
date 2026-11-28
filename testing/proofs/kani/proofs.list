@@ -28,3 +28,6 @@ bpm_tar_octal_8
 bpm_tar_octal_12
 bpm_archive_relative
 bpm_tar_header_bad_checksum
+bpm_name_full
+bpm_version_full
+bpm_package_name_full

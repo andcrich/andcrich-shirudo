@@ -175,6 +175,19 @@ harness's stated bound. The harnesses live beside that code under
        64-byte checksum-window equivalence checks from the old C proof
        remain unproved: Kani exhausted its 6 GiB limit while unwinding
        the 512-byte header sum and the short octal parser together
+   * - ``bpm_name_full``
+     - ``name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - Every byte string from 0 to 129 bytes
+     - Takes 1 to 127 bytes of ASCII letters, digits, dot, underscore
+       or dash, with no leading dot
+   * - ``bpm_version_full``
+     - ``version_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - Every byte string from 0 to 129 bytes
+     - The name rule, also allowing plus
+   * - ``bpm_package_name_full``
+     - ``package_name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - Every byte string from 0 to 129 bytes
+     - The name rule with an ASCII letter or digit first
    * - ``bpm_archive_relative``
      - ``archive_rel_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - NUL-free names of every length from 0 to 10 bytes
@@ -562,7 +575,8 @@ Not covered yet
 
 The fuzz targets in :doc:`test-coverage` cover these parsers; no proof
 does: the JSON reader and writer of :src:`rust/src/util/json/`, the OCI
-client of :src:`rust/src/util/bpm_oci/`, the package reader of
+client of :src:`rust/src/util/bpm_oci/` beyond the bounded name
+checks above, the package reader of
 :src:`rust/src/util/bpm_package/` beyond the bounded TAR fields,
 checksum rejection and relative paths above, including full header
 checksum comparison, member matching, version order and upatch member names, the TPM structures,

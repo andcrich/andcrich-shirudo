@@ -229,3 +229,7 @@ fn c_ptr(buf: &[u8]) -> *const c_char {
 mod fuzz;
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "kani.rs"]
+mod proofs;
