@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::*;
-use crate::errno::EINVAL;
+use crate::errno::{EINVAL, ENAMETOOLONG};
 
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const MEDIA: &str = r#""mediaType":"application/vnd.shirudo.upatch.v1""#;
@@ -151,13 +151,35 @@ fn bearer_challenge_field_order_and_errors() {
         Some(-EINVAL)
     );
     assert_eq!(
-        auth::parse_challenge(br#"Bearer realm="open"#).err(),
+        auth::parse_challenge(br#"Bearer realm="ok",scope="open"#).err(),
         Some(-EINVAL)
     );
     assert_eq!(
         auth::parse_challenge(br#"Bearer realm="""#).err(),
         Some(-EINVAL)
     );
+
+    let parsed = auth::parse_challenge(br#"Bearer ,,  x="a,b",realm="r""#).unwrap();
+    assert_eq!(parsed.realm, b"r");
+    assert_eq!(
+        auth::parse_challenge(br#"Bearer Realm="ignored""#).err(),
+        Some(-EINVAL)
+    );
+
+    for (field, limit) in [
+        (&b"service"[..], 256),
+        (&b"scope"[..], 512),
+        (&b"realm"[..], PATH_MAX),
+    ] {
+        for (length, expected) in [(limit - 1, None), (limit, Some(-ENAMETOOLONG))] {
+            let mut header = br#"Bearer realm="ok","#.to_vec();
+            header.extend_from_slice(field);
+            header.extend_from_slice(b"=\"");
+            header.extend(vec![b'x'; length]);
+            header.push(b'\"');
+            assert_eq!(auth::parse_challenge(&header).err(), expected);
+        }
+    }
 }
 
 #[test]

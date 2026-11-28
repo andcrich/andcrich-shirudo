@@ -229,7 +229,7 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free parameter slices of every length from 0 to 17 bytes
      - Finds realm, service and scope quoted values, skips unknown
        fields to a comma, or reports a missing quote; all four result
-       kinds are reachable
+       kinds are reachable; the error is ``-EINVAL`` at this bound
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -751,9 +751,12 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   several minutes. Split the parser or use a larger Kani target, then
   check the old bound.
 * BPM OCI challenge: the complete Bearer scheme and one field step
-  are proved for NUL-free inputs up to 17 bytes. Repeated-field assembly,
-  field length limits beyond that bound and the full parser still need
-  a proof. The direct full-parser attempt exceeded 180 seconds.
+  are proved for NUL-free inputs up to 17 bytes. The field proof reaches
+  ``-EINVAL`` for a missing quote; ``-ENAMETOOLONG`` cannot occur
+  within 17 bytes and remains outside that proof. Repeated-field assembly
+  and the full parser still need a proof. The direct full-parser attempt
+  exceeded 180 seconds. The old C termination-in-buffer condition has
+  no counterpart for the Rust slices returned here.
 * BPM Beefile arrays and tables: the old ``bpm-beefile-array`` and
   ``bpm-beefile-array-long`` cases check parsed elements, the element
   limit and long elements; ``bpm-beefile-tables`` checks table parsing.
@@ -767,12 +770,16 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   IDs at that bound remain unproved.
 * BPM Beefile members: ``bpm_beefile_member_join`` proves the builder's
   exact output, and ``bpm_beefile_member_path`` proves the joined bytes
-  satisfy the independent relative-path rule. ``bpm_archive_relative``
-  separately proves that rule equals the archive reader's check for all
-  NUL-free paths up to ten bytes, covering the three- to nine-byte join.
-  These proofs compose at the stated bounds. The direct combined proof
-  exceeded the 6 GiB Kani limit and is not required for this result.
-  Longer paths and the complete archive-building flow remain unproved.
+  satisfy the independent relative-path rule. Its valid-input assumptions
+  match the ``bpm_beefile_target_path`` and ``bpm_archive_relative``
+  proofs. ``bpm_archive_relative`` establishes that the rule equals
+  ``archive_rel_ok()`` for NUL-free paths up to ten bytes, covering the
+  three- to nine-byte join. This does not prove
+  ``package_member_name_ok()``, which also checks the selected member's
+  name. The direct combined proof exceeded 6 GiB. Longer paths, the
+  ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
+  the old "refused exactly when it does not fit" contract, and the complete
+  archive-building flow remain unproved.
 * BPM selector config lookup: find the first matching key among up to
   two keys of length 0 to 2. A direct proof of the heap-backed hash
   table exhausted 6 GiB even with a fixed two-entry table. Prove a

@@ -54,7 +54,7 @@ fn model_field(params: &[u8]) -> Result<ModelField<'_>, i32> {
     }
     let params = &params[first..];
     let (kind, prefix, cap) = if params.starts_with(b"realm=\"") {
-        (1, 7, super::PATH_MAX)
+        (1, 7, 4096)
     } else if params.starts_with(b"service=\"") {
         (2, 9, 256)
     } else if params.starts_with(b"scope=\"") {
