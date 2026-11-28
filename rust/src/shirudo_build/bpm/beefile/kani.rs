@@ -162,3 +162,90 @@ fn bpm_beefile_literal_string() {
         Err(err) => assert_eq!(expected, Err(err)),
     }
 }
+
+fn basic_value(value: &[u8], cap: usize) -> Result<(usize, [u8; 12]), i32> {
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    if value.get(start) != Some(&b'"') {
+        return Err(-EINVAL);
+    }
+    let mut out = [0u8; 12];
+    let mut n = 0;
+    let mut i = start + 1;
+    let mut closed = false;
+    while i < value.len() {
+        let mut c = value[i];
+        i += 1;
+        if c == b'"' {
+            closed = true;
+            break;
+        }
+        if c == b'\\' {
+            if i == value.len() {
+                return Err(-EINVAL);
+            }
+            c = match value[i] {
+                b'n' => b'\n',
+                b'r' => b'\r',
+                b't' => b'\t',
+                b'\\' => b'\\',
+                b'"' => b'"',
+                _ => return Err(-EINVAL),
+            };
+            i += 1;
+        }
+        if n + 1 >= cap {
+            return Err(-ENAMETOOLONG);
+        }
+        out[n] = c;
+        n += 1;
+    }
+    if !closed || value[i..].iter().any(|&c| !c_blank(c)) {
+        return Err(-EINVAL);
+    }
+    Ok((n, out))
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_beefile_basic_string() {
+    let raw: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && cap <= 13);
+    let value = &raw[..usize::from(len)];
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    kani::assume(value.get(start) == Some(&b'"'));
+
+    let expected = basic_value(value, usize::from(cap));
+    match parse_string(value, usize::from(cap)) {
+        Ok(actual) => {
+            assert!(expected.is_ok());
+            if let Ok((n, bytes)) = expected {
+                assert_eq!(actual.as_slice(), &bytes[..n]);
+            }
+        }
+        Err(err) => assert!(matches!(expected, Err(e) if e == err)),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(15)]
+fn bpm_beefile_string_prefix() {
+    let raw: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && cap <= 13);
+    let value = &raw[..usize::from(len)];
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    kani::assume(!matches!(value.get(start), Some(b'"' | b'\'')));
+    assert_eq!(parse_string(value, usize::from(cap)), Err(-EINVAL));
+}

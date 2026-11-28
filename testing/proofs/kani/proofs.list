@@ -46,3 +46,5 @@ bpm_beefile_bare_key
 bpm_beefile_comment_cut
 bpm_beefile_trim_line
 bpm_beefile_literal_string
+bpm_beefile_basic_string
+bpm_beefile_string_prefix
