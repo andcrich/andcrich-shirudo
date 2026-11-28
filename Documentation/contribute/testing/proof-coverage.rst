@@ -579,7 +579,8 @@ client of :src:`rust/src/util/bpm_oci/` beyond the bounded name
 checks above, the package reader of
 :src:`rust/src/util/bpm_package/` beyond the bounded TAR fields,
 checksum rejection and relative paths above, including full header
-checksum comparison, member matching, version order and upatch member names, the TPM structures,
+checksum comparison, member matching, version order and upatch member
+names, the TPM structures,
 policy digests and key derivations of :src:`rust/src/util/tpm_wire/`,
 the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
 of :src:`rust/src/util/config.rs`, the kernel's build ID and release
@@ -598,3 +599,31 @@ the OTLP headers a configuration adds, the registry references and URLs,
 the kernel configuration the tree selectors read, the tree log, the
 evidence document beyond its PCRs, the config update record, the site
 configuration file and the config image's settings and tree.
+
+Open R28 gaps
+-------------
+
+These are contracts that the current Rust proofs have not yet established.
+Remove an item only when a verified proof covers the named behavior, or a
+reviewed Rust type or library guarantee makes the former C condition
+inapplicable. R28 also requires a Rust replacement for every remaining C
+harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
+
+* Character search and sanitization: the old ``span_until`` and
+  case-insensitive search behavior at Rust call sites, the former C span,
+  prefix and token memory contracts, and the full six-byte ``sanitize()``
+  contract.
+* Number and digest parsing: the full 22-byte unsigned and signed number
+  cases, digit scanning and overflow; every 70 to 72 byte hex digest,
+  including the old oversized-length boundary where applicable.
+* Attestation: every 64 to 70 byte name/digest pair, the 255 to 257 byte
+  name boundary, complete PCR values, and the event-log replay rule tied
+  to the Rust implementation.
+* I/O and paths: the full append transaction with stat, write, sync and
+  rollback failures; pin path allocation and file operations; and the
+  two kept C bpffs-name proofs, which still target an unused C header.
+* BPM TAR: checksum equality for the three 64-byte header windows and
+  member-name matching against the Lean model at the old 0 to 10 byte
+  name and 0 to 3 byte member bounds. These attempts hit the 6 GiB Kani
+  cap; a split, a small production helper, or a separate larger-limit
+  target is needed.
