@@ -31,3 +31,5 @@ bpm_tar_header_bad_checksum
 bpm_name_full
 bpm_version_full
 bpm_package_name_full
+bpm_upatch_member_kind
+bpm_upatch_member_pair

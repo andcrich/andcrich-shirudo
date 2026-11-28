@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{BLOCK, CHKSUM, archive_rel_ok, header_ok, octal};
+use super::{
+    BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_ok, octal, upatch_member, upatch_pair,
+};
 use core::ffi::c_int;
 
-use crate::errno::EINVAL;
+use crate::errno::{EINVAL, ENAMETOOLONG};
 
 // A tar field has one run of octal digits, with only blanks around it.
 // The reference trims both ends before it reads the digits.
@@ -84,4 +86,68 @@ fn bpm_archive_relative() {
         archive_rel_ok(&name[..len]),
         expected_relative(&name[..len])
     );
+}
+
+// Model the suffix rule directly from the archive format, independent of
+// name_has_suffix() used by the implementation.
+fn expected_upatch_member(name: &[u8]) -> UpatchMember {
+    if name.is_empty() || name[0] == b'.' || name.contains(&0) {
+        return UpatchMember::Other;
+    }
+    const UNLOAD: &[u8] = b".unload.upatch";
+    const LOAD: &[u8] = b".upatch";
+    if name.len() > UNLOAD.len() && &name[name.len() - UNLOAD.len()..] == UNLOAD {
+        UpatchMember::Unload
+    } else if name.len() > LOAD.len() && &name[name.len() - LOAD.len()..] == LOAD {
+        UpatchMember::Load
+    } else {
+        UpatchMember::Other
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(21)]
+fn bpm_upatch_member_kind() {
+    let name: [u8; 18] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= name.len());
+    let name = &name[..len];
+    assert!(upatch_member(name) == expected_upatch_member(name));
+}
+
+#[kani::proof]
+#[kani::unwind(30)]
+fn bpm_upatch_member_pair() {
+    let name: [u8; 18] = kani::any();
+    let len: usize = kani::any();
+    let cap: usize = kani::any();
+    kani::assume(len <= name.len() && cap <= 26);
+    let name = &name[..len];
+    let kind = expected_upatch_member(name);
+    let mut out = [0xa5; 26];
+    let rc = upatch_pair(name, &mut out[..cap]);
+    let (from_len, to): (usize, &[u8]) = match kind {
+        UpatchMember::Load => (b".upatch".len(), b".unload.upatch"),
+        UpatchMember::Unload => (b".unload.upatch".len(), b".upatch"),
+        UpatchMember::Other => {
+            assert_eq!(rc, -EINVAL);
+            return;
+        }
+    };
+    let base = len - from_len;
+    let needed = base + to.len() + 1;
+    if cap < needed {
+        assert_eq!(rc, -ENAMETOOLONG);
+        return;
+    }
+    assert_eq!(rc, 0);
+    assert_eq!(&out[..base], &name[..base]);
+    assert_eq!(&out[base..needed - 1], to);
+    assert_eq!(out[needed - 1], 0);
+    assert!(upatch_member(&out[..needed - 1]) != kind);
+
+    let mut again = [0xa5; 26];
+    assert_eq!(upatch_pair(&out[..needed - 1], &mut again), 0);
+    assert_eq!(&again[..len], name);
+    assert_eq!(again[len], 0);
 }

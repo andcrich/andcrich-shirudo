@@ -193,6 +193,17 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free names of every length from 0 to 10 bytes
      - Rejects absolute paths, empty components and ``.`` or ``..``
        components; allows a final slash
+   * - ``bpm_upatch_member_kind``
+     - ``upatch_member()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every byte string of length 0 to 18
+     - Classifies by the load and unload suffixes; rejects hidden names
+       and names containing NUL
+   * - ``bpm_upatch_member_pair``
+     - ``upatch_pair()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every byte string of length 0 to 18 and output capacity 0 to 26
+     - Refuses names without a matching suffix and short buffers;
+       otherwise writes the paired name and a terminator, and pairing
+       again restores the original name
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -627,3 +638,8 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   name and 0 to 3 byte member bounds. These attempts hit the 6 GiB Kani
   cap; a split, a small production helper, or a separate larger-limit
   target is needed.
+* BPM SemVer: exact validity and pre-release extraction for all strings
+  up to 11 bytes. A single symbolic-length proof exhausted the 6 GiB
+  limit; even fixed one- and eleven-byte cases did not finish after
+  several minutes. Split the parser or use a larger Kani target, then
+  check the old bound.
