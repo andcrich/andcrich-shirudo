@@ -135,6 +135,32 @@ fn authentication_scheme_is_a_whole_token() {
 }
 
 #[test]
+fn bearer_challenge_field_order_and_errors() {
+    let parsed = auth::parse_challenge(
+        br#"Bearer unknown=x,realm="first",service="one",realm="last",scope="pull""#,
+    )
+    .unwrap();
+    assert_eq!(parsed.realm, b"last");
+    assert_eq!(parsed.service, b"one");
+    assert_eq!(parsed.scope, b"pull");
+
+    let parsed = auth::parse_challenge(br#"Bearer unknown,realm="kept""#).unwrap();
+    assert_eq!(parsed.realm, b"kept");
+    assert_eq!(
+        auth::parse_challenge(br#"Bearer unknown realm="ignored""#).err(),
+        Some(-EINVAL)
+    );
+    assert_eq!(
+        auth::parse_challenge(br#"Bearer realm="open"#).err(),
+        Some(-EINVAL)
+    );
+    assert_eq!(
+        auth::parse_challenge(br#"Bearer realm="""#).err(),
+        Some(-EINVAL)
+    );
+}
+
+#[test]
 #[cfg_attr(miri, ignore = "libcurl URL parsing is a foreign call")]
 fn registry_owns_the_auth_challenge() {
     let base = b"https://Registry.example";
