@@ -125,3 +125,7 @@ pub(super) fn package_member_name_ok(name: &[u8], member: Option<&[u8]>) -> bool
     };
     slash != 0 && !name.starts_with(b"./") && archive_rel_ok(member) && &name[slash + 1..] == member
 }
+
+#[cfg(kani)]
+#[path = "tar/kani.rs"]
+mod proofs;

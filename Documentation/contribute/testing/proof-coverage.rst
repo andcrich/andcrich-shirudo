@@ -159,6 +159,28 @@ harness's stated bound. The harnesses live beside that code under
      - Every byte string up to 6 bytes without ``=``
      - Refuses a missing separator
 
+   * - ``bpm_tar_octal_8``
+     - ``octal()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 8-byte checksum field
+     - Accepts one run of octal digits with only spaces or NULs around
+       it, returning their value; a refusal has no output to change
+   * - ``bpm_tar_octal_12``
+     - ``octal()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 12-byte size field
+     - The same octal rule on the longer tar field
+   * - ``bpm_tar_header_bad_checksum``
+     - ``header_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 512-byte header with a checksum field that is not octal
+     - Rejects before computing or comparing the byte sum. The three
+       64-byte checksum-window equivalence checks from the old C proof
+       remain unproved: Kani exhausted its 6 GiB limit while unwinding
+       the 512-byte header sum and the short octal parser together
+   * - ``bpm_archive_relative``
+     - ``archive_rel_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - NUL-free names of every length from 0 to 10 bytes
+     - Rejects absolute paths, empty components and ``.`` or ``..``
+       components; allows a final slash
+
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
 are called by production code; their wrappers are exercised by unit and
@@ -386,7 +408,12 @@ the model follows production code.
      - Resolution as the kernel walks a path, ``.`` staying, ``..`` going
        up and an empty component refused; the extraction's limits on
        count, size and path length are left out
-     - Review; the CBMC model of the two checks went with
+     - Kani compares ``archive_rel_ok()`` with a byte-position model
+       for names of 0 to 10 bytes. ``package_member_name_ok()`` remains
+       review-only: full, fixed 10-byte and shorter 5-byte symbolic
+       member cases each exceeded the 6 GiB Kani proof limit during
+       propositional reduction. Extraction containment also rests on
+       review; the CBMC model of the two checks went with
        ``util/bpm_package.c`` in the port to Rust
    * - ``Shirudo.Hex``, :src:`rust/src/util/hex.rs`
      - ``decode_encode``, ``length_encode``, ``encode_lower``: an encoding
@@ -536,8 +563,9 @@ Not covered yet
 The fuzz targets in :doc:`test-coverage` cover these parsers; no proof
 does: the JSON reader and writer of :src:`rust/src/util/json/`, the OCI
 client of :src:`rust/src/util/bpm_oci/`, the package reader of
-:src:`rust/src/util/bpm_package/`, its tar headers, member paths,
-version order and upatch member names included, the TPM structures,
+:src:`rust/src/util/bpm_package/` beyond the bounded TAR fields,
+checksum rejection and relative paths above, including full header
+checksum comparison, member matching, version order and upatch member names, the TPM structures,
 policy digests and key derivations of :src:`rust/src/util/tpm_wire/`,
 the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
 of :src:`rust/src/util/config.rs`, the kernel's build ID and release

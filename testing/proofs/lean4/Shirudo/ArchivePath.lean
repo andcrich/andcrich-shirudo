@@ -37,9 +37,10 @@ when it is one plain component, a `/` and the member; and every member
 below `dest`, or `dest` itself for the top directory. A string is its
 bytes before the NUL, each byte its value.
 CBMC checked the two checks of the C against the model on every name of
-up to 10 bytes and member of up to 3 until the module moved to Rust;
-nothing ties the Rust port to it but the review that it follows the same
-steps, as the model of `bpm_pkg_extract()` always followed the C.
+up to 10 bytes and member of up to 3 until the module moved to Rust.
+The Kani `bpm_archive_relative` harness now checks the Rust path validator
+against the plain-component rule for NUL-free names of 0 to 10 bytes.
+The Rust member-name check and extraction containment still rest on review.
 -/
 
 namespace Shirudo.ArchivePath

@@ -24,3 +24,7 @@ attest_name_digest_one_digit
 attest_name_digest_short_shape
 attest_name_missing_equals
 paths_key_file_parts
+bpm_tar_octal_8
+bpm_tar_octal_12
+bpm_archive_relative
+bpm_tar_header_bad_checksum
