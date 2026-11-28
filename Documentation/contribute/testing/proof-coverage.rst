@@ -241,6 +241,12 @@ harness's stated bound. The harnesses live beside that code under
      - Every value of length 0 to 12 bytes without an opening quote
        after blanks; capacities 0 to 13
      - Refuses the value with ``-EINVAL``
+   * - ``bpm_beefile_array_value``
+     - ``parse_value()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every value of length 0 to 12 bytes that starts with an array
+       bracket after blanks; capacities 0 to 13
+     - Takes an array shape only with a closing bracket followed by
+       blanks, returning the empty marker, or refuses with ``-EINVAL``
    * - ``bpm_beefile_bare_key``
      - ``bare_key()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every byte string of length 0 to 10, with dots on and off
@@ -279,6 +285,12 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free target and existing path of length 0 to 4
      - Rejects a duplicate or a path above or below the existing one;
        otherwise appends it and keeps the existing entry
+
+For Beefile lines of at most ten bytes, ``strip_comment()`` returns
+a prefix no longer than the input. The three ``parse_string()`` proofs
+cover every such prefix because they partition all values through twelve
+bytes by the first nonblank byte. Thus a quoted string before a comment
+uses the same string bytes after the comment is removed.
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -722,11 +734,6 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   up to 17 bytes, but the quoted realm, service and scope fields are not.
   A direct proof of the full parser exceeded 180 seconds; split the field
   parser or the assertions while retaining the old bound.
-* BPM Beefile lines: bare keys, comment cutting and whitespace
-  trimming are proved up to ten bytes. Literal and basic quoted values
-  and invalid prefixes are proved up to twelve bytes. ``parse_value()``
-  array recognition and the string reader's interaction with a
-  following comment remain unproved.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
   but the parser's duplicate rejection and ascending order for three
   IDs at that bound remain unproved.

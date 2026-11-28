@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{bare_key, fix_id_ok, name_ok, parse_string, strip_comment, target_ok, trim};
+use super::{
+    bare_key, fix_id_ok, name_ok, parse_string, parse_value, strip_comment, target_ok, trim,
+};
 use crate::errno::{EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
@@ -248,4 +250,37 @@ fn bpm_beefile_string_prefix() {
         .unwrap_or(value.len());
     kani::assume(!matches!(value.get(start), Some(b'"' | b'\'')));
     assert_eq!(parse_string(value, usize::from(cap)), Err(-EINVAL));
+}
+
+#[kani::proof]
+#[kani::unwind(15)]
+fn bpm_beefile_array_value() {
+    let raw: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && cap <= 13);
+    let value = &raw[..usize::from(len)];
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    kani::assume(value.get(start) == Some(&b'['));
+    let rest = &value[start..];
+    let expected = rest
+        .iter()
+        .rposition(|&c| c == b']')
+        .map_or(Err(-EINVAL), |end| {
+            if rest[end + 1..].iter().all(|&c| c_blank(c)) {
+                Ok(())
+            } else {
+                Err(-EINVAL)
+            }
+        });
+    match parse_value(value, usize::from(cap), true) {
+        Ok(bytes) => {
+            assert_eq!(expected, Ok(()));
+            assert!(bytes.is_empty());
+        }
+        Err(err) => assert_eq!(expected, Err(err)),
+    }
 }
