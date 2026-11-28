@@ -227,35 +227,70 @@ pub(super) struct BearerChallenge<'a> {
     pub scope: &'a [u8],
 }
 
+#[derive(Clone, Copy)]
+enum ChallengeKey {
+    Realm,
+    Service,
+    Scope,
+}
+
+enum ChallengeField<'a> {
+    Known {
+        key: ChallengeKey,
+        value: &'a [u8],
+        rest: &'a [u8],
+    },
+    Skip(&'a [u8]),
+    End,
+}
+
+/// Parse one comma-separated challenge parameter without changing state.
+fn next_challenge_field(params: &[u8]) -> Result<ChallengeField<'_>, c_int> {
+    let start = params
+        .iter()
+        .take_while(|&&c| matches!(c, b' ' | b','))
+        .count();
+    let params = &params[start..];
+    let (value, key, cap) = if let Some(value) = params.strip_prefix(b"realm=\"") {
+        (value, ChallengeKey::Realm, PATH_MAX)
+    } else if let Some(value) = params.strip_prefix(b"service=\"") {
+        (value, ChallengeKey::Service, 256)
+    } else if let Some(value) = params.strip_prefix(b"scope=\"") {
+        (value, ChallengeKey::Scope, 512)
+    } else {
+        return Ok(match params.iter().position(|&c| c == b',') {
+            Some(comma) => ChallengeField::Skip(&params[comma + 1..]),
+            None => ChallengeField::End,
+        });
+    };
+    let end = value.iter().position(|&c| c == b'\"').ok_or(-EINVAL)?;
+    if end >= cap {
+        return Err(-ENAMETOOLONG);
+    }
+    Ok(ChallengeField::Known {
+        key,
+        value: &value[..end],
+        rest: &value[end + 1..],
+    })
+}
+
 pub(super) fn parse_challenge(header: &[u8]) -> Result<BearerChallenge<'_>, c_int> {
     let mut fields = BearerChallenge::default();
     let mut params = challenge_params(header, b"Bearer").ok_or(-EINVAL)?;
 
     while !params.is_empty() {
-        let start = params
-            .iter()
-            .take_while(|&&c| matches!(c, b' ' | b','))
-            .count();
-        params = &params[start..];
-        let (value, field, cap) = if let Some(value) = params.strip_prefix(b"realm=\"") {
-            (value, &mut fields.realm, PATH_MAX)
-        } else if let Some(value) = params.strip_prefix(b"service=\"") {
-            (value, &mut fields.service, 256)
-        } else if let Some(value) = params.strip_prefix(b"scope=\"") {
-            (value, &mut fields.scope, 512)
-        } else {
-            let Some(comma) = params.iter().position(|&c| c == b',') else {
-                break;
-            };
-            params = &params[comma + 1..];
-            continue;
-        };
-        let end = value.iter().position(|&c| c == b'"').ok_or(-EINVAL)?;
-        if end >= cap {
-            return Err(-ENAMETOOLONG);
+        match next_challenge_field(params)? {
+            ChallengeField::Known { key, value, rest } => {
+                match key {
+                    ChallengeKey::Realm => fields.realm = value,
+                    ChallengeKey::Service => fields.service = value,
+                    ChallengeKey::Scope => fields.scope = value,
+                }
+                params = rest;
+            }
+            ChallengeField::Skip(rest) => params = rest,
+            ChallengeField::End => break,
         }
-        *field = &value[..end];
-        params = &value[end + 1..];
     }
 
     if fields.realm.is_empty() {
