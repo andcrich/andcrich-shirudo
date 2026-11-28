@@ -31,6 +31,13 @@
 int jar_premain_class(const __u8 *jar, size_t len) __must_check;
 
 /*
+ * Whether the manifest names an Agent-Class, without which a running JVM
+ * refuses the jar as an agent to attach: the returns of
+ * jar_premain_class().
+ */
+int jar_agent_class(const __u8 *jar, size_t len) __must_check;
+
+/*
  * The Shirudo-Agent-Version of the jar's manifest: 0 with *version, -ENOENT
  * for a jar that names none, -EBADMSG for one that is no decimal number
  * from 1 up, on one line, or the other returns of jar_premain_class().
