@@ -223,6 +223,11 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free headers of every length from 0 to 17 bytes
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
+   * - ``bpm_beefile_fix_id``
+     - ``fix_id_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every ID of length 0 to 2 bytes
+     - Takes a nonempty run of ASCII letters, digits, dot, underscore,
+       colon or dash
    * - ``bpm_beefile_name_matches_registry``
      - ``name_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
        and ``package_name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
@@ -685,6 +690,9 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   up to 17 bytes, but the quoted realm, service and scope fields are not.
   A direct proof of the full parser exceeded 180 seconds; split the field
   parser or the assertions while retaining the old bound.
+* BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
+  but the parser's duplicate rejection and ascending order for three
+  IDs at that bound remain unproved.
 * BPM Beefile members: the builder joins a two-byte top directory and
   targets up to six bytes, then the archive reader must accept the path.
   The direct Kani proof of the joined, heap-allocated path and the reader
