@@ -223,6 +223,13 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free headers of every length from 0 to 17 bytes
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
+   * - ``bpm_oci_challenge_field``
+     - ``next_challenge_field()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free parameter slices of every length from 0 to 17 bytes
+     - Finds realm, service and scope quoted values, skips unknown
+       fields to a comma, or reports a missing quote; all four result
+       kinds are reachable
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -736,10 +743,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   limit; even fixed one- and eleven-byte cases did not finish after
   several minutes. Split the parser or use a larger Kani target, then
   check the old bound.
-* BPM OCI challenge: the complete Bearer scheme is proved for headers
-  up to 17 bytes, but the quoted realm, service and scope fields are not.
-  A direct proof of the full parser exceeded 180 seconds; split the field
-  parser or the assertions while retaining the old bound.
+* BPM OCI challenge: the complete Bearer scheme and one field step
+  are proved for NUL-free inputs up to 17 bytes. Repeated-field assembly,
+  field length limits beyond that bound and the full parser still need
+  a proof. The direct full-parser attempt exceeded 180 seconds.
 * BPM Beefile comment and string composition: the old
   ``string_kept`` case appends a hash and two trailing bytes to a valid
   quoted value of up to ten bytes. The bounded comment and string proofs

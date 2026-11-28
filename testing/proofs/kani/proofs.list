@@ -51,3 +51,4 @@ bpm_beefile_string_prefix
 bpm_beefile_array_value
 bpm_beefile_member_join
 bpm_beefile_member_path
+bpm_oci_challenge_field
