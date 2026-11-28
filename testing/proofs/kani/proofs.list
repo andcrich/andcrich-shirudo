@@ -45,3 +45,4 @@ bpm_beefile_fix_id
 bpm_beefile_bare_key
 bpm_beefile_comment_cut
 bpm_beefile_trim_line
+bpm_beefile_literal_string

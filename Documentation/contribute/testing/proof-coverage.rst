@@ -223,6 +223,13 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free headers of every length from 0 to 17 bytes
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
+   * - ``bpm_beefile_literal_string``
+     - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every value of length 0 to 12 bytes that starts with a literal
+       quote after blanks; capacities 0 to 13
+     - Takes bytes up to the first closing quote, allows only blanks
+       afterward, and reports length before a missing close when the
+       capacity is exceeded
    * - ``bpm_beefile_bare_key``
      - ``bare_key()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every byte string of length 0 to 10, with dots on and off
@@ -705,8 +712,9 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   A direct proof of the full parser exceeded 180 seconds; split the field
   parser or the assertions while retaining the old bound.
 * BPM Beefile lines: bare keys, comment cutting and whitespace
-  trimming are proved up to ten bytes; the quoted-string reader and
-  its interaction with a following comment remain unproved.
+  trimming are proved up to ten bytes. Literal quoted values are proved
+  up to twelve bytes, but basic quoted values with escapes and the
+  string reader's interaction with a following comment remain unproved.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
   but the parser's duplicate rejection and ascending order for three
   IDs at that bound remain unproved.

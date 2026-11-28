@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{bare_key, fix_id_ok, name_ok, strip_comment, target_ok, trim};
+use super::{bare_key, fix_id_ok, name_ok, parse_string, strip_comment, target_ok, trim};
+use crate::errno::{EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
 
@@ -112,4 +113,52 @@ fn bpm_beefile_trim_line() {
         last -= 1;
     }
     assert_eq!(trim(line), &line[first..last]);
+}
+
+fn literal_value(value: &[u8], cap: usize) -> Result<&[u8], i32> {
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    if value.get(start) != Some(&b'\'') {
+        return Err(-EINVAL);
+    }
+    let rest = &value[start + 1..];
+    let end = rest.iter().position(|&c| c == b'\'');
+    let body_len = end.unwrap_or(rest.len());
+    if body_len > 0 && body_len >= cap {
+        return Err(-ENAMETOOLONG);
+    }
+    let end = end.ok_or(-EINVAL)?;
+    let body = &rest[..end];
+    if rest[end + 1..].iter().any(|&c| !c_blank(c)) {
+        return Err(-EINVAL);
+    }
+    Ok(body)
+}
+
+#[kani::proof]
+#[kani::unwind(15)]
+fn bpm_beefile_literal_string() {
+    let raw: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && cap <= 13);
+    let value = &raw[..usize::from(len)];
+    let start = value
+        .iter()
+        .position(|&c| !c_blank(c))
+        .unwrap_or(value.len());
+    kani::assume(value.get(start) == Some(&b'\''));
+
+    let expected = literal_value(value, usize::from(cap));
+    match parse_string(value, usize::from(cap)) {
+        Ok(actual) => {
+            assert!(expected.is_ok());
+            if let Ok(body) = expected {
+                assert_eq!(actual.as_slice(), body);
+            }
+        }
+        Err(err) => assert_eq!(expected, Err(err)),
+    }
 }
