@@ -43,21 +43,18 @@ fn identifiers(s: &[u8], prerelease: bool) -> bool {
     len > 0
 }
 
-fn parse(s: &[u8]) -> Option<Semver<'_>> {
-    let mut v = Semver {
-        core: [0; 3],
-        pre: &[],
-    };
+fn parse_core(s: &[u8]) -> Option<([u64; 3], usize)> {
+    let mut core = [0; 3];
     let mut p = 0;
 
-    for i in 0..3 {
+    for (i, part) in core.iter_mut().enumerate() {
         let rest = &s[p..];
         let n = digits(rest);
 
         if n == 0 || (n > 1 && rest[0] == b'0') {
             return None;
         }
-        v.core[i] = parse_u64(&rest[..n], u64::MAX).ok()?;
+        *part = parse_u64(&rest[..n], u64::MAX).ok()?;
         p += n;
         if i < 2 {
             if at(s, p) != b'.' {
@@ -66,6 +63,13 @@ fn parse(s: &[u8]) -> Option<Semver<'_>> {
             p += 1;
         }
     }
+    Some((core, p))
+}
+
+fn parse(s: &[u8]) -> Option<Semver<'_>> {
+    let (core, mut p) = parse_core(s)?;
+    let mut v = Semver { core, pre: &[] };
+
     if at(s, p) == b'-' {
         let rest = &s[p + 1..];
         let n = rest.iter().position(|&c| c == b'+').unwrap_or(rest.len());
@@ -158,3 +162,7 @@ fn sign(o: Ordering) -> c_int {
         Ordering::Greater => 1,
     }
 }
+
+#[cfg(test)]
+#[path = "semver/tests.rs"]
+mod tests;
