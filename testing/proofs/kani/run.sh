@@ -70,7 +70,7 @@ while IFS= read -r proof; do
     }
     start=$(date +%s)
     # A proof that grows past 6 GiB fails without exhausting Genoa or CI.
-    if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
+    if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani -Z stubbing --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
         elapsed=$(($(date +%s) - start))
         printf 'kani: %s holds (%ss)\n' "$proof" "$elapsed"
     else
