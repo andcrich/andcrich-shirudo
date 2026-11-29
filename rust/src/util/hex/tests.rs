@@ -26,6 +26,18 @@ fn decode_takes_either_case() {
 }
 
 #[test]
+fn decode_pair_keeps_partial_writes_on_error() {
+    assert_eq!(decode_pair(b'A', b'f'), Some(0xaf));
+    assert_eq!(decode_pair(b'0', b'9'), Some(0x09));
+    assert_eq!(decode_pair(b'G', b'0'), None);
+    assert_eq!(decode_pair(b'0', b'G'), None);
+
+    let mut out = [0x5a; 3];
+    assert_eq!(decode(b"0aG0ff", &mut out), Err(-EINVAL));
+    assert_eq!(out, [0x0a, 0x5a, 0x5a]);
+}
+
+#[test]
 fn decode_wants_the_exact_length() {
     let mut out = [0u8; 1];
 

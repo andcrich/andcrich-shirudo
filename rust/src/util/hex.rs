@@ -40,6 +40,14 @@ fn nibble(c: u8) -> Option<u8> {
     }
 }
 
+/// The byte spelled by two hex digits, or None if either is invalid.
+fn decode_pair(high_digit: u8, low_digit: u8) -> Option<u8> {
+    match (nibble(high_digit), nibble(low_digit)) {
+        (Some(high), Some(low)) => Some((high << 4) | low),
+        _ => None,
+    }
+}
+
 /// The bytes the digits `hex` spell into `out`, two digits a byte, in
 /// order until a byte that is not a digit: -EINVAL unless `hex` holds
 /// exactly twice as many digits as `out` has bytes.
@@ -48,10 +56,7 @@ pub(crate) fn decode(hex: &[u8], out: &mut [u8]) -> Result<(), c_int> {
         return Err(-EINVAL);
     }
     for (o, pair) in out.iter_mut().zip(hex.as_chunks::<2>().0.iter()) {
-        match (nibble(pair[0]), nibble(pair[1])) {
-            (Some(hi), Some(lo)) => *o = (hi << 4) | lo,
-            _ => return Err(-EINVAL),
-        }
+        *o = decode_pair(pair[0], pair[1]).ok_or(-EINVAL)?;
     }
     Ok(())
 }
