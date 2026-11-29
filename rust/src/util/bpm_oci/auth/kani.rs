@@ -6,6 +6,7 @@ use super::{
     next_challenge_field_with_caps, parse_challenge_fields_with,
 };
 use crate::errno::{EINVAL, ENAMETOOLONG};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicUsize, Ordering};
 
 // Compare each ASCII scheme byte without using eq_ignore_ascii_case()
 // from the code under test.
@@ -40,7 +41,11 @@ fn bpm_oci_challenge_scheme() {
     kani::assume(usize::from(len) <= raw.len());
     let header = &raw[..usize::from(len)];
     kani::assume(!header.contains(&0));
-    assert_eq!(challenge_params(header, b"Bearer"), bearer_params(header));
+    match (challenge_params(header, b"Bearer"), bearer_params(header)) {
+        (Some(actual), Some(expected)) => assert!(core::ptr::eq(actual, expected)),
+        (None, None) => {}
+        _ => panic!("challenge scheme differs from byte-index model"),
+    }
 }
 
 // Independent byte-index model for one challenge parameter.
@@ -109,14 +114,36 @@ fn check_field(actual: Result<ChallengeField<'_>, i32>, expected: Result<ModelFi
                 ChallengeKey::Scope => 3,
             };
             assert_eq!(actual_kind, kind);
-            assert_eq!(value, expected_value);
-            assert_eq!(rest, expected_rest);
+            assert!(core::ptr::eq(value, expected_value));
+            assert!(core::ptr::eq(rest, expected_rest));
         }
         (Ok(ChallengeField::Skip(actual)), Ok(ModelField::Skip(expected))) => {
-            assert_eq!(actual, expected);
+            assert!(core::ptr::eq(actual, expected));
         }
         (Ok(ChallengeField::End), Ok(ModelField::End)) => {}
         _ => panic!("challenge field differs from byte-index model"),
+    }
+}
+
+fn field_slice_is_within(params: &[u8], value: &[u8]) -> bool {
+    (0..=params.len()).any(|start| {
+        value.len() <= params.len() - start
+            && core::ptr::eq(value, &params[start..start + value.len()])
+    })
+}
+
+fn field_rest_is_strict_suffix(params: &[u8], rest: &[u8]) -> bool {
+    (1..=params.len()).any(|at| core::ptr::eq(rest, &params[at..]))
+}
+
+fn check_field_shape(params: &[u8], actual: &Result<ChallengeField<'_>, i32>) {
+    match actual {
+        Ok(ChallengeField::Known { value, rest, .. }) => {
+            assert!(field_slice_is_within(params, value));
+            assert!(field_rest_is_strict_suffix(params, rest));
+        }
+        Ok(ChallengeField::Skip(rest)) => assert!(field_rest_is_strict_suffix(params, rest)),
+        Ok(ChallengeField::End) | Err(_) => {}
     }
 }
 
@@ -134,6 +161,7 @@ fn bpm_oci_challenge_field() {
     kani::cover!(matches!(&actual, Ok(ChallengeField::Skip(_))));
     kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
     kani::cover!(actual.is_err());
+    check_field_shape(params, &actual);
     check_field(actual, model_field(params));
 }
 
@@ -157,6 +185,7 @@ fn bpm_oci_challenge_tiny_field() {
     kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
     kani::cover!(matches!(&actual, Err(err) if *err == -EINVAL));
     kani::cover!(matches!(&actual, Err(err) if *err == -ENAMETOOLONG));
+    check_field_shape(params, &actual);
     check_field(actual, model_field_with_caps(params, caps));
 }
 
@@ -215,6 +244,7 @@ fn bpm_oci_challenge_assembly() {
     let mut ended = false;
     let mut expected_error = None;
     let mut saw_skip = false;
+    let mut saw_overwrite = false;
 
     let actual = parse_challenge_fields_with(input, |params| {
         assert!(!ended && expected_error.is_none());
@@ -227,6 +257,7 @@ fn bpm_oci_challenge_assembly() {
                     ChallengeKey::Service => 1,
                     ChallengeKey::Scope => 2,
                 };
+                saw_overwrite |= expected[slot].is_some();
                 expected[slot] = Some(value);
                 next = rest;
             }
@@ -241,9 +272,12 @@ fn bpm_oci_challenge_assembly() {
     });
     assert!(next.is_empty() || ended || expected_error.is_some());
     kani::cover!(actual.is_ok());
+    kani::cover!(ended && actual.is_ok());
+    kani::cover!(saw_overwrite && actual.is_ok());
     kani::cover!(saw_skip);
     kani::cover!(expected_error == Some(-ENAMETOOLONG));
-    kani::cover!(input.first() == Some(&b'!') && expected_error == Some(-EINVAL));
+    kani::cover!(expected_error == Some(-EINVAL));
+    kani::cover!(input.is_empty());
 
     if let Some(error) = expected_error {
         assert_eq!(actual.err(), Some(error));
@@ -259,4 +293,210 @@ fn bpm_oci_challenge_assembly() {
     check_returned_slice(actual.realm, expected[0]);
     check_returned_slice(actual.service, expected[1]);
     check_returned_slice(actual.scope, expected[2]);
+}
+
+// The stubs record the slices and limits handed across the wrapper.
+// The scheme and one-field parsers are proved separately above.
+static WRAPPER_HEADER: [u8; 17] = *b"Bearer xxxxxxxxxx";
+static WRAPPER_SCHEME_CALLS: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_SCHEME_OK: AtomicBool = AtomicBool::new(false);
+static WRAPPER_HEADER_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_HEADER_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_PARAMS_PRESENT: AtomicBool = AtomicBool::new(false);
+static WRAPPER_PARAMS_AT: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_PARAMS_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_PARAMS_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_NEXT_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_NEXT_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_FIELD_CALLS: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_ENDED: AtomicBool = AtomicBool::new(false);
+static WRAPPER_ERROR: AtomicI32 = AtomicI32::new(0);
+static WRAPPER_REALM_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_REALM_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_SERVICE_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_SERVICE_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_SCOPE_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static WRAPPER_SCOPE_LEN: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_REALM_CAP: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_SERVICE_CAP: AtomicUsize = AtomicUsize::new(0);
+static WRAPPER_SCOPE_CAP: AtomicUsize = AtomicUsize::new(0);
+
+fn record_wrapper_slice(ptr: &AtomicPtr<u8>, len: &AtomicUsize, slice: &[u8]) {
+    ptr.store(slice.as_ptr().cast_mut(), Ordering::SeqCst);
+    len.store(slice.len(), Ordering::SeqCst);
+}
+
+fn stub_challenge_params<'a>(header: &'a [u8], scheme: &[u8]) -> Option<&'a [u8]> {
+    assert_eq!(WRAPPER_SCHEME_CALLS.fetch_add(1, Ordering::SeqCst), 0);
+    assert!(core::ptr::eq(header, &WRAPPER_HEADER[..]));
+    record_wrapper_slice(&WRAPPER_HEADER_PTR, &WRAPPER_HEADER_LEN, header);
+    WRAPPER_SCHEME_OK.store(scheme == b"Bearer", Ordering::SeqCst);
+
+    let present: bool = kani::any();
+    WRAPPER_PARAMS_PRESENT.store(present, Ordering::SeqCst);
+    if !present {
+        return None;
+    }
+    let at: u8 = kani::any();
+    kani::assume(usize::from(at) <= header.len());
+    let params = &header[usize::from(at)..];
+    WRAPPER_PARAMS_AT.store(usize::from(at), Ordering::SeqCst);
+    record_wrapper_slice(&WRAPPER_PARAMS_PTR, &WRAPPER_PARAMS_LEN, params);
+    record_wrapper_slice(&WRAPPER_NEXT_PTR, &WRAPPER_NEXT_LEN, params);
+    Some(params)
+}
+
+fn stub_challenge_field(params: &[u8], caps: ChallengeCaps) -> Result<ChallengeField<'_>, i32> {
+    WRAPPER_FIELD_CALLS.fetch_add(1, Ordering::SeqCst);
+    assert!(!WRAPPER_ENDED.load(Ordering::SeqCst));
+    assert_eq!(WRAPPER_ERROR.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        params.as_ptr().cast_mut(),
+        WRAPPER_NEXT_PTR.load(Ordering::SeqCst)
+    );
+    assert_eq!(params.len(), WRAPPER_NEXT_LEN.load(Ordering::SeqCst));
+    assert_eq!(caps.realm, WRAPPER_REALM_CAP.load(Ordering::SeqCst));
+    assert_eq!(caps.service, WRAPPER_SERVICE_CAP.load(Ordering::SeqCst));
+    assert_eq!(caps.scope, WRAPPER_SCOPE_CAP.load(Ordering::SeqCst));
+
+    let step = abstract_challenge_field(params);
+    match &step {
+        Ok(ChallengeField::Known { key, value, rest }) => {
+            let (ptr, len) = match key {
+                ChallengeKey::Realm => (&WRAPPER_REALM_PTR, &WRAPPER_REALM_LEN),
+                ChallengeKey::Service => (&WRAPPER_SERVICE_PTR, &WRAPPER_SERVICE_LEN),
+                ChallengeKey::Scope => (&WRAPPER_SCOPE_PTR, &WRAPPER_SCOPE_LEN),
+            };
+            record_wrapper_slice(ptr, len, value);
+            record_wrapper_slice(&WRAPPER_NEXT_PTR, &WRAPPER_NEXT_LEN, rest);
+        }
+        Ok(ChallengeField::Skip(rest)) => {
+            record_wrapper_slice(&WRAPPER_NEXT_PTR, &WRAPPER_NEXT_LEN, rest);
+        }
+        Ok(ChallengeField::End) => WRAPPER_ENDED.store(true, Ordering::SeqCst),
+        Err(error) => WRAPPER_ERROR.store(*error, Ordering::SeqCst),
+    }
+    step
+}
+
+fn reset_wrapper(caps: ChallengeCaps) {
+    WRAPPER_SCHEME_CALLS.store(0, Ordering::SeqCst);
+    WRAPPER_SCHEME_OK.store(false, Ordering::SeqCst);
+    WRAPPER_PARAMS_PRESENT.store(false, Ordering::SeqCst);
+    WRAPPER_PARAMS_AT.store(0, Ordering::SeqCst);
+    WRAPPER_FIELD_CALLS.store(0, Ordering::SeqCst);
+    WRAPPER_ENDED.store(false, Ordering::SeqCst);
+    WRAPPER_ERROR.store(0, Ordering::SeqCst);
+    for (ptr, len) in [
+        (&WRAPPER_HEADER_PTR, &WRAPPER_HEADER_LEN),
+        (&WRAPPER_PARAMS_PTR, &WRAPPER_PARAMS_LEN),
+        (&WRAPPER_NEXT_PTR, &WRAPPER_NEXT_LEN),
+        (&WRAPPER_REALM_PTR, &WRAPPER_REALM_LEN),
+        (&WRAPPER_SERVICE_PTR, &WRAPPER_SERVICE_LEN),
+        (&WRAPPER_SCOPE_PTR, &WRAPPER_SCOPE_LEN),
+    ] {
+        ptr.store(core::ptr::null_mut(), Ordering::SeqCst);
+        len.store(0, Ordering::SeqCst);
+    }
+    WRAPPER_REALM_CAP.store(caps.realm, Ordering::SeqCst);
+    WRAPPER_SERVICE_CAP.store(caps.service, Ordering::SeqCst);
+    WRAPPER_SCOPE_CAP.store(caps.scope, Ordering::SeqCst);
+}
+
+fn check_recorded_slice(actual: &[u8], ptr: &AtomicPtr<u8>, len: &AtomicUsize) {
+    let expected_ptr = ptr.load(Ordering::SeqCst);
+    if expected_ptr.is_null() {
+        assert!(actual.is_empty());
+    } else {
+        assert_eq!(actual.as_ptr().cast_mut(), expected_ptr);
+        assert_eq!(actual.len(), len.load(Ordering::SeqCst));
+    }
+}
+
+fn check_wrapper(caps: ChallengeCaps, public: bool) {
+    reset_wrapper(caps);
+    let actual = if public {
+        super::parse_challenge(&WRAPPER_HEADER)
+    } else {
+        super::parse_challenge_with_caps(&WRAPPER_HEADER, caps)
+    };
+
+    assert_eq!(WRAPPER_SCHEME_CALLS.load(Ordering::SeqCst), 1);
+    assert!(WRAPPER_SCHEME_OK.load(Ordering::SeqCst));
+    assert_eq!(
+        WRAPPER_HEADER_PTR.load(Ordering::SeqCst),
+        WRAPPER_HEADER.as_ptr().cast_mut()
+    );
+    assert_eq!(
+        WRAPPER_HEADER_LEN.load(Ordering::SeqCst),
+        WRAPPER_HEADER.len()
+    );
+
+    let present = WRAPPER_PARAMS_PRESENT.load(Ordering::SeqCst);
+    kani::cover!(!present);
+    kani::cover!(actual.is_ok());
+    if !present {
+        assert_eq!(WRAPPER_FIELD_CALLS.load(Ordering::SeqCst), 0);
+        assert_eq!(actual.err(), Some(-EINVAL));
+        return;
+    }
+    let at = WRAPPER_PARAMS_AT.load(Ordering::SeqCst);
+    let params = &WRAPPER_HEADER[at..];
+    assert_eq!(
+        WRAPPER_PARAMS_PTR.load(Ordering::SeqCst),
+        params.as_ptr().cast_mut()
+    );
+    assert_eq!(WRAPPER_PARAMS_LEN.load(Ordering::SeqCst), params.len());
+    let calls = WRAPPER_FIELD_CALLS.load(Ordering::SeqCst);
+    kani::cover!(params.is_empty());
+    kani::cover!(calls >= 3);
+    kani::cover!(WRAPPER_ERROR.load(Ordering::SeqCst) == -EINVAL);
+    kani::cover!(WRAPPER_ENDED.load(Ordering::SeqCst) && actual.is_ok());
+    if params.is_empty() {
+        assert_eq!(calls, 0);
+    } else {
+        assert!(calls > 0);
+    }
+    let error = WRAPPER_ERROR.load(Ordering::SeqCst);
+    assert!(
+        WRAPPER_NEXT_LEN.load(Ordering::SeqCst) == 0
+            || WRAPPER_ENDED.load(Ordering::SeqCst)
+            || error != 0
+    );
+    if error != 0 {
+        assert_eq!(actual.err(), Some(error));
+        return;
+    }
+    if WRAPPER_REALM_LEN.load(Ordering::SeqCst) == 0 {
+        assert_eq!(actual.err(), Some(-EINVAL));
+        return;
+    }
+
+    let Ok(parsed) = actual else {
+        panic!("nonempty realm was refused");
+    };
+    check_recorded_slice(parsed.realm, &WRAPPER_REALM_PTR, &WRAPPER_REALM_LEN);
+    check_recorded_slice(parsed.service, &WRAPPER_SERVICE_PTR, &WRAPPER_SERVICE_LEN);
+    check_recorded_slice(parsed.scope, &WRAPPER_SCOPE_PTR, &WRAPPER_SCOPE_LEN);
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+#[kani::stub(challenge_params, stub_challenge_params)]
+#[kani::stub(next_challenge_field_with_caps, stub_challenge_field)]
+fn bpm_oci_challenge_wrapper_caps() {
+    let caps = ChallengeCaps {
+        realm: kani::any(),
+        service: kani::any(),
+        scope: kani::any(),
+    };
+    check_wrapper(caps, false);
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+#[kani::stub(challenge_params, stub_challenge_params)]
+#[kani::stub(next_challenge_field_with_caps, stub_challenge_field)]
+fn bpm_oci_challenge_wrapper_default() {
+    check_wrapper(CHALLENGE_CAPS, true);
 }

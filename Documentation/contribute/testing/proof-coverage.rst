@@ -352,12 +352,27 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_oci_challenge_assembly``
      - ``parse_challenge_fields_with()`` of
        :src:`rust/src/util/bpm_oci/auth.rs`
-     - Arbitrary parameter bytes of every length from 0 to 17;
-       each abstract step may return any key and value subslice, a
-       strict remainder suffix, end, or either parser error
+     - Arbitrary parameter bytes of every length from 0 to 17,
+       including the NUL-free input domain; each abstract step may
+       return any key and value subslice, a strict remainder suffix,
+       end or either parser error
      - Returns the exact last slice for each key, rejects an absent
        or empty realm, stops on end, and returns errors unchanged.
-       Success, skip and both errors are reachable
+       Success after end, a second value replacing the first, skip
+       and the length error are reachable
+   * - ``bpm_oci_challenge_wrapper_caps``
+     - ``parse_challenge_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - A fixed 17-byte header; the scheme helper returns no parameters
+       or any suffix. Each field step may return any key, any value
+       subslice, a strict remainder suffix, end or either error
+     - Passes the exact header, Bearer scheme, returned parameter
+       slice and caller's three caps. Records each key's last slice
+       and checks the result after any number of advancing steps
+   * - ``bpm_oci_challenge_wrapper_default``
+     - ``parse_challenge()`` of :src:`rust/src/util/bpm_oci/auth.rs`
+     - The same stub outcomes through the public entry
+     - Passes ``CHALLENGE_CAPS`` to every field step
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
@@ -570,18 +585,21 @@ The differences from the former C proofs are explicit:
   limit. The C null-pointer case does not apply to a safe Rust slice.
   The old generic hex decoder's ``SIZE_MAX / 2`` length case is
   outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
-* The BPM OCI challenge result combines the complete Bearer-scheme
-  proof, both one-field proofs, and the field-assembly proof. The
-  assembly step admits every field result shape the real one-field
-  parser can produce: any value subslice, a strict remainder suffix,
-  end, or either error. It checks the exact returned slices for up to
-  17 bytes. The remaining link is a code-review check of the wrapper:
-  ``parse_challenge_with_caps()`` passes the proved Bearer parameters
-  and the proved field helper into that assembly loop, with the same
-  caps. A direct whole-parser proof exceeded the 6 GiB limit, but
-  these parts cover the old C property at its 17-byte bound. The old
-  C termination-in-buffer condition has no counterpart because Rust
-  returns slices rather than copying into caller buffers.
+* The BPM OCI challenge has separate proofs for the Bearer scheme,
+  one field, field assembly and wrapper calls. The scheme and field
+  proofs check NUL-free inputs up to 17 bytes. The assembly proof
+  admits any value subslice and strict remainder suffix, end or
+  either field error. It checks the last value of each key and the
+  exact returned slices. The wrapper proofs stub the scheme and field
+  helpers. Each stubbed field step admits any key and value
+  subslice, any strict remainder suffix, end or either field error.
+  The wrapper proofs check that ``parse_challenge_with_caps()`` and
+  ``parse_challenge()`` pass the exact slices and caps to every step
+  and return the last value for each key. The joins between these
+  separately proved results remain open. A direct whole-parser proof
+  exceeded the 6 GiB limit. The
+  old C termination-in-buffer condition has no counterpart because
+  Rust returns slices rather than copying into caller buffers.
 * The attestation name/digest proof is split. For every 64- to
   70-byte input, ``attest_name_digest_all_shapes`` proves how the
   parser finds the first ``=``, enforces a nonempty name, passes the
@@ -994,6 +1012,12 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   number cases, digit scanning and overflow; the generic hex decoder's
   oversized-length boundary, which cannot be represented by a slice
   within the Kani memory limit.
+* BPM OCI challenge: machine-check the joins from the scheme result
+  to the wrapper's parameter slice, from real field results to the
+  assembly step shape, and from wrapper steps to the real field parser.
+  Field semantics at caps other than ``CHALLENGE_CAPS`` and the tiny
+  2/3/1 caps, and final composition at the 17-byte NUL-free bound,
+  remain open.
 * Attestation: connect the abstract name/digest decoder to the real
   ``decode()`` call so the 64- to 70-byte and 255- to 257-byte results
   compose; complete PCR values and the event-log replay rule tied to
