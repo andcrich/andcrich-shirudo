@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{contains, find, name_has_suffix, parse_u64, parse_x64, sanitize, strscpy, utf8_width};
+use super::{
+    contains, digits, find, name_has_suffix, parse_s64, parse_u64, parse_x64, sanitize, strscpy,
+    utf8_width,
+};
 use crate::errno::{E2BIG, EINVAL, ERANGE};
 
 // Main's string-suffix harness covered names of at most six bytes and
@@ -223,6 +226,230 @@ fn string_search() {
     let needle = &needle[..needle_len];
     assert_eq!(find(haystack, needle), expected);
     assert_eq!(contains(haystack, needle), expected.is_some());
+}
+
+// A 22-byte input reaches beyond every decimal u64 value.
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_leading_digits_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let n = digits(&bytes[..len]);
+    assert!(n <= len);
+    for i in 0..bytes.len() {
+        if i < n {
+            assert!(matches!(bytes[i], b'0'..=b'9'));
+        }
+    }
+    if n < len {
+        assert!(!matches!(bytes[n], b'0'..=b'9'));
+    }
+    kani::cover!(n == 0 && len > 0);
+    kani::cover!(n == len && len == 22);
+    kani::cover!(n > 0 && n < len);
+}
+
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_u64_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let max: u64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let valid = len > 0 && bytes[..len].iter().all(|&c| matches!(c, b'0'..=b'9'));
+    let actual = parse_u64(&bytes[..len], max);
+    assert_eq!(matches!(actual, Err(error) if error == -EINVAL), !valid);
+    match actual {
+        Ok(value) => assert!(value <= max),
+        Err(error) => assert!(error == -EINVAL || error == -ERANGE),
+    }
+    kani::cover!(actual.is_ok());
+    kani::cover!(actual == Err(-EINVAL));
+    kani::cover!(actual == Err(-ERANGE));
+}
+
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_x64_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let max: u64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let valid = len > 0
+        && bytes[..len]
+            .iter()
+            .all(|&c| matches!(c, b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F'));
+    let actual = parse_x64(&bytes[..len], max);
+    assert_eq!(matches!(actual, Err(error) if error == -EINVAL), !valid);
+    match actual {
+        Ok(value) => assert!(value <= max),
+        Err(error) => assert!(error == -EINVAL || error == -ERANGE),
+    }
+    kani::cover!(actual.is_ok());
+    kani::cover!(actual == Err(-EINVAL));
+    kani::cover!(actual == Err(-ERANGE));
+}
+
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_s64_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let min: i64 = kani::any();
+    let max: i64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let negative = len > 0 && bytes[0] == b'-';
+    let number = &bytes[usize::from(negative)..len];
+    let valid = !number.is_empty() && number.iter().all(|&c| matches!(c, b'0'..=b'9'));
+    let actual = parse_s64(&bytes[..len], min, max);
+    assert_eq!(matches!(actual, Err(error) if error == -EINVAL), !valid);
+    match actual {
+        Ok(value) => {
+            assert!(value >= min && value <= max);
+            assert!(if negative { value <= 0 } else { value >= 0 });
+        }
+        Err(error) => assert!(error == -EINVAL || error == -ERANGE),
+    }
+    kani::cover!(actual.is_ok());
+    kani::cover!(actual == Err(-EINVAL));
+    kani::cover!(actual == Err(-ERANGE));
+}
+
+// Shirudo.Number.parse_exact in testing/proofs/lean4/Shirudo/Number.lean
+// relates the checked fold to valueFrom. Twenty-two decimal digits fit
+// in u128, so this reference calculates the whole value independently.
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_u64_value_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let max: u64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let valid = len > 0 && bytes[..len].iter().all(|&c| matches!(c, b'0'..=b'9'));
+    let mut value = 0u128;
+    if valid {
+        for &c in &bytes[..len] {
+            value = value * 10 + u128::from(c - b'0');
+        }
+    }
+    let expected = if !valid {
+        Err(-EINVAL)
+    } else if value > u128::from(max) {
+        Err(-ERANGE)
+    } else {
+        match u64::try_from(value) {
+            Ok(number) => Ok(number),
+            Err(_) => panic!("value at most max must fit u64"),
+        }
+    };
+    let actual = parse_u64(&bytes[..len], max);
+    assert_eq!(actual, expected);
+    kani::cover!(len == 20 && &bytes[..20] == b"18446744073709551615" && actual == Ok(u64::MAX));
+    kani::cover!(
+        len == 20
+            && &bytes[..20] == b"18446744073709551616"
+            && max == u64::MAX
+            && actual == Err(-ERANGE)
+    );
+    kani::cover!(len == 22 && bytes[0] == b'0' && bytes[1] == b'0' && actual.is_ok());
+    kani::cover!(valid && value == u128::from(max) + 1 && actual == Err(-ERANGE));
+}
+
+// Twenty-two hex digits fit in u128. The table is independent of
+// parse_x64's char conversion.
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_x64_value_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let max: u64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let valid = len > 0
+        && bytes[..len]
+            .iter()
+            .all(|&c| matches!(c, b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F'));
+    let mut value = 0u128;
+    if valid {
+        for &c in &bytes[..len] {
+            let digit = match c {
+                b'0'..=b'9' => u128::from(c - b'0'),
+                b'a'..=b'f' => u128::from(c - b'a' + 10),
+                b'A'..=b'F' => u128::from(c - b'A' + 10),
+                _ => panic!("valid hex has no other digit"),
+            };
+            value = value * 16 + digit;
+        }
+    }
+    let expected = if !valid {
+        Err(-EINVAL)
+    } else if value > u128::from(max) {
+        Err(-ERANGE)
+    } else {
+        match u64::try_from(value) {
+            Ok(number) => Ok(number),
+            Err(_) => panic!("value at most max must fit u64"),
+        }
+    };
+    let actual = parse_x64(&bytes[..len], max);
+    assert_eq!(actual, expected);
+    kani::cover!(len == 16 && &bytes[..16] == b"ffffffffffffffff" && actual == Ok(u64::MAX));
+    kani::cover!(
+        len == 17
+            && &bytes[..17] == b"10000000000000000"
+            && max == u64::MAX
+            && actual == Err(-ERANGE)
+    );
+}
+
+#[kani::proof]
+#[kani::unwind(24)]
+fn string_s64_value_22() {
+    let bytes: [u8; 22] = kani::any();
+    let len: usize = kani::any();
+    let min: i64 = kani::any();
+    let max: i64 = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let negative = len > 0 && bytes[0] == b'-';
+    let number = &bytes[usize::from(negative)..len];
+    let valid = !number.is_empty() && number.iter().all(|&c| matches!(c, b'0'..=b'9'));
+    let mut magnitude = 0u128;
+    if valid {
+        for &c in number {
+            magnitude = magnitude * 10 + u128::from(c - b'0');
+        }
+    }
+    let signed = match i128::try_from(magnitude) {
+        Ok(value) if negative => -value,
+        Ok(value) => value,
+        Err(_) => panic!("22 decimal digits must fit i128"),
+    };
+    let expected = if !valid {
+        Err(-EINVAL)
+    } else if signed < i128::from(min)
+        || signed > i128::from(max)
+        || signed < i128::from(i64::MIN)
+        || signed > i128::from(i64::MAX)
+    {
+        Err(-ERANGE)
+    } else {
+        match i64::try_from(signed) {
+            Ok(value) => Ok(value),
+            Err(_) => panic!("range-checked number must fit i64"),
+        }
+    };
+    let actual = parse_s64(&bytes[..len], min, max);
+    assert_eq!(actual, expected);
+    kani::cover!(len == 20 && &bytes[..20] == b"-9223372036854775808" && actual == Ok(i64::MIN));
+    kani::cover!(len == 19 && &bytes[..19] == b"9223372036854775807" && actual == Ok(i64::MAX));
+    kani::cover!(len == 1 && bytes[0] == b'-' && actual == Err(-EINVAL));
 }
 
 // Shirudo.Number.valueFrom in Number.lean folds digits as value * base

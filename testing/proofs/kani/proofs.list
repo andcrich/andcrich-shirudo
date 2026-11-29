@@ -3,6 +3,13 @@ string_copy
 string_utf8
 string_sanitize
 string_search
+string_leading_digits_22
+string_u64_22
+string_u64_value_22
+string_x64_22
+string_x64_value_22
+string_s64_22
+string_s64_value_22
 string_number_model
 attest_pcr_value
 attest_fields

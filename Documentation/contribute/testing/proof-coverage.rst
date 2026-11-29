@@ -63,6 +63,43 @@ harness's stated bound. The harnesses live beside that code under
      - The value of ``Shirudo.Number.valueFrom`` in
        :src:`testing/proofs/lean4/Shirudo/Number.lean`, or the exact
        invalid-input or range error
+   * - ``string_leading_digits_22``
+     - ``digits()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22
+     - Returns the complete initial decimal digit run, ending within
+       the slice and before a nondigit when one follows
+   * - ``string_u64_22``
+     - ``parse_u64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any maximum
+     - Refuses exactly empty or nondigit text with ``-EINVAL``;
+       any other refusal is ``-ERANGE``; a result stays within
+       the maximum
+   * - ``string_u64_value_22``
+     - ``parse_u64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any maximum
+     - Exact decimal value and error against a ``u128`` reference,
+       including values beyond ``u64``
+   * - ``string_x64_22``
+     - ``parse_x64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any maximum
+     - Refuses exactly empty or nonhex text with ``-EINVAL``;
+       any other refusal is ``-ERANGE``; a result stays within
+       the maximum
+   * - ``string_x64_value_22``
+     - ``parse_x64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any maximum
+     - Exact hexadecimal value and error against an independent
+       digit table and a ``u128`` reference
+   * - ``string_s64_22``
+     - ``parse_s64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any signed bounds
+     - Refuses exactly invalid signed decimal text with ``-EINVAL``;
+       a result lies within the bounds and has the text's sign
+   * - ``string_s64_value_22``
+     - ``parse_s64()`` of :src:`rust/src/text.rs`
+     - Arbitrary text of length 0 to 22 and any signed bounds
+     - Exact signed value and error against a ``u128`` magnitude
+       and ``i128`` range calculation, including overflow
    * - ``string_search``
      - ``find()`` and ``contains()`` of :src:`rust/src/text.rs`
      - Haystacks up to 5 bytes, needles up to 2 bytes
@@ -628,10 +665,11 @@ The differences from the former C proofs are explicit:
   its stat, write, sync and rollback failures. Those operations cross
   the OS boundary; the former C proof used stubbed syscalls. Rust unit
   tests exercise real files, including a short write and rollback.
-* The C proof for 22-byte number parsing covered overflow,
-  ``parse_s64()`` and digit scanning. ``string_number_model`` covers
-  only four bytes, which cannot overflow ``u64``; the larger symbolic
-  parse needs a separate proof within the Kani resource cap.
+* The number proofs cover the C proof's 22-byte bound, arbitrary
+  limits, digit scanning, signed values, exact results and overflow.
+  ``string_number_model`` remains the four-byte link to the Lean
+  model. Rust returns a ``Result``, so a refusal has no output
+  parameter to change.
 * The attestation replay proof modeled records and the register state.
   The new parser proofs do not model TPM or event-log operations; the
   Lean replay model still requires a bridge to production Rust.
@@ -1012,10 +1050,8 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * Character search: the old ``span_until`` and case-insensitive
   search behavior at Rust call sites, and the former C span, prefix and
   token memory contracts.
-* Number and generic hex parsing: the full 22-byte unsigned and signed
-  number cases, digit scanning and overflow; the generic hex decoder's
-  oversized-length boundary, which cannot be represented by a slice
-  within the Kani memory limit.
+* Generic hex parsing: the decoder's oversized-length boundary
+  cannot be represented by a slice within the Kani memory limit.
 * BPM OCI challenge: machine-check the joins from the scheme result
   to the wrapper's parameter slice, from real field results to the
   assembly step shape, and from wrapper steps to the real field parser.
