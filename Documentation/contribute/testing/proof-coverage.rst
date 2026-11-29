@@ -269,17 +269,19 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_beefile_array_literal_element``
      - ``parse_array_element()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`
-     - Every literal-quoted element of length 1 to 10; limit reached
-       or not
+     - Every cursor of length 1 to 10 starting with a literal quote,
+       including any separator and tail; limit reached or not
      - Checks the value, next cursor, missing close, separator and
-       item-limit error against a byte-position model
+       item-limit error against a byte-position model.
+       ``-ENAMETOOLONG`` is unreachable at this bound
    * - ``bpm_beefile_array_basic_element``
      - ``parse_array_element()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`
-     - Every basic-quoted element of length 1 to 10; limit reached
-       or not
+     - Every cursor of length 1 to 10 starting with a basic quote,
+       including any separator and tail; limit reached or not
      - Checks escaped quotes, value, next cursor and errors against
-       the separately proved basic-string model
+       the separately proved basic-string model.
+       ``-ENAMETOOLONG`` is unreachable at this bound
    * - ``bpm_beefile_array_element_prefix``
      - ``parse_array_element()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`
@@ -288,7 +290,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_beefile_array_count``
      - ``parse_string_array_with()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`
-     - Two abstract element results and a limit from 0 to 2
+     - Two abstract element results and a limit from 0 to 2, on
+       marker input like ``[aa]`` or ``[a!]``
      - Returns two items only when both steps succeed and the limit
        fits; otherwise reports the first step or limit error. An empty
        array is refused
@@ -801,11 +804,17 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   zero- to ten-byte input, split by literal quote, basic quote and
   other prefixes. The two quoted proofs compose with the existing
   twelve-byte string proofs. The count loop is proved with two abstract
-  step results and limits 0 to 2. The complete parser with its real
-  element step, longer arrays, the old 1023- to 1025-byte element
-  boundary and table parsing remain unproved. A direct 1023-byte Kani
-  run exhausted 6 GiB; unit tests check all three long lengths and
-  error order.
+  step results and limits 0 to 2, using marker input like ``[aa]``
+  and ``[a!]`` rather than the real element step inside the loop.
+  The complete array parser is still unproved: it passes only bytes
+  between the brackets to the element loop, handles blanks between
+  elements, and allows only blanks after the closing bracket. This
+  includes rejecting trailing junk. Longer arrays, the old 1023- to
+  1025-byte element boundary and table parsing also remain unproved.
+  ``-ENAMETOOLONG`` is unreachable in the ten-byte element proofs,
+  so the unit tests check length-before-limit error order. A direct
+  1023-byte Kani run exhausted 6 GiB; unit tests check all three long
+  lengths and error order.
 * BPM Beefile versions: ``bpm-beefile-version`` checks version
   parsing and has no Rust proof yet.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,

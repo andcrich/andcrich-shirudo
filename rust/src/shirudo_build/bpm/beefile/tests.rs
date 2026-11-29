@@ -15,6 +15,15 @@ fn array_items_and_limits() {
     assert_eq!(parse_string_array(b"['a' 'b']", 2), Err(-EINVAL));
     assert_eq!(parse_string_array(b"[\"\\q\"]", 2), Err(-EINVAL));
     assert_eq!(parse_string_array(b"['a']extra", 2), Err(-EINVAL));
+    assert_eq!(parse_string_array(b"[a,", 2), Err(-EINVAL));
+    assert_eq!(parse_string_array(b"['a,", 2), Err(-EINVAL));
+    assert_eq!(parse_string_array(b"['a',", 2), Err(-EINVAL));
+    assert_eq!(parse_string_array(b"[,]", 2), Err(-EINVAL));
+    assert_eq!(
+        parse_string_array(b"[\"a\\\"b\"]", 2),
+        Ok(vec![b"a\"b".to_vec()])
+    );
+    assert_eq!(parse_string_array(b"[\"a\\", 2), Err(-EINVAL));
 }
 
 #[test]

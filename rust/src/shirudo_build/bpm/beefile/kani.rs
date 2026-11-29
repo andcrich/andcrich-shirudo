@@ -413,9 +413,6 @@ fn abstract_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u
     let Some((&marker, rest)) = p.split_first() else {
         return Err(-EINVAL);
     };
-    if marker == b'!' {
-        return Err(-EINVAL);
-    }
     if marker != b'a' {
         return Err(-EINVAL);
     }
