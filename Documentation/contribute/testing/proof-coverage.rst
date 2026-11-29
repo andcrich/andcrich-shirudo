@@ -243,6 +243,17 @@ harness's stated bound. The harnesses live beside that code under
      - Every name of length 0 to 10 and member of length 0 to 3
      - Checks the first slash, rejects an empty or dot directory, and
        matches exactly the bytes after the slash
+   * - ``bpm_package_member_wrapper_some``
+     - ``package_member_name_ok()`` of
+       :src:`rust/src/util/bpm_package/tar.rs`, with its two helpers stubbed
+     - Symbolic three-byte name and one-byte member; each helper returns
+       a recorded symbolic decision
+     - Passes the exact slices, calls helpers in order, and returns their
+       conjunction; all four decision paths are reachable
+   * - ``bpm_package_member_wrapper_none``
+     - ``package_member_name_ok()`` with the same stubs
+     - Symbolic three-byte name and no member
+     - Returns false without calling either helper
    * - ``bpm_upatch_member_kind``
      - ``upatch_member()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every byte string of length 0 to 18
@@ -909,11 +920,15 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   ``archive_rel_ok()`` for NUL-free paths up to ten bytes, covering the
   three- to nine-byte join. ``bpm_package_member_parts`` proves the
   first-slash and suffix comparison for names of 0 to 10 bytes and
-  members of 0 to 3 bytes. The enclosing
-  ``package_member_name_ok()`` checks ``archive_rel_ok(name)``, that
-  comparison and ``archive_rel_ok(member)`` in order; their
-  composition remains review-only. Direct combined proofs exceeded
-  6 GiB. Longer paths, the
+  members of 0 to 3 bytes. Stubbed wrapper proofs check that
+  ``package_member_name_ok()`` returns false for no member, or passes
+  the exact name and member to ``archive_rel_ok(name)``, the member
+  comparison and ``archive_rel_ok(member)`` in that order, returning
+  their conjunction. The wrapper proof uses short symbolic slices
+  because those helpers are stubbed. Together with the helper proofs,
+  this covers the old NUL-free name bound of 0 to 10 bytes and member
+  bound of 0 to 3 bytes. Direct combined proofs exceeded 6 GiB. Longer
+  paths, the
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.

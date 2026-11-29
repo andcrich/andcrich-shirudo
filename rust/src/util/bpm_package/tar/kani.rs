@@ -3,9 +3,10 @@
 
 use super::{
     BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_matches_sum, header_ok, header_window_sum,
-    octal, package_member_parts_match, upatch_member, upatch_pair,
+    octal, package_member_name_ok, package_member_parts_match, upatch_member, upatch_pair,
 };
 use core::ffi::c_int;
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 
 use crate::errno::{EINVAL, ENAMETOOLONG};
 
@@ -223,6 +224,94 @@ fn bpm_package_member_parts() {
     kani::cover!(name.starts_with(b"./"));
     kani::cover!(slash.is_some_and(|at| at > 0) && !name.starts_with(b"./") && !match_parts);
     assert_eq!(match_parts, expected_member_parts(name, member));
+}
+
+// The stubs record each decision and check that the wrapper passes its
+// original slices. They exist only in Kani's proof build.
+static EXPECTED_NAME: AtomicU32 = AtomicU32::new(0);
+static EXPECTED_MEMBER: AtomicU8 = AtomicU8::new(0);
+static REL_CALLS: AtomicUsize = AtomicUsize::new(0);
+static PARTS_CALLS: AtomicUsize = AtomicUsize::new(0);
+static NAME_RESULT: AtomicBool = AtomicBool::new(false);
+static MEMBER_RESULT: AtomicBool = AtomicBool::new(false);
+static PARTS_RESULT: AtomicBool = AtomicBool::new(false);
+
+fn stub_relative(input: &[u8]) -> bool {
+    let call = REL_CALLS.fetch_add(1, Ordering::SeqCst);
+    let value: bool = kani::any();
+    match call {
+        0 => {
+            let bytes = EXPECTED_NAME.load(Ordering::SeqCst).to_le_bytes();
+            assert_eq!(input, &bytes[..3]);
+            NAME_RESULT.store(value, Ordering::SeqCst);
+        }
+        1 => {
+            let byte = EXPECTED_MEMBER.load(Ordering::SeqCst);
+            assert_eq!(input, &[byte]);
+            MEMBER_RESULT.store(value, Ordering::SeqCst);
+        }
+        _ => panic!("unexpected path check"),
+    }
+    value
+}
+
+fn stub_member_parts(name: &[u8], member: &[u8]) -> bool {
+    let call = PARTS_CALLS.fetch_add(1, Ordering::SeqCst);
+    assert_eq!(call, 0);
+    let bytes = EXPECTED_NAME.load(Ordering::SeqCst).to_le_bytes();
+    assert_eq!(name, &bytes[..3]);
+    assert_eq!(member, &[EXPECTED_MEMBER.load(Ordering::SeqCst)]);
+    let value: bool = kani::any();
+    PARTS_RESULT.store(value, Ordering::SeqCst);
+    value
+}
+
+fn reset_member_stubs(name: &[u8; 3], member: u8) {
+    EXPECTED_NAME.store(
+        u32::from_le_bytes([name[0], name[1], name[2], 0]),
+        Ordering::SeqCst,
+    );
+    EXPECTED_MEMBER.store(member, Ordering::SeqCst);
+    REL_CALLS.store(0, Ordering::SeqCst);
+    PARTS_CALLS.store(0, Ordering::SeqCst);
+    NAME_RESULT.store(false, Ordering::SeqCst);
+    MEMBER_RESULT.store(false, Ordering::SeqCst);
+    PARTS_RESULT.store(false, Ordering::SeqCst);
+}
+
+#[kani::proof]
+#[kani::stub(archive_rel_ok, stub_relative)]
+#[kani::stub(package_member_parts_match, stub_member_parts)]
+fn bpm_package_member_wrapper_some() {
+    let name: [u8; 3] = kani::any();
+    let member: [u8; 1] = kani::any();
+    reset_member_stubs(&name, member[0]);
+
+    let actual = package_member_name_ok(&name, Some(&member));
+    let name_ok = NAME_RESULT.load(Ordering::SeqCst);
+    let parts_ok = PARTS_RESULT.load(Ordering::SeqCst);
+    let member_ok = MEMBER_RESULT.load(Ordering::SeqCst);
+    assert_eq!(actual, name_ok && parts_ok && member_ok);
+    assert_eq!(PARTS_CALLS.load(Ordering::SeqCst), usize::from(name_ok));
+    assert_eq!(
+        REL_CALLS.load(Ordering::SeqCst),
+        1 + usize::from(name_ok && parts_ok)
+    );
+    kani::cover!(actual);
+    kani::cover!(!name_ok);
+    kani::cover!(name_ok && !parts_ok);
+    kani::cover!(name_ok && parts_ok && !member_ok);
+}
+
+#[kani::proof]
+#[kani::stub(archive_rel_ok, stub_relative)]
+#[kani::stub(package_member_parts_match, stub_member_parts)]
+fn bpm_package_member_wrapper_none() {
+    let name: [u8; 3] = kani::any();
+    reset_member_stubs(&name, 0);
+    assert!(!package_member_name_ok(&name, None));
+    assert_eq!(REL_CALLS.load(Ordering::SeqCst), 0);
+    assert_eq!(PARTS_CALLS.load(Ordering::SeqCst), 0);
 }
 
 // Model the suffix rule directly from the archive format, independent of

@@ -28,6 +28,8 @@ bpm_tar_octal_8
 bpm_tar_octal_12
 bpm_archive_relative
 bpm_package_member_parts
+bpm_package_member_wrapper_some
+bpm_package_member_wrapper_none
 bpm_tar_header_bad_checksum
 bpm_tar_window_sum_0
 bpm_tar_window_sum_64
