@@ -244,19 +244,35 @@ enum ChallengeField<'a> {
     End,
 }
 
+#[derive(Clone, Copy)]
+struct ChallengeCaps {
+    realm: usize,
+    service: usize,
+    scope: usize,
+}
+
+const CHALLENGE_CAPS: ChallengeCaps = ChallengeCaps {
+    realm: PATH_MAX,
+    service: 256,
+    scope: 512,
+};
+
 /// Parse one comma-separated challenge parameter without changing state.
-fn next_challenge_field(params: &[u8]) -> Result<ChallengeField<'_>, c_int> {
+fn next_challenge_field_with_caps(
+    params: &[u8],
+    caps: ChallengeCaps,
+) -> Result<ChallengeField<'_>, c_int> {
     let start = params
         .iter()
         .take_while(|&&c| matches!(c, b' ' | b','))
         .count();
     let params = &params[start..];
     let (value, key, cap) = if let Some(value) = params.strip_prefix(b"realm=\"") {
-        (value, ChallengeKey::Realm, PATH_MAX)
+        (value, ChallengeKey::Realm, caps.realm)
     } else if let Some(value) = params.strip_prefix(b"service=\"") {
-        (value, ChallengeKey::Service, 256)
+        (value, ChallengeKey::Service, caps.service)
     } else if let Some(value) = params.strip_prefix(b"scope=\"") {
-        (value, ChallengeKey::Scope, 512)
+        (value, ChallengeKey::Scope, caps.scope)
     } else {
         return Ok(match params.iter().position(|&c| c == b',') {
             Some(comma) => ChallengeField::Skip(&params[comma + 1..]),
@@ -274,12 +290,15 @@ fn next_challenge_field(params: &[u8]) -> Result<ChallengeField<'_>, c_int> {
     })
 }
 
-pub(super) fn parse_challenge(header: &[u8]) -> Result<BearerChallenge<'_>, c_int> {
+fn parse_challenge_with_caps(
+    header: &[u8],
+    caps: ChallengeCaps,
+) -> Result<BearerChallenge<'_>, c_int> {
     let mut fields = BearerChallenge::default();
     let mut params = challenge_params(header, b"Bearer").ok_or(-EINVAL)?;
 
     while !params.is_empty() {
-        match next_challenge_field(params)? {
+        match next_challenge_field_with_caps(params, caps)? {
             ChallengeField::Known { key, value, rest } => {
                 match key {
                     ChallengeKey::Realm => fields.realm = value,
@@ -297,6 +316,10 @@ pub(super) fn parse_challenge(header: &[u8]) -> Result<BearerChallenge<'_>, c_in
         return Err(-EINVAL);
     }
     Ok(fields)
+}
+
+pub(super) fn parse_challenge(header: &[u8]) -> Result<BearerChallenge<'_>, c_int> {
+    parse_challenge_with_caps(header, CHALLENGE_CAPS)
 }
 
 /// The token server's own token member, falling back to access_token.
@@ -335,3 +358,34 @@ pub(super) fn token_from_body(body: &[u8], out: &mut [u8]) -> Result<(), c_int> 
 #[cfg(kani)]
 #[path = "auth/kani.rs"]
 mod proofs;
+
+#[cfg(test)]
+mod challenge_caps_tests {
+    use super::{ChallengeCaps, parse_challenge_with_caps};
+    use crate::errno::ENAMETOOLONG;
+
+    #[test]
+    fn challenge_limits_apply_to_each_field() {
+        let caps = ChallengeCaps {
+            realm: 2,
+            service: 3,
+            scope: 1,
+        };
+        let parsed =
+            parse_challenge_with_caps(br#"Bearer realm="r",service="ab",scope="""#, caps).unwrap();
+        assert_eq!(parsed.realm, b"r");
+        assert_eq!(parsed.service, b"ab");
+        assert!(parsed.scope.is_empty());
+
+        for header in [
+            &br#"Bearer realm="ab""#[..],
+            &br#"Bearer realm="r",service="abc""#[..],
+            &br#"Bearer realm="r",scope="x""#[..],
+        ] {
+            assert_eq!(
+                parse_challenge_with_caps(header, caps).err(),
+                Some(-ENAMETOOLONG)
+            );
+        }
+    }
+}

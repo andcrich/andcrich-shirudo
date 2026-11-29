@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{ChallengeField, ChallengeKey, challenge_params, next_challenge_field};
+use super::{
+    CHALLENGE_CAPS, ChallengeField, ChallengeKey, challenge_params, next_challenge_field_with_caps,
+};
 use crate::errno::{EINVAL, ENAMETOOLONG};
 
 // Compare each ASCII scheme byte without using eq_ignore_ascii_case()
@@ -91,7 +93,7 @@ fn bpm_oci_challenge_field() {
     let params = &raw[..usize::from(len)];
     kani::assume(!params.contains(&0));
 
-    let actual = next_challenge_field(params);
+    let actual = next_challenge_field_with_caps(params, CHALLENGE_CAPS);
     kani::cover!(matches!(&actual, Ok(ChallengeField::Known { .. })));
     kani::cover!(matches!(&actual, Ok(ChallengeField::Skip(_))));
     kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
