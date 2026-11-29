@@ -299,6 +299,14 @@ harness's stated bound. The harnesses live beside that code under
      - Matches the byte-position model for each result and slice.
        A missing quote and a value that reaches its cap are both
        reachable errors
+   * - ``bpm_oci_challenge_assembly``
+     - ``parse_challenge_fields_with()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - Abstract field steps of every length from 0 to 17; markers
+       represent nonempty or empty values, skips, end and errors
+     - Matches an independent last-value-wins model for realm,
+       service and scope. An absent or emptied realm fails; end stops
+       the walk and errors are returned
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
@@ -933,11 +941,14 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * BPM OCI challenge: the complete Bearer scheme and one field step
   are proved for NUL-free inputs up to 17 bytes. The field step also
   holds at the old C proof's small caps, reaching both a missing quote
-  and a value that is too long. Repeated-field assembly and the full
-  parser still need a proof. Direct 17-byte parser attempts exceeded
-  the 6 GiB Kani limit, including one with a proved field model.
-  The old C termination-in-buffer condition has no counterpart for
-  the Rust slices returned here.
+  and a value that is too long. The production field-assembly loop is
+  checked against an independent marker model for up to 17 steps. It
+  checks that the last value for each key wins, an empty or absent
+  realm is refused, and skip, end and error steps behave as expected.
+  This is an abstract loop proof, not a direct proof of the whole byte
+  parser: attempts at the latter exceeded the 6 GiB Kani limit. The
+  old C termination-in-buffer condition has no counterpart for the
+  Rust slices returned here.
 * BPM Beefile arrays and tables: the element step is proved for every
   zero- to ten-byte input, split by literal quote, basic quote and
   other prefixes. The two quoted proofs compose with the existing

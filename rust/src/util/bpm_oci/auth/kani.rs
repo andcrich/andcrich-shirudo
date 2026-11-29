@@ -3,7 +3,7 @@
 
 use super::{
     CHALLENGE_CAPS, ChallengeCaps, ChallengeField, ChallengeKey, challenge_params,
-    next_challenge_field_with_caps,
+    next_challenge_field_with_caps, parse_challenge_fields_with,
 };
 use crate::errno::{EINVAL, ENAMETOOLONG};
 
@@ -158,4 +158,80 @@ fn bpm_oci_challenge_tiny_field() {
     kani::cover!(matches!(&actual, Err(err) if *err == -EINVAL));
     kani::cover!(matches!(&actual, Err(err) if *err == -ENAMETOOLONG));
     check_field(actual, model_field_with_caps(params, caps));
+}
+
+// Marker steps isolate the loop from the byte parser proved above. A
+// known marker stores its own byte; a digit stores an empty value.
+// Every other step consumes one byte, except End and an error.
+fn abstract_challenge_field(input: &[u8]) -> Result<ChallengeField<'_>, i32> {
+    let Some((&marker, rest)) = input.split_first() else {
+        return Ok(ChallengeField::End);
+    };
+    let key = match marker {
+        b'a' | b'b' | b'0' => ChallengeKey::Realm,
+        b'c' | b'd' | b'1' => ChallengeKey::Service,
+        b'e' | b'f' | b'2' => ChallengeKey::Scope,
+        b'.' => return Ok(ChallengeField::End),
+        b'!' => return Err(-EINVAL),
+        _ => return Ok(ChallengeField::Skip(rest)),
+    };
+    let value = if marker.is_ascii_digit() {
+        &input[..0]
+    } else {
+        &input[..1]
+    };
+    Ok(ChallengeField::Known { key, value, rest })
+}
+
+// Independent expected state: the last marker of each kind wins;
+// a zero-length realm, an absent realm, or an error refuses the input.
+fn model_challenge_assembly(input: &[u8]) -> Result<[Option<u8>; 3], i32> {
+    let mut fields = [None; 3];
+    for &marker in input {
+        match marker {
+            b'a' | b'b' => fields[0] = Some(marker),
+            b'0' => fields[0] = None,
+            b'c' | b'd' => fields[1] = Some(marker),
+            b'1' => fields[1] = None,
+            b'e' | b'f' => fields[2] = Some(marker),
+            b'2' => fields[2] = None,
+            b'.' => break,
+            b'!' => return Err(-EINVAL),
+            _ => {}
+        }
+    }
+    fields[0].ok_or(-EINVAL)?;
+    Ok(fields)
+}
+
+fn check_abstract_value(actual: &[u8], expected: Option<u8>) {
+    match expected {
+        Some(byte) => assert_eq!(actual, &[byte]),
+        None => assert!(actual.is_empty()),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn bpm_oci_challenge_assembly() {
+    let raw: [u8; 17] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let input = &raw[..usize::from(len)];
+
+    let actual = parse_challenge_fields_with(input, abstract_challenge_field);
+    let expected = model_challenge_assembly(input);
+    kani::cover!(actual.is_ok());
+    kani::cover!(input.starts_with(b"ab") && actual.as_ref().is_ok_and(|v| v.realm == b"b"));
+    kani::cover!(input.starts_with(b"a0") && actual.is_err());
+    kani::cover!(input.starts_with(b"a.c") && actual.as_ref().is_ok_and(|v| v.service.is_empty()));
+    match (actual, expected) {
+        (Ok(actual), Ok(expected)) => {
+            check_abstract_value(actual.realm, expected[0]);
+            check_abstract_value(actual.service, expected[1]);
+            check_abstract_value(actual.scope, expected[2]);
+        }
+        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+        _ => panic!("challenge assembly differs from marker model"),
+    }
 }

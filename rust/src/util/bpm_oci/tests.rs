@@ -158,6 +158,10 @@ fn bearer_challenge_field_order_and_errors() {
         auth::parse_challenge(br#"Bearer realm="""#).err(),
         Some(-EINVAL)
     );
+    assert_eq!(
+        auth::parse_challenge(br#"Bearer realm="ok",realm="""#).err(),
+        Some(-EINVAL)
+    );
 
     let parsed = auth::parse_challenge(br#"Bearer ,,  x="a,b",realm="r""#).unwrap();
     assert_eq!(parsed.realm, b"r");

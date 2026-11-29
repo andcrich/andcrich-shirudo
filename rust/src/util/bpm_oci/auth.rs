@@ -290,15 +290,14 @@ fn next_challenge_field_with_caps(
     })
 }
 
-fn parse_challenge_with_caps(
-    header: &[u8],
-    caps: ChallengeCaps,
-) -> Result<BearerChallenge<'_>, c_int> {
+fn parse_challenge_fields_with<'a>(
+    mut params: &'a [u8],
+    mut next: impl FnMut(&'a [u8]) -> Result<ChallengeField<'a>, c_int>,
+) -> Result<BearerChallenge<'a>, c_int> {
     let mut fields = BearerChallenge::default();
-    let mut params = challenge_params(header, b"Bearer").ok_or(-EINVAL)?;
 
     while !params.is_empty() {
-        match next_challenge_field_with_caps(params, caps)? {
+        match next(params)? {
             ChallengeField::Known { key, value, rest } => {
                 match key {
                     ChallengeKey::Realm => fields.realm = value,
@@ -316,6 +315,16 @@ fn parse_challenge_with_caps(
         return Err(-EINVAL);
     }
     Ok(fields)
+}
+
+fn parse_challenge_with_caps(
+    header: &[u8],
+    caps: ChallengeCaps,
+) -> Result<BearerChallenge<'_>, c_int> {
+    let params = challenge_params(header, b"Bearer").ok_or(-EINVAL)?;
+    parse_challenge_fields_with(params, |params| {
+        next_challenge_field_with_caps(params, caps)
+    })
 }
 
 pub(super) fn parse_challenge(header: &[u8]) -> Result<BearerChallenge<'_>, c_int> {
