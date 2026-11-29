@@ -193,6 +193,12 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free names of every length from 0 to 10 bytes
      - Rejects absolute paths, empty components and ``.`` or ``..``
        components; allows a final slash
+   * - ``bpm_package_member_parts``
+     - ``package_member_parts_match()`` of
+       :src:`rust/src/util/bpm_package/tar.rs`
+     - Every name of length 0 to 10 and member of length 0 to 3
+     - Checks the first slash, rejects an empty or dot directory, and
+       matches exactly the bytes after the slash
    * - ``bpm_upatch_member_kind``
      - ``upatch_member()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every byte string of length 0 to 18
@@ -546,12 +552,14 @@ the model follows production code.
        up and an empty component refused; the extraction's limits on
        count, size and path length are left out
      - Kani compares ``archive_rel_ok()`` with a byte-position model
-       for names of 0 to 10 bytes. ``package_member_name_ok()`` remains
-       review-only: full, fixed 10-byte and shorter 5-byte symbolic
-       member cases each exceeded the 6 GiB Kani proof limit during
-       propositional reduction. Extraction containment also rests on
-       review; the CBMC model of the two checks went with
-       ``util/bpm_package.c`` in the port to Rust
+       for names of 0 to 10 bytes and checks the member suffix rule
+       for names of 0 to 10 bytes and members of 0 to 3 bytes.
+       ``package_member_name_ok()`` composes those two checks and
+       ``archive_rel_ok(member)`` in that order; the composition
+       remains review-only. Direct combined proofs exceeded the 6 GiB
+       Kani limit. Extraction containment also rests on review; the
+       CBMC model of the two checks went with ``util/bpm_package.c``
+       in the port to Rust
    * - ``Shirudo.Hex``, :src:`rust/src/util/hex.rs`
      - ``decode_encode``, ``length_encode``, ``encode_lower``: an encoding
        is lowercase hex twice its length that decodes back;
@@ -778,10 +786,13 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   match the ``bpm_beefile_target_path`` and ``bpm_archive_relative``
   proofs. ``bpm_archive_relative`` establishes that the rule equals
   ``archive_rel_ok()`` for NUL-free paths up to ten bytes, covering the
-  three- to nine-byte join. This does not prove
-  ``package_member_name_ok()``, which also checks the selected member's
-  name. The direct combined proof and a shorter exact-name-only attempt
-  both exceeded 6 GiB. Longer paths, the
+  three- to nine-byte join. ``bpm_package_member_parts`` proves the
+  first-slash and suffix comparison for names of 0 to 10 bytes and
+  members of 0 to 3 bytes. The enclosing
+  ``package_member_name_ok()`` checks ``archive_rel_ok(name)``, that
+  comparison and ``archive_rel_ok(member)`` in order; their
+  composition remains review-only. Direct combined proofs exceeded
+  6 GiB. Longer paths, the
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.

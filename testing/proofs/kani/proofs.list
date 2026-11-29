@@ -27,6 +27,7 @@ paths_key_file_parts
 bpm_tar_octal_8
 bpm_tar_octal_12
 bpm_archive_relative
+bpm_package_member_parts
 bpm_tar_header_bad_checksum
 bpm_name_full
 bpm_version_full

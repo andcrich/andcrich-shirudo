@@ -112,18 +112,19 @@ pub(crate) fn upatch_pair(name: &[u8], out: &mut [u8]) -> c_int {
     0
 }
 
+fn package_member_parts_match(name: &[u8], member: &[u8]) -> bool {
+    let Some(slash) = name.iter().position(|&c| c == b'/') else {
+        return false;
+    };
+    slash != 0 && !name.starts_with(b"./") && &name[slash + 1..] == member
+}
+
 /// `<dir>/<member>` for a `dir` other than `.`.
 pub(super) fn package_member_name_ok(name: &[u8], member: Option<&[u8]>) -> bool {
     let Some(member) = member else {
         return false;
     };
-    if !archive_rel_ok(name) {
-        return false;
-    }
-    let Some(slash) = name.iter().position(|&c| c == b'/') else {
-        return false;
-    };
-    slash != 0 && !name.starts_with(b"./") && archive_rel_ok(member) && &name[slash + 1..] == member
+    archive_rel_ok(name) && package_member_parts_match(name, member) && archive_rel_ok(member)
 }
 
 #[cfg(kani)]

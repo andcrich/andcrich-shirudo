@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_ok, octal, upatch_member, upatch_pair,
+    BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_ok, octal, package_member_parts_match,
+    upatch_member, upatch_pair,
 };
 use core::ffi::c_int;
 
@@ -88,6 +89,50 @@ fn bpm_archive_relative() {
         archive_rel_ok(&name[..len]),
         expected_relative(&name[..len])
     );
+}
+
+// A member name is the suffix after the first slash in a non-dot
+// directory. Count the suffix bytes directly, without slice comparison.
+fn expected_member_parts(name: &[u8], member: &[u8]) -> bool {
+    let mut slash = name.len();
+    for (at, &byte) in name.iter().enumerate() {
+        if byte == b'/' {
+            slash = at;
+            break;
+        }
+    }
+    if slash == name.len() || slash == 0 || (slash == 1 && name[0] == b'.') {
+        return false;
+    }
+    if name.len() - slash - 1 != member.len() {
+        return false;
+    }
+    for at in 0..member.len() {
+        if name[slash + 1 + at] != member[at] {
+            return false;
+        }
+    }
+    true
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_package_member_parts() {
+    let name: [u8; 10] = kani::any();
+    let member: [u8; 3] = kani::any();
+    let name_len: usize = kani::any();
+    let member_len: usize = kani::any();
+    kani::assume(name_len <= name.len() && member_len <= member.len());
+    let name = &name[..name_len];
+    let member = &member[..member_len];
+    let slash = name.iter().position(|&c| c == b'/');
+    let match_parts = package_member_parts_match(name, member);
+    kani::cover!(match_parts);
+    kani::cover!(slash.is_none());
+    kani::cover!(slash == Some(0));
+    kani::cover!(name.starts_with(b"./"));
+    kani::cover!(slash.is_some_and(|at| at > 0) && !name.starts_with(b"./") && !match_parts);
+    assert_eq!(match_parts, expected_member_parts(name, member));
 }
 
 // Model the suffix rule directly from the archive format, independent of
