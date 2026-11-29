@@ -262,9 +262,44 @@ fn parse_value(value: &[u8], cap: usize, array_ok: bool) -> Result<Vec<u8>, c_in
     parse_string(value, cap)
 }
 
-/// A TOML array of strings, ["a", 'b'], of at most `max`; an empty array
-/// is refused, since every selector list is a non-empty set.
-fn parse_string_array(value: &[u8], max: usize) -> Result<Vec<Vec<u8>>, c_int> {
+fn parse_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u8]), c_int> {
+    let Some(&quote) = p.first() else {
+        return Err(-EINVAL);
+    };
+    if quote != b'"' && quote != b'\'' {
+        return Err(-EINVAL);
+    }
+    let mut i = 1;
+    while i < p.len() && p[i] != quote {
+        if quote == b'"' && p[i] == b'\\' && i + 1 < p.len() {
+            i += 1;
+        }
+        i += 1;
+    }
+    if i >= p.len() {
+        return Err(-EINVAL);
+    }
+    let raw = &p[..=i];
+    if raw.len() >= MAX_VALUE {
+        return Err(-ENAMETOOLONG);
+    }
+    if limit_reached {
+        return Err(-E2BIG);
+    }
+    let element = parse_string(raw, STRING_MAX).map_err(|_| -EINVAL)?;
+    let rest = skip_space(&p[i + 1..]);
+    match rest.split_first() {
+        Some((b',', next)) => Ok((element, next)),
+        Some((b']', _)) => Ok((element, rest)),
+        _ => Err(-EINVAL),
+    }
+}
+
+fn parse_string_array_with<'a>(
+    value: &'a [u8],
+    max: usize,
+    mut parse_element: impl FnMut(&'a [u8], bool) -> Result<(Vec<u8>, &'a [u8]), c_int>,
+) -> Result<Vec<Vec<u8>>, c_int> {
     let p = skip_space(value);
     let mut items = Vec::new();
 
@@ -274,41 +309,23 @@ fn parse_string_array(value: &[u8], max: usize) -> Result<Vec<Vec<u8>>, c_int> {
     };
     loop {
         p = skip_space(p);
-        match p.first() {
-            Some(b']') => break,
-            Some(&q) if q == b'"' || q == b'\'' => {
-                let mut i = 1;
-                while i < p.len() && p[i] != q {
-                    if q == b'"' && p[i] == b'\\' && i + 1 < p.len() {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                if i >= p.len() {
-                    return Err(-EINVAL);
-                }
-                let item = &p[..=i];
-                if item.len() >= MAX_VALUE {
-                    return Err(-ENAMETOOLONG);
-                }
-                if items.len() >= max {
-                    return Err(-E2BIG);
-                }
-                items.push(parse_string(item, STRING_MAX).map_err(|_| -EINVAL)?);
-                p = skip_space(&p[i + 1..]);
-                match p.split_first() {
-                    Some((b',', rest)) => p = rest,
-                    Some((b']', _)) => {}
-                    _ => return Err(-EINVAL),
-                }
-            }
-            _ => return Err(-EINVAL),
+        if p.first() == Some(&b']') {
+            break;
         }
+        let (item, rest) = parse_element(p, items.len() >= max)?;
+        items.push(item);
+        p = rest;
     }
     if !skip_space(&p[1..]).is_empty() || items.is_empty() {
         return Err(-EINVAL);
     }
     Ok(items)
+}
+
+/// A TOML array of strings, ["a", 'b'], of at most `max`; an empty array
+/// is refused, since every selector list is a non-empty set.
+fn parse_string_array(value: &[u8], max: usize) -> Result<Vec<Vec<u8>>, c_int> {
+    parse_string_array_with(value, max, parse_array_element)
 }
 
 /// The values of a selector list or key, each up to a NUL in it, as the

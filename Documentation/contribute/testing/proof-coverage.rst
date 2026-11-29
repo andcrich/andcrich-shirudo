@@ -266,6 +266,32 @@ harness's stated bound. The harnesses live beside that code under
        bracket after blanks; capacities 0 to 13
      - Takes an array shape only with a closing bracket followed by
        blanks, returning the empty marker, or refuses with ``-EINVAL``
+   * - ``bpm_beefile_array_literal_element``
+     - ``parse_array_element()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every literal-quoted element of length 1 to 10; limit reached
+       or not
+     - Checks the value, next cursor, missing close, separator and
+       item-limit error against a byte-position model
+   * - ``bpm_beefile_array_basic_element``
+     - ``parse_array_element()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every basic-quoted element of length 1 to 10; limit reached
+       or not
+     - Checks escaped quotes, value, next cursor and errors against
+       the separately proved basic-string model
+   * - ``bpm_beefile_array_element_prefix``
+     - ``parse_array_element()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every input of length 0 to 10 without an opening quote
+     - Refuses it with ``-EINVAL``
+   * - ``bpm_beefile_array_count``
+     - ``parse_string_array_with()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Two abstract element results and a limit from 0 to 2
+     - Returns two items only when both steps succeed and the limit
+       fits; otherwise reports the first step or limit error. An empty
+       array is refused
    * - ``bpm_beefile_bare_key``
      - ``bare_key()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every byte string of length 0 to 10, with dots on and off
@@ -771,10 +797,15 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   and the full parser still need a proof. The direct full-parser attempt
   exceeded 180 seconds. The old C termination-in-buffer condition has
   no counterpart for the Rust slices returned here.
-* BPM Beefile arrays and tables: the old ``bpm-beefile-array`` and
-  ``bpm-beefile-array-long`` cases check parsed elements, the element
-  limit and long elements; ``bpm-beefile-tables`` checks table parsing.
-  These have no Rust proofs yet.
+* BPM Beefile arrays and tables: the element step is proved for every
+  zero- to ten-byte input, split by literal quote, basic quote and
+  other prefixes. The two quoted proofs compose with the existing
+  twelve-byte string proofs. The count loop is proved with two abstract
+  step results and limits 0 to 2. The complete parser with its real
+  element step, longer arrays, the old 1023- to 1025-byte element
+  boundary and table parsing remain unproved. A direct 1023-byte Kani
+  run exhausted 6 GiB; unit tests check all three long lengths and
+  error order.
 * BPM Beefile versions: ``bpm-beefile-version`` checks version
   parsing and has no Rust proof yet.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,

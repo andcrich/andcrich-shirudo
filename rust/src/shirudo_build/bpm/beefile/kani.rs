@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    bare_key, fix_id_ok, name_ok, parse_string, parse_value, strip_comment, target_ok, trim,
+    STRING_MAX, bare_key, fix_id_ok, name_ok, parse_array_element, parse_string,
+    parse_string_array_with, parse_value, strip_comment, target_ok, trim,
 };
-use crate::errno::{EINVAL, ENAMETOOLONG};
+use crate::errno::{E2BIG, EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
 
@@ -292,6 +293,167 @@ fn bpm_beefile_ignored_value_prefix() {
     kani::assume(!matches!(value.get(start), Some(b'"' | b'\'' | b'[')));
     kani::cover!(value.get(start) == Some(&b'x'));
     assert_eq!(parse_value(value, usize::from(cap), true), Err(-EINVAL));
+}
+
+// The first literal closing quote ends the element. At this bound the
+// element fits the copy and the 256-byte string row.
+fn expected_literal_element(p: &[u8], limit_reached: bool) -> Result<(&[u8], &[u8]), i32> {
+    let Some(end) = p[1..].iter().position(|&c| c == b'\'') else {
+        return Err(-EINVAL);
+    };
+    let end = end + 1;
+    if limit_reached {
+        return Err(-E2BIG);
+    }
+    let mut next = end + 1;
+    while next < p.len() && c_blank(p[next]) {
+        next += 1;
+    }
+    match p.get(next) {
+        Some(b',') => Ok((&p[1..end], &p[next + 1..])),
+        Some(b']') => Ok((&p[1..end], &p[next..])),
+        _ => Err(-EINVAL),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn bpm_beefile_array_literal_element() {
+    let raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let limit_reached: bool = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let p = &raw[..usize::from(len)];
+    kani::assume(p.first() == Some(&b'\''));
+    let expected = expected_literal_element(p, limit_reached);
+    let actual = parse_array_element(p, limit_reached);
+    kani::cover!(actual.is_ok());
+    kani::cover!(matches!(actual, Err(e) if e == -E2BIG));
+    match (actual, expected) {
+        (Ok((value, rest)), Ok((body, next))) => {
+            assert_eq!(value.as_slice(), body);
+            assert_eq!(rest, next);
+        }
+        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+        _ => panic!("array element differs from literal model"),
+    }
+}
+
+// Skip escaped quotes to find the end, then decode with the separately
+// checked basic-string model.
+fn expected_basic_element(p: &[u8], limit_reached: bool) -> Result<(usize, [u8; 12], &[u8]), i32> {
+    let mut escaped = false;
+    let mut close = None;
+    for (at, &c) in p.iter().enumerate().skip(1) {
+        if escaped {
+            escaped = false;
+        } else if c == b'\\' {
+            escaped = true;
+        } else if c == b'"' {
+            close = Some(at);
+            break;
+        }
+    }
+    let end = close.ok_or(-EINVAL)?;
+    if limit_reached {
+        return Err(-E2BIG);
+    }
+    let (len, bytes) = basic_value(&p[..=end], STRING_MAX).map_err(|_| -EINVAL)?;
+    let mut next = end + 1;
+    while next < p.len() && c_blank(p[next]) {
+        next += 1;
+    }
+    match p.get(next) {
+        Some(b',') => Ok((len, bytes, &p[next + 1..])),
+        Some(b']') => Ok((len, bytes, &p[next..])),
+        _ => Err(-EINVAL),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn bpm_beefile_array_basic_element() {
+    let raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let limit_reached: bool = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let p = &raw[..usize::from(len)];
+    kani::assume(p.first() == Some(&b'"'));
+    let expected = expected_basic_element(p, limit_reached);
+    let actual = parse_array_element(p, limit_reached);
+    kani::cover!(actual.is_ok());
+    kani::cover!(matches!(actual, Err(e) if e == -E2BIG));
+    match (actual, expected) {
+        (Ok((value, rest)), Ok((len, bytes, next))) => {
+            assert_eq!(value.as_slice(), &bytes[..len]);
+            assert_eq!(rest, next);
+        }
+        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+        _ => panic!("array element differs from basic model"),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(13)]
+fn bpm_beefile_array_element_prefix() {
+    let raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let limit_reached: bool = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let p = &raw[..usize::from(len)];
+    kani::assume(!matches!(p.first(), Some(b'"' | b'\'')));
+    kani::cover!(p.is_empty());
+    kani::cover!(p.first() == Some(&b'x'));
+    assert_eq!(parse_array_element(p, limit_reached), Err(-EINVAL));
+}
+
+// Each marker represents one abstract element: a parses, ! fails before
+// the count check. The returned tail consumes exactly that marker.
+fn abstract_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u8]), i32> {
+    let Some((&marker, rest)) = p.split_first() else {
+        return Err(-EINVAL);
+    };
+    if marker == b'!' {
+        return Err(-EINVAL);
+    }
+    if marker != b'a' {
+        return Err(-EINVAL);
+    }
+    if limit_reached {
+        return Err(-E2BIG);
+    }
+    Ok((vec![b'a'], rest))
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn bpm_beefile_array_count() {
+    let first_fails: bool = kani::any();
+    let second_fails: bool = kani::any();
+    let max: u8 = kani::any();
+    kani::assume(max <= 2);
+    let value = [
+        b'[',
+        if first_fails { b'!' } else { b'a' },
+        if second_fails { b'!' } else { b'a' },
+        b']',
+    ];
+    let actual = parse_string_array_with(&value, usize::from(max), abstract_array_element);
+    kani::cover!(actual.is_ok());
+    kani::cover!(actual == Err(-E2BIG));
+    kani::cover!(actual == Err(-EINVAL));
+
+    if first_fails || (max > 0 && second_fails) {
+        assert_eq!(actual, Err(-EINVAL));
+    } else if max < 2 {
+        assert_eq!(actual, Err(-E2BIG));
+    } else {
+        assert_eq!(actual, Ok(vec![vec![b'a'], vec![b'a']]));
+    }
+    assert_eq!(
+        parse_string_array_with(b"[]", usize::from(max), abstract_array_element),
+        Err(-EINVAL)
+    );
 }
 
 #[kani::proof]
