@@ -763,6 +763,10 @@ pub(super) fn parse(body: &[u8]) -> Result<Spec, c_int> {
     Ok(spec)
 }
 
+#[cfg(test)]
+#[path = "beefile/tests.rs"]
+mod tests;
+
 #[cfg(shirudo_fuzz)]
 mod fuzz;
 
