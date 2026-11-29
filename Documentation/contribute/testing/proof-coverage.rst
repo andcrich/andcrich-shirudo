@@ -613,8 +613,10 @@ The differences from the former C proofs are explicit:
   The decoder stub checks only length, then may return any 32 bytes or
   fail. The remaining join connects this parser's abstract decoder
   to the real ``decode()`` call; the SHA-256 digest proof already runs
-  that decoder with a verified digit contract.
-  A direct long-name proof exceeded Kani's 6 GiB limit.
+  that decoder with a verified digit contract. A direct proof that
+  runs the real parser on arbitrary 64- to 70-byte inputs with that
+  digit contract exceeded Kani's 6 GiB limit. A direct long-name proof
+  also exceeded that limit.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where
   to cut a torn tail. They do not prove the whole append transaction or
   its stat, write, sync and rollback failures. Those operations cross
