@@ -439,6 +439,11 @@ fn set(dst: &mut Vec<u8>, value: &[u8], cap: usize) -> Result<(), c_int> {
     }
 }
 
+/// The slot a table may add without crossing its limit.
+fn table_slot(len: usize, limit: usize) -> Result<usize, c_int> {
+    (len < limit).then_some(len).ok_or(-E2BIG)
+}
+
 /// One `[header]` or `[[header]]`.
 fn header(
     spec: &mut Spec,
@@ -478,28 +483,25 @@ fn header(
         );
     match (array, section.as_slice()) {
         (true, b"files") => {
-            if spec.files.len() >= MAX_ENTRIES {
-                return Err(-E2BIG);
-            }
+            let slot = table_slot(spec.files.len(), MAX_ENTRIES)?;
             spec.files.push(FileEntry {
                 source: Vec::new(),
                 target: Vec::new(),
             });
-            *at = At::File(spec.files.len() - 1);
+            *at = At::File(slot);
             *tree_owner = None;
         }
         (true, b"upatches") => {
-            if spec.upatches.len() >= MAX_ENTRIES {
-                return Err(-E2BIG);
-            }
+            let slot = table_slot(spec.upatches.len(), MAX_ENTRIES)?;
             spec.upatches.push(Upatch::default());
-            *at = At::Upatch(spec.upatches.len() - 1);
-            *tree_owner = Some(spec.upatches.len() - 1);
+            *at = At::Upatch(slot);
+            *tree_owner = Some(slot);
         }
         (true, b"upatches.rodata") => {
-            let Some(o) = tree_owner.filter(|&o| spec.upatches[o].rodata.len() < MAX_RODATA) else {
+            let Some(o) = *tree_owner else {
                 return Err(-E2BIG);
             };
+            let slot = table_slot(spec.upatches[o].rodata.len(), MAX_RODATA)?;
             let u = &mut spec.upatches[o];
             u.rodata.push(Rodata {
                 symbol: Vec::new(),
@@ -507,20 +509,20 @@ fn header(
                 generator: Vec::new(),
                 update: Vec::new(),
             });
-            *at = At::Rodata(o, u.rodata.len() - 1);
+            *at = At::Rodata(o, slot);
         }
         (true, b"upatches.policy") => {
-            let Some(o) = tree_owner.filter(|&o| spec.upatches[o].policies.len() < MAX_POLICIES)
-            else {
+            let Some(o) = *tree_owner else {
                 return Err(-E2BIG);
             };
+            let slot = table_slot(spec.upatches[o].policies.len(), MAX_POLICIES)?;
             let u = &mut spec.upatches[o];
             u.policies.push(Policy {
                 id: Vec::new(),
                 paths: Vec::new(),
                 bit: 0,
             });
-            *at = At::Policy(o, u.policies.len() - 1);
+            *at = At::Policy(o, slot);
         }
         (true, _) => return Err(-EINVAL),
         _ if *tree_section => {

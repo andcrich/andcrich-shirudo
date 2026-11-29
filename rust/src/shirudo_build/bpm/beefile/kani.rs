@@ -2,12 +2,37 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    At, STRING_MAX, Spec, bare_key, fix_id_ok, header, name_ok, parse_array_element, parse_string,
-    parse_string_array_with, parse_value, strip_comment, target_ok, trim,
+    At, MAX_ENTRIES, MAX_POLICIES, MAX_RODATA, STRING_MAX, Spec, bare_key, fix_id_ok, header,
+    name_ok, parse_array_element, parse_string, parse_string_array_with, parse_value,
+    strip_comment, table_slot, target_ok, trim,
 };
 use crate::errno::{E2BIG, EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
+
+fn check_table_slot<const MAX: usize>() {
+    let count: usize = kani::any();
+    kani::assume(count <= MAX);
+    let expected = if count == MAX { Err(-E2BIG) } else { Ok(count) };
+    kani::cover!(count < MAX);
+    kani::cover!(count == MAX);
+    assert_eq!(table_slot(count, MAX), expected);
+}
+
+#[kani::proof]
+fn bpm_beefile_table_entries() {
+    check_table_slot::<MAX_ENTRIES>();
+}
+
+#[kani::proof]
+fn bpm_beefile_table_rodata() {
+    check_table_slot::<MAX_RODATA>();
+}
+
+#[kani::proof]
+fn bpm_beefile_table_policies() {
+    check_table_slot::<MAX_POLICIES>();
+}
 
 #[kani::proof]
 #[kani::unwind(55)]
