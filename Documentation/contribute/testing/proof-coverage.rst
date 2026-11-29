@@ -181,6 +181,33 @@ harness's stated bound. The harnesses live beside that code under
      - Every byte string up to 6 bytes without ``=``
      - Refuses a missing separator
 
+   * - ``attest_name_digest_all_shapes``
+     - ``parse_name_digest_with()`` of
+       :src:`rust/src/util/attest.rs`
+     - Arbitrary inputs of every length from 64 to 70 bytes; the
+       decoder may succeed with any 32 bytes or fail
+     - Takes the first ``=``, passes its exact suffix to the decoder,
+       returns the exact name and digest on success, and refuses an
+       empty name or decoder error
+   * - ``attest_name_digest_name_255``
+     - ``parse_name_digest_with()`` of
+       :src:`rust/src/util/attest.rs`
+     - A 255-byte name with eight arbitrary leading bytes, a fixed
+       middle and a 64-byte digest tail
+     - Accepts the full name, but rejects an early or leading ``=``
+       when the decoder checks the tail length
+   * - ``attest_name_digest_name_256``
+     - ``parse_name_digest_with()`` of
+       :src:`rust/src/util/attest.rs`
+     - The same shape with a 256-byte name
+     - Accepts the longest allowed name and rejects an early ``=``
+   * - ``attest_name_digest_name_257``
+     - ``parse_name_digest_with()`` of
+       :src:`rust/src/util/attest.rs`
+     - The same shape with a 257-byte name
+     - Refuses an overlong name before decoding. A leading ``=``
+       leaves no name; another early ``=`` leaves a wrong-length tail
+
    * - ``bpm_tar_octal_8``
      - ``octal()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every 8-byte checksum field
@@ -553,12 +580,18 @@ The differences from the former C proofs are explicit:
   these parts cover the old C property at its 17-byte bound. The old
   C termination-in-buffer condition has no counterpart because Rust
   returns slices rather than copying into caller buffers.
-* ``attest_name_digest_one_digit`` and
-  ``attest_name_digest_short_shape`` similarly hold the name and most
-  digits fixed. A separate proof rejects missing ``=`` in short
-  inputs, but they do not replace the C
-  proof over every 64 to 70 byte input. A separate 255 to 257 byte
-  name-bound attempt reached the 6 GiB Kani cap and was removed.
+* The attestation name/digest proof is split. For every 64- to
+  70-byte input, ``attest_name_digest_all_shapes`` proves how the
+  parser finds the first ``=``, enforces a nonempty name, passes the
+  exact suffix to the decoder, and returns its result. The decoder
+  may return any 32-byte value or fail. Three separate proofs check
+  255-, 256- and 257-byte names with eight arbitrary leading bytes,
+  as in the old C boundary proof; the fixed middle reaches the limit.
+  The hex proofs check the decoder's 64-digit validity and value
+  rules. A direct proof over the long parser exceeded Kani's 6 GiB
+  limit. Connecting the abstract decoder used here to the real
+  ``decode()`` call still needs a machine-checked wrapper proof; this
+  gap remains open.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where
   to cut a torn tail. They do not prove the whole append transaction or
   its stat, write, sync and rollback failures. Those operations cross
@@ -956,9 +989,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   number cases, digit scanning and overflow; the generic hex decoder's
   oversized-length boundary, which cannot be represented by a slice
   within the Kani memory limit.
-* Attestation: every 64 to 70 byte name/digest pair, the 255 to 257 byte
-  name boundary, complete PCR values, and the event-log replay rule tied
-  to the Rust implementation.
+* Attestation: connect the abstract name/digest decoder to the real
+  ``decode()`` call so the 64- to 70-byte and 255- to 257-byte results
+  compose; complete PCR values and the event-log replay rule tied to
+  the Rust implementation.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.

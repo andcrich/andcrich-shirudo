@@ -70,6 +70,24 @@ fn name_digest_is_a_name_and_64_digits() {
 }
 
 #[test]
+fn name_digest_passes_the_first_equals_suffix_to_decoder() {
+    let mut called = false;
+    let parsed = parse_name_digest_with(b"name=tail=part", |hex, digest| {
+        called = true;
+        assert_eq!(hex, b"tail=part");
+        assert_eq!(digest.len(), 32);
+        digest.fill(0x5a);
+        Ok(())
+    });
+    assert!(called);
+    assert_eq!(parsed, Ok((&b"name"[..], [0x5a; 32])));
+    assert_eq!(
+        parse_name_digest_with(b"name=tail", |_, _| Err(-EINVAL)),
+        Err(-EINVAL)
+    );
+}
+
+#[test]
 fn report_lines_are_a_tag_the_text_and_a_line_feed() {
     let mut rep = Report::new(64);
 

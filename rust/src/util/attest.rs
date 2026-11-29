@@ -2407,17 +2407,24 @@ pub(crate) fn parse_pcr_value(arg: &[u8]) -> Result<(usize, &[u8]), c_int> {
 /// `<name>=<digest>`: a name of 1 to UPATCH_NAME_MAX bytes up to the
 /// first equals sign, then the 64 hex digits of the digest; -EINVAL for
 /// anything else.
-pub(crate) fn parse_name_digest(spec: &[u8]) -> Result<(&[u8], [u8; 32]), c_int> {
+fn parse_name_digest_with(
+    spec: &[u8],
+    decode_hex: impl FnOnce(&[u8], &mut [u8]) -> Result<(), c_int>,
+) -> Result<(&[u8], [u8; 32]), c_int> {
     let mut parts = spec.splitn(2, |&c| c == b'=');
     let mut digest = [0u8; 32];
 
     let (Some(name), Some(hex)) = (parts.next(), parts.next()) else {
         return Err(-EINVAL);
     };
-    if name.is_empty() || name.len() > UPATCH_NAME_MAX || decode(hex, &mut digest).is_err() {
+    if name.is_empty() || name.len() > UPATCH_NAME_MAX || decode_hex(hex, &mut digest).is_err() {
         return Err(-EINVAL);
     }
     Ok((name, digest))
+}
+
+pub(crate) fn parse_name_digest(spec: &[u8]) -> Result<(&[u8], [u8; 32]), c_int> {
+    parse_name_digest_with(spec, decode)
 }
 
 #[cfg(shirudo_fuzz)]

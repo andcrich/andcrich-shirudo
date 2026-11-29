@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{parse_name_digest, parse_pcr_value, parse_pcrs, record_word};
+use super::{parse_name_digest, parse_name_digest_with, parse_pcr_value, parse_pcrs, record_word};
 use crate::errno::EINVAL;
 
 #[kani::proof]
@@ -133,4 +133,110 @@ fn attest_name_missing_equals() {
     if !bytes[..len].contains(&b'=') {
         assert_eq!(parse_name_digest(&bytes[..len]), Err(-EINVAL));
     }
+}
+
+// Model the decoder as any successful 32-byte result or a refusal.
+// The hex decoder's byte contract is proved separately in util::hex.
+#[kani::proof]
+#[kani::unwind(72)]
+fn attest_name_digest_all_shapes() {
+    let raw: [u8; 70] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume((64..=70).contains(&len));
+    let spec = &raw[..usize::from(len)];
+    let first_equals = spec.iter().position(|&c| c == b'=');
+    let decode_ok: bool = kani::any();
+    let decoded: [u8; 32] = kani::any();
+    let mut called = false;
+
+    let actual = parse_name_digest_with(spec, |hex, out| {
+        called = true;
+        let Some(at) = first_equals else {
+            panic!("decoder called without a separator");
+        };
+        assert!(core::ptr::eq(hex, &spec[at + 1..]));
+        assert_eq!(out.len(), decoded.len());
+        if decode_ok {
+            out.copy_from_slice(&decoded);
+            Ok(())
+        } else {
+            Err(-EINVAL)
+        }
+    });
+    let name_ok = first_equals.is_some_and(|at| at > 0);
+    assert_eq!(called, name_ok);
+    kani::cover!(name_ok && decode_ok);
+    kani::cover!(name_ok && !decode_ok);
+    kani::cover!(!name_ok);
+    if name_ok && decode_ok {
+        let Some(at) = first_equals else {
+            panic!("valid name has no separator");
+        };
+        let Ok((name, digest)) = actual else {
+            panic!("valid name and decoder result were refused");
+        };
+        assert!(core::ptr::eq(name, &spec[..at]));
+        assert_eq!(digest, decoded);
+    } else {
+        assert!(matches!(actual, Err(error) if error == -EINVAL));
+    }
+}
+
+// A fixed middle reaches the old name boundary while eight arbitrary
+// leading bytes can introduce an earlier equals sign. Each length is
+// a separate harness so Kani can bound the split iterator precisely.
+fn check_long_name<const NAME_LEN: usize>() {
+    let prefix: [u8; 8] = kani::any();
+    let mut raw = [b'n'; 322];
+    raw[..8].copy_from_slice(&prefix);
+    raw[NAME_LEN] = b'=';
+    raw[NAME_LEN + 1..NAME_LEN + 65].fill(b'0');
+    let spec = &raw[..NAME_LEN + 65];
+    let early_equals = prefix.iter().position(|&c| c == b'=');
+    let first_equals = early_equals.unwrap_or(NAME_LEN);
+    let mut called = false;
+
+    let actual = parse_name_digest_with(spec, |hex, out| {
+        called = true;
+        assert!(core::ptr::eq(hex, &spec[first_equals + 1..]));
+        assert_eq!(out.len(), 32);
+        if hex.len() != 64 {
+            return Err(-EINVAL);
+        }
+        out.fill(0x5a);
+        Ok(())
+    });
+    let expected_call = first_equals > 0 && first_equals <= 256;
+    assert_eq!(called, expected_call);
+    let valid = early_equals.is_none() && NAME_LEN <= 256;
+    if valid {
+        let Ok((name, digest)) = actual else {
+            panic!("valid name and digest were refused");
+        };
+        assert!(core::ptr::eq(name, &spec[..NAME_LEN]));
+        assert_eq!(digest, [0x5a; 32]);
+    } else {
+        assert!(matches!(actual, Err(error) if error == -EINVAL));
+    }
+    kani::cover!(early_equals.is_none());
+    kani::cover!(early_equals.is_some_and(|at| at > 0));
+    kani::cover!(early_equals == Some(0));
+}
+
+#[kani::proof]
+#[kani::unwind(330)]
+fn attest_name_digest_name_255() {
+    check_long_name::<255>();
+}
+
+#[kani::proof]
+#[kani::unwind(330)]
+fn attest_name_digest_name_256() {
+    check_long_name::<256>();
+}
+
+#[kani::proof]
+#[kani::unwind(330)]
+fn attest_name_digest_name_257() {
+    check_long_name::<257>();
 }
