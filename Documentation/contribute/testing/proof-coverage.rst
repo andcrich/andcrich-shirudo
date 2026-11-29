@@ -350,6 +350,13 @@ harness's stated bound. The harnesses live beside that code under
      - Returns two items only when both steps succeed and the limit
        fits; otherwise reports the first step or limit error. An empty
        array is refused
+   * - ``bpm_beefile_array_trailing_bytes``
+     - ``parse_string_array()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - The real one-element array ``["a"]`` and every trailing byte
+       string of length 0 to 3
+     - Accepts an empty or all-blank tail and rejects every other tail;
+       all three outcomes are reachable
    * - ``bpm_beefile_bare_key``
      - ``bare_key()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every byte string of length 0 to 10, with dots on and off
@@ -891,9 +898,11 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   and ``[a!]`` rather than the real element step inside the loop.
   The complete array parser is still unproved: it passes only bytes
   between the brackets to the element loop, handles blanks between
-  elements, and allows only blanks after the closing bracket. This
-  includes rejecting trailing junk. Longer arrays and the old 1023- to
-  1025-byte element boundary remain unproved. The three stray table
+  elements, and allows only blanks after the closing bracket for
+  arbitrary arrays. The fixed ``["a"]`` case proves that only blanks
+  may follow its closing bracket for tails of 0 to 3 bytes. Longer
+  arrays and the old 1023- to 1025-byte element boundary remain
+  unproved. The three stray table
   headers are proved on an empty spec. The slot rule is proved for all
   counts through each limit, and a unit test exercises all four real
   tables through their limits. The old C table harness also ran the

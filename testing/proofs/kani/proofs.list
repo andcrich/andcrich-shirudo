@@ -72,6 +72,7 @@ bpm_beefile_array_literal_element
 bpm_beefile_array_basic_element
 bpm_beefile_array_element_prefix
 bpm_beefile_array_count
+bpm_beefile_array_trailing_bytes
 bpm_beefile_member_join
 bpm_beefile_member_path
 bpm_oci_challenge_field

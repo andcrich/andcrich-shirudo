@@ -3,8 +3,8 @@
 
 use super::{
     At, MAX_ENTRIES, MAX_POLICIES, MAX_RODATA, STRING_MAX, Spec, bare_key, fix_id_ok, header,
-    name_ok, parse_array_element, parse_string, parse_string_array_with, parse_value,
-    strip_comment, table_slot, target_ok, trim,
+    name_ok, parse_array_element, parse_string, parse_string_array, parse_string_array_with,
+    parse_value, strip_comment, table_slot, target_ok, trim,
 };
 use crate::errno::{E2BIG, EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
@@ -558,4 +558,29 @@ fn bpm_beefile_array_value() {
         }
         Err(err) => assert_eq!(expected, Err(err)),
     }
+}
+
+// A complete one-element array accepts only blanks after its closing
+// bracket. The element is real, not the abstract count-loop marker.
+#[kani::proof]
+#[kani::unwind(12)]
+fn bpm_beefile_array_trailing_bytes() {
+    let tail: [u8; 3] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= tail.len());
+    let trailing = &tail[..usize::from(len)];
+    let mut input = [0u8; 8];
+    input[..5].copy_from_slice(b"[\"a\"]");
+    input[5..].copy_from_slice(&tail);
+
+    let expected = if trailing.iter().all(|&c| c_blank(c)) {
+        Ok(vec![b"a".to_vec()])
+    } else {
+        Err(-EINVAL)
+    };
+    let actual = parse_string_array(&input[..5 + trailing.len()], 1);
+    kani::cover!(trailing.is_empty());
+    kani::cover!(!trailing.is_empty() && expected.is_ok());
+    kani::cover!(expected.is_err());
+    assert_eq!(actual, expected);
 }
