@@ -309,6 +309,13 @@ harness's stated bound. The harnesses live beside that code under
      - All byte strings up to 11 bytes as build text
      - Takes only nonempty dot-separated ASCII identifiers, including
        numeric ones with leading zeroes
+   * - ``bpm_semver_valid``
+     - ``parse()`` of :src:`rust/src/util/bpm_package/semver.rs`
+     - All byte strings up to 11 bytes
+     - Accepts exactly the SemVer 2.0.0 grammar and returns the exact
+       numeric core and prerelease slice. The harness uses models of
+       ``parse_core()`` and ``identifiers()``, which the three
+       preceding proofs check against those helpers at this bound
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -896,12 +903,12 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   exceeded the 6 GiB Kani limit. Member-name matching against the Lean
   model at the old 0 to 10 byte name and 0 to 3 byte member bounds also
   remains open.
-* BPM SemVer: the numeric core, its end offset and the identifier
-  grammar are proved for all strings up to 11 bytes. Unit tests exercise
-  overflow in each numeric field. Exact validity and pre-release
-  extraction over the full version remain open at the old bound. A
-  direct whole-parser proof exhausted the 6 GiB limit; even fixed one-
-  and eleven-byte cases did not finish after several minutes.
+* BPM SemVer: full version validity and prerelease extraction are
+  proved by composing the core and identifier models at the old
+  11-byte bound. A direct whole-parser proof exhausted the 6 GiB
+  limit. Versions longer than 11 bytes, including numeric overflow,
+  are not formally proved; unit tests exercise overflow in each
+  numeric field.
 * BPM OCI challenge: the complete Bearer scheme and one field step
   are proved for NUL-free inputs up to 17 bytes. The field proof reaches
   ``-EINVAL`` for a missing quote; ``-ENAMETOOLONG`` cannot occur

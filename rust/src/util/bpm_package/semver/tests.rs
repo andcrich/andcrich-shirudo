@@ -36,3 +36,13 @@ fn core_refuses_missing_zero_padded_and_overflowing_parts() {
         assert_eq!(parse_core(version), None, "{version:?}");
     }
 }
+
+#[test]
+fn prerelease_slice_ends_before_build_metadata() {
+    let input = b"1.2.3-rc.1+build";
+    let Some(version) = super::parse(input) else {
+        panic!("valid version was refused");
+    };
+    assert_eq!(version.pre, b"rc.1");
+    assert!(core::ptr::eq(version.pre, &input[6..10]));
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::parse_core;
+use super::{identifiers, parse, parse_core};
 
 // Two dots leave at most nine digits in a field at the 11-byte bound.
 // The longer overflow cases are unit tests, not part of this proof.
@@ -112,4 +112,69 @@ fn bpm_semver_prerelease_identifiers() {
 #[kani::unwind(16)]
 fn bpm_semver_build_identifiers() {
     check_identifiers::<false>();
+}
+
+// The two stub targets are proved separately at this same bound.
+fn stub_core(s: &[u8]) -> Option<([u64; 3], usize)> {
+    expected_core(s)
+}
+
+fn stub_identifiers(s: &[u8], prerelease: bool) -> bool {
+    expected_identifiers(s, prerelease)
+}
+
+// Find the suffix separators independently of parse()'s control flow.
+fn expected_version(s: &[u8]) -> Option<([u64; 3], Option<(usize, usize)>)> {
+    let (core, core_end) = expected_core(s)?;
+    let plus = s.iter().position(|&byte| byte == b'+').unwrap_or(s.len());
+    let minus = s[..plus]
+        .iter()
+        .position(|&byte| byte == b'-')
+        .unwrap_or(plus);
+    if core_end != minus {
+        return None;
+    }
+    let pre = if minus < plus {
+        let start = minus + 1;
+        if !expected_identifiers(&s[start..plus], true) {
+            return None;
+        }
+        Some((start, plus))
+    } else {
+        None
+    };
+    if plus < s.len() && !expected_identifiers(&s[plus + 1..], false) {
+        return None;
+    }
+    Some((core, pre))
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+#[kani::stub(parse_core, stub_core)]
+#[kani::stub(identifiers, stub_identifiers)]
+fn bpm_semver_valid() {
+    let raw: [u8; 11] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let input = &raw[..usize::from(len)];
+    let actual = parse(input);
+    let expected = expected_version(input);
+
+    kani::cover!(actual.is_some());
+    kani::cover!(actual.is_none());
+    kani::cover!(actual.as_ref().is_some_and(|v| !v.pre.is_empty()));
+    kani::cover!(actual.is_some() && input.contains(&b'+'));
+    kani::cover!(actual.as_ref().is_some_and(|v| !v.pre.is_empty()) && input.contains(&b'+'));
+    assert_eq!(actual.is_some(), expected.is_some());
+    if let (Some(version), Some((core, pre))) = (actual, expected) {
+        for (part, want) in version.core.iter().zip(core.iter()) {
+            assert_eq!(part, want);
+        }
+        if let Some((start, end)) = pre {
+            assert!(core::ptr::eq(version.pre, &input[start..end]));
+        } else {
+            assert!(version.pre.is_empty());
+        }
+    }
 }
