@@ -160,53 +160,45 @@ fn bpm_oci_challenge_tiny_field() {
     check_field(actual, model_field_with_caps(params, caps));
 }
 
-// Marker steps isolate the loop from the byte parser proved above. A
-// known marker stores its own byte; a digit stores an empty value.
-// Every other step consumes one byte, except End and an error.
-fn abstract_challenge_field(input: &[u8]) -> Result<ChallengeField<'_>, i32> {
-    let Some((&marker, rest)) = input.split_first() else {
-        return Ok(ChallengeField::End);
-    };
-    let key = match marker {
-        b'a' | b'b' | b'0' => ChallengeKey::Realm,
-        b'c' | b'd' | b'1' => ChallengeKey::Service,
-        b'e' | b'f' | b'2' => ChallengeKey::Scope,
-        b'.' => return Ok(ChallengeField::End),
-        b'!' => return Err(-EINVAL),
-        _ => return Ok(ChallengeField::Skip(rest)),
-    };
-    let value = if marker.is_ascii_digit() {
-        &input[..0]
-    } else {
-        &input[..1]
-    };
-    Ok(ChallengeField::Known { key, value, rest })
-}
-
-// Independent expected state: the last marker of each kind wins;
-// a zero-length realm, an absent realm, or an error refuses the input.
-fn model_challenge_assembly(input: &[u8]) -> Result<[Option<u8>; 3], i32> {
-    let mut fields = [None; 3];
-    for &marker in input {
-        match marker {
-            b'a' | b'b' => fields[0] = Some(marker),
-            b'0' => fields[0] = None,
-            b'c' | b'd' => fields[1] = Some(marker),
-            b'1' => fields[1] = None,
-            b'e' | b'f' => fields[2] = Some(marker),
-            b'2' => fields[2] = None,
-            b'.' => break,
-            b'!' => return Err(-EINVAL),
-            _ => {}
+// This step allows every shape the real field parser can return. A
+// known value can be any subslice; a successful step always makes
+// progress by returning a strict suffix. Errors and End stop the loop.
+fn abstract_challenge_field(params: &[u8]) -> Result<ChallengeField<'_>, i32> {
+    let action: u8 = kani::any();
+    kani::assume(action <= 6);
+    match action {
+        0..=2 => {
+            let key = match action {
+                0 => ChallengeKey::Realm,
+                1 => ChallengeKey::Service,
+                _ => ChallengeKey::Scope,
+            };
+            let start: u8 = kani::any();
+            let end: u8 = kani::any();
+            kani::assume(start <= end && usize::from(end) <= params.len());
+            let value = &params[usize::from(start)..usize::from(end)];
+            let at: u8 = kani::any();
+            kani::assume(at > 0 && usize::from(at) <= params.len());
+            Ok(ChallengeField::Known {
+                key,
+                value,
+                rest: &params[usize::from(at)..],
+            })
         }
+        3 => {
+            let at: u8 = kani::any();
+            kani::assume(at > 0 && usize::from(at) <= params.len());
+            Ok(ChallengeField::Skip(&params[usize::from(at)..]))
+        }
+        4 => Ok(ChallengeField::End),
+        5 => Err(-EINVAL),
+        _ => Err(-ENAMETOOLONG),
     }
-    fields[0].ok_or(-EINVAL)?;
-    Ok(fields)
 }
 
-fn check_abstract_value(actual: &[u8], expected: Option<u8>) {
+fn check_returned_slice(actual: &[u8], expected: Option<&[u8]>) {
     match expected {
-        Some(byte) => assert_eq!(actual, &[byte]),
+        Some(value) => assert!(core::ptr::eq(actual, value)),
         None => assert!(actual.is_empty()),
     }
 }
@@ -218,20 +210,53 @@ fn bpm_oci_challenge_assembly() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let input = &raw[..usize::from(len)];
+    let mut expected: [Option<&[u8]>; 3] = [None; 3];
+    let mut next = input;
+    let mut ended = false;
+    let mut expected_error = None;
+    let mut saw_skip = false;
 
-    let actual = parse_challenge_fields_with(input, abstract_challenge_field);
-    let expected = model_challenge_assembly(input);
-    kani::cover!(actual.is_ok());
-    kani::cover!(input.starts_with(b"ab") && actual.as_ref().is_ok_and(|v| v.realm == b"b"));
-    kani::cover!(input.starts_with(b"a0") && actual.is_err());
-    kani::cover!(input.starts_with(b"a.c") && actual.as_ref().is_ok_and(|v| v.service.is_empty()));
-    match (actual, expected) {
-        (Ok(actual), Ok(expected)) => {
-            check_abstract_value(actual.realm, expected[0]);
-            check_abstract_value(actual.service, expected[1]);
-            check_abstract_value(actual.scope, expected[2]);
+    let actual = parse_challenge_fields_with(input, |params| {
+        assert!(!ended && expected_error.is_none());
+        assert!(core::ptr::eq(params, next));
+        let step = abstract_challenge_field(params);
+        match &step {
+            Ok(ChallengeField::Known { key, value, rest }) => {
+                let slot = match key {
+                    ChallengeKey::Realm => 0,
+                    ChallengeKey::Service => 1,
+                    ChallengeKey::Scope => 2,
+                };
+                expected[slot] = Some(value);
+                next = rest;
+            }
+            Ok(ChallengeField::Skip(rest)) => {
+                saw_skip = true;
+                next = rest;
+            }
+            Ok(ChallengeField::End) => ended = true,
+            Err(error) => expected_error = Some(*error),
         }
-        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
-        _ => panic!("challenge assembly differs from marker model"),
+        step
+    });
+    assert!(next.is_empty() || ended || expected_error.is_some());
+    kani::cover!(actual.is_ok());
+    kani::cover!(saw_skip);
+    kani::cover!(expected_error == Some(-ENAMETOOLONG));
+    kani::cover!(input.first() == Some(&b'!') && expected_error == Some(-EINVAL));
+
+    if let Some(error) = expected_error {
+        assert_eq!(actual.err(), Some(error));
+        return;
     }
+    if expected[0].is_none_or(<[u8]>::is_empty) {
+        assert_eq!(actual.err(), Some(-EINVAL));
+        return;
+    }
+    let Ok(actual) = actual else {
+        panic!("nonempty realm was refused");
+    };
+    check_returned_slice(actual.realm, expected[0]);
+    check_returned_slice(actual.service, expected[1]);
+    check_returned_slice(actual.scope, expected[2]);
 }

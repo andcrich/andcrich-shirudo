@@ -324,11 +324,12 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_oci_challenge_assembly``
      - ``parse_challenge_fields_with()`` of
        :src:`rust/src/util/bpm_oci/auth.rs`
-     - Abstract field steps of every length from 0 to 17; markers
-       represent nonempty or empty values, skips, end and errors
-     - Matches an independent last-value-wins model for realm,
-       service and scope. An absent or emptied realm fails; end stops
-       the walk and errors are returned
+     - Arbitrary parameter bytes of every length from 0 to 17;
+       each abstract step may return any key and value subslice, a
+       strict remainder suffix, end, or either parser error
+     - Returns the exact last slice for each key, rejects an absent
+       or empty realm, stops on end, and returns errors unchanged.
+       Success, skip and both errors are reachable
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
@@ -540,6 +541,18 @@ The differences from the former C proofs are explicit:
   apply to a safe Rust slice. The old generic hex decoder's
   ``SIZE_MAX / 2`` length case is outside the Kani bound: a slice that
   large cannot fit the 6 GiB cap.
+* The BPM OCI challenge result combines the complete Bearer-scheme
+  proof, both one-field proofs, and the field-assembly proof. The
+  assembly step admits every field result shape the real one-field
+  parser can produce: any value subslice, a strict remainder suffix,
+  end, or either error. It checks the exact returned slices for up to
+  17 bytes. The remaining link is a code-review check of the wrapper:
+  ``parse_challenge_with_caps()`` passes the proved Bearer parameters
+  and the proved field helper into that assembly loop, with the same
+  caps. A direct whole-parser proof exceeded the 6 GiB limit, but
+  these parts cover the old C property at its 17-byte bound. The old
+  C termination-in-buffer condition has no counterpart because Rust
+  returns slices rather than copying into caller buffers.
 * ``attest_name_digest_one_digit`` and
   ``attest_name_digest_short_shape`` similarly hold the name and most
   digits fixed. A separate proof rejects missing ``=`` in short
@@ -965,17 +978,6 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   limit. Versions longer than 11 bytes, including numeric overflow,
   are not formally proved; unit tests exercise overflow in each
   numeric field.
-* BPM OCI challenge: the complete Bearer scheme and one field step
-  are proved for NUL-free inputs up to 17 bytes. The field step also
-  holds at the old C proof's small caps, reaching both a missing quote
-  and a value that is too long. The production field-assembly loop is
-  checked against an independent marker model for up to 17 steps. It
-  checks that the last value for each key wins, an empty or absent
-  realm is refused, and skip, end and error steps behave as expected.
-  This is an abstract loop proof, not a direct proof of the whole byte
-  parser: attempts at the latter exceeded the 6 GiB Kani limit. The
-  old C termination-in-buffer condition has no counterpart for the
-  Rust slices returned here.
 * BPM Beefile arrays and tables: the element step is proved for every
   zero- to ten-byte input, split by literal quote, basic quote and
   other prefixes. The two quoted proofs compose with the existing
