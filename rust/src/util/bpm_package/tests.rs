@@ -57,6 +57,27 @@ fn archive_path_has_no_dot_component() {
 }
 
 #[test]
+fn tar_checksum_uses_header_bytes_and_blanks_for_its_field() {
+    let mut header = [0u8; tar::BLOCK];
+    header[0] = 1;
+    header[116] = 2;
+    header[448] = 3;
+    header[148..156].copy_from_slice(b"0000406\0");
+    assert!(tar::header_ok(&header));
+
+    for at in [0, 116, 448] {
+        header[at] += 1;
+        assert!(!tar::header_ok(&header));
+        header[at] -= 1;
+    }
+
+    header[148..156].copy_from_slice(b"  406  \0");
+    assert!(tar::header_ok(&header));
+    header[148..156].copy_from_slice(b"00008  \0");
+    assert!(!tar::header_ok(&header));
+}
+
+#[test]
 fn package_member_matches_the_selected_path() {
     assert!(tar::package_member_name_ok(b"a/x", Some(b"x")));
     assert!(tar::package_member_name_ok(b"a/b/c", Some(b"b/c")));

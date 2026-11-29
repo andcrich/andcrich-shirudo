@@ -1083,7 +1083,8 @@ The tests in :src:`rust/src/builtin/bpm/install/tests.rs` check extraction,
 load and unload order, rollback, cleanup, invalid names, symbolic links and
 bind mounts. The archive tests in :src:`rust/src/util/bpm_package/tests.rs`
 check extraction below one opened directory, including rejected links and
-multiple top-level trees.
+multiple top-level trees. The same module checks TAR header checksums
+and package member names.
 
 The tests in :src:`rust/src/builtin/bpm/cleanup/tests.rs` check that
 uninstall holds each directive open through detach, removes older package
