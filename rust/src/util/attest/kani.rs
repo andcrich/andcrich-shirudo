@@ -194,33 +194,36 @@ fn check_long_name<const NAME_LEN: usize>() {
     let spec = &raw[..NAME_LEN + 65];
     let early_equals = prefix.iter().position(|&c| c == b'=');
     let first_equals = early_equals.unwrap_or(NAME_LEN);
+    let decode_ok: bool = kani::any();
+    let decoded: [u8; 32] = kani::any();
     let mut called = false;
 
     let actual = parse_name_digest_with(spec, |hex, out| {
         called = true;
         assert!(core::ptr::eq(hex, &spec[first_equals + 1..]));
         assert_eq!(out.len(), 32);
-        if hex.len() != 64 {
+        if hex.len() != 64 || !decode_ok {
             return Err(-EINVAL);
         }
-        out.fill(0x5a);
+        out.copy_from_slice(&decoded);
         Ok(())
     });
     let expected_call = first_equals > 0 && first_equals <= 256;
     assert_eq!(called, expected_call);
-    let valid = early_equals.is_none() && NAME_LEN <= 256;
+    let valid = early_equals.is_none() && NAME_LEN <= 256 && decode_ok;
     if valid {
         let Ok((name, digest)) = actual else {
             panic!("valid name and digest were refused");
         };
         assert!(core::ptr::eq(name, &spec[..NAME_LEN]));
-        assert_eq!(digest, [0x5a; 32]);
+        assert_eq!(digest, decoded);
     } else {
         assert!(matches!(actual, Err(error) if error == -EINVAL));
     }
     kani::cover!(early_equals.is_none());
     kani::cover!(early_equals.is_some_and(|at| at > 0));
     kani::cover!(early_equals == Some(0));
+    kani::cover!(called && !decode_ok);
 }
 
 #[kani::proof]

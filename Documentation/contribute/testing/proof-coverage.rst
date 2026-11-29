@@ -194,14 +194,16 @@ harness's stated bound. The harnesses live beside that code under
      - ``parse_name_digest_with()`` of
        :src:`rust/src/util/attest.rs`
      - A 255-byte name with eight arbitrary leading bytes, a fixed
-       middle and a 64-byte digest tail
-     - Accepts the full name, but rejects an early or leading ``=``
-       when the decoder checks the tail length
+       middle and a tail of 64 ``0`` digits. The decoder stub
+       checks only the tail length, then may return any 32 bytes or fail
+     - Accepts the full name only when the decoder succeeds. An early
+       or leading ``=`` is refused
    * - ``attest_name_digest_name_256``
      - ``parse_name_digest_with()`` of
        :src:`rust/src/util/attest.rs`
      - The same shape with a 256-byte name
-     - Accepts the longest allowed name and rejects an early ``=``
+     - Accepts the longest allowed name when decoding succeeds and
+       rejects an early ``=`` or decoder failure
    * - ``attest_name_digest_name_257``
      - ``parse_name_digest_with()`` of
        :src:`rust/src/util/attest.rs`
@@ -605,13 +607,15 @@ The differences from the former C proofs are explicit:
   parser finds the first ``=``, enforces a nonempty name, passes the
   exact suffix to the decoder, and returns its result. The decoder
   may return any 32-byte value or fail. Three separate proofs check
-  255-, 256- and 257-byte names with eight arbitrary leading bytes,
-  as in the old C boundary proof; the fixed middle reaches the limit.
-  The hex proofs check the decoder's 64-digit validity and value
-  rules. A direct proof over the long parser exceeded Kani's 6 GiB
-  limit. Connecting the abstract decoder used here to the real
-  ``decode()`` call still needs a machine-checked wrapper proof; this
-  gap remains open.
+  255-, 256- and 257-byte names with eight arbitrary leading bytes.
+  The old C proof checked 256 and 257; 255 is an extra boundary. The
+  remaining name bytes are fixed and the digest tail holds 64 ``0`` digits.
+  The decoder stub checks only length, then may return any 32 bytes or
+  fail. Separate hex proofs cover one arbitrary digit in each of 64
+  positions and the 64-position loop with abstract digit results.
+  Joining that loop to the real digit decoder remains open, as does
+  connecting the decoder used here to the real ``decode()`` call.
+  A direct long-name proof exceeded Kani's 6 GiB limit.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where
   to cut a torn tail. They do not prove the whole append transaction or
   its stat, write, sync and rollback failures. Those operations cross

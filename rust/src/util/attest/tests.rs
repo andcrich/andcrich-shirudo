@@ -85,6 +85,10 @@ fn name_digest_passes_the_first_equals_suffix_to_decoder() {
         parse_name_digest_with(b"name=tail", |_, _| Err(-EINVAL)),
         Err(-EINVAL)
     );
+    assert_eq!(
+        parse_name_digest_with(b"name=tail", |_, _| Err(-EIO)),
+        Err(-EINVAL)
+    );
 }
 
 #[test]
