@@ -51,7 +51,6 @@ pub(super) fn model_value(c: u8) -> Option<u8> {
     (value != u8::MAX).then_some(value)
 }
 
-// Check the allocating wrapper as well as the slice writer.
 #[kani::proof_for_contract(nibble)]
 fn hex_nibble_contract() {
     let c: u8 = kani::any();
@@ -74,6 +73,7 @@ fn hex_decode_pair_contract() {
     decode_pair(high_digit, low_digit);
 }
 
+// Check the allocating wrapper as well as the slice writer.
 #[kani::proof]
 fn hex_encode_alloc() {
     let bytes: [u8; 8] = kani::any();
@@ -193,57 +193,11 @@ fn hex_digest_shape() {
     }
 }
 
-// The actual nibble function is checked for every byte. The abstract
-// replacement below spans every possible Some(value) or None outcome
-// without repeating its character tests 64 times: markers 0 to 15
-// yield their value, while ! yields None.
+// This direct check uses the independent table model without a stub.
 #[kani::proof]
 fn hex_nibble_value() {
     let c: u8 = kani::any();
     assert_eq!(nibble(c), model_value(c));
-}
-
-fn abstract_nibble(marker: u8) -> Option<u8> {
-    (marker != b'!').then_some(marker & 0x0f)
-}
-
-fn marker_for(result: Option<u8>) -> u8 {
-    match result {
-        Some(value) => value,
-        None => b'!',
-    }
-}
-
-#[kani::proof]
-fn hex_nibble_marker_complete() {
-    let result = nibble(kani::any());
-    assert_eq!(abstract_nibble(marker_for(result)), result);
-}
-
-#[kani::proof]
-#[kani::stub(nibble, abstract_nibble)]
-#[kani::unwind(67)]
-fn hex_digest_all_pairs() {
-    let digits: [u8; 64] = kani::any();
-    let mut text = [0u8; 71];
-    text[..7].copy_from_slice(b"sha256:");
-    text[7..].copy_from_slice(&digits);
-
-    let actual = decode_sha256_digest(&text);
-    let first_bad = digits.iter().position(|&c| c == b'!');
-    assert_eq!(actual.is_ok(), first_bad.is_none());
-    kani::cover!(actual.is_ok());
-    kani::cover!(first_bad == Some(0));
-    kani::cover!(first_bad == Some(63));
-    if let Ok(decoded) = actual {
-        let position: u8 = kani::any();
-        kani::assume(position < 32);
-        let i = usize::from(position);
-        assert_eq!(
-            decoded[i],
-            ((digits[2 * i] & 0x0f) << 4) | (digits[2 * i + 1] & 0x0f)
-        );
-    }
 }
 
 // Compose the full 64-position decoder with the proved digit contract.
@@ -251,14 +205,30 @@ fn hex_digest_all_pairs() {
 #[kani::stub_verified(nibble)]
 #[kani::unwind(67)]
 fn hex_digest_verified_nibble() {
-    let digits: [u8; 64] = kani::any();
-    let mut text = [0u8; 71];
-    text[..7].copy_from_slice(b"sha256:");
-    text[7..].copy_from_slice(&digits);
+    let text: [u8; 72] = kani::any();
+    let choice: u8 = kani::any();
+    kani::assume(choice < 7);
+    let lengths = [0, 6, 7, 8, 70, 71, 72];
+    let len = lengths[usize::from(choice)];
+    let good_prefix = text[..7] == *b"sha256:";
+    let actual = decode_sha256_digest(&text[..len]);
 
-    let actual = decode_sha256_digest(&text);
+    if len != 71 || !good_prefix {
+        assert_eq!(actual, Err(-crate::errno::EINVAL));
+        kani::cover!(len == 0);
+        kani::cover!(len == 8 && good_prefix);
+        kani::cover!(len == 70 && good_prefix);
+        kani::cover!(len == 72 && good_prefix);
+        kani::cover!(len == 71 && !good_prefix);
+        return;
+    }
+
+    let digits = &text[7..71];
     let first_bad = digits.iter().position(|&c| model_value(c).is_none());
     assert_eq!(actual.is_ok(), first_bad.is_none());
+    if first_bad.is_some() {
+        assert_eq!(actual, Err(-crate::errno::EINVAL));
+    }
     kani::cover!(actual.is_ok());
     kani::cover!(first_bad == Some(0));
     kani::cover!(first_bad == Some(63));
@@ -270,25 +240,4 @@ fn hex_digest_verified_nibble() {
         let lo = model_value(digits[2 * i + 1]).unwrap_or(0);
         assert_eq!(decoded[i], (hi << 4) | lo);
     }
-}
-
-#[kani::proof]
-fn hex_digest_wrong_shape() {
-    let text: [u8; 72] = kani::any();
-    let choice: u8 = kani::any();
-    kani::assume(choice < 7);
-    let lengths = [0, 6, 7, 8, 70, 71, 72];
-    let len = lengths[usize::from(choice)];
-    let good_prefix = text[..7] == *b"sha256:";
-    kani::assume(len != 71 || !good_prefix);
-
-    assert_eq!(
-        decode_sha256_digest(&text[..len]),
-        Err(-crate::errno::EINVAL)
-    );
-    kani::cover!(len == 0);
-    kani::cover!(len == 8 && good_prefix);
-    kani::cover!(len == 70 && good_prefix);
-    kani::cover!(len == 72 && good_prefix);
-    kani::cover!(len == 71 && !good_prefix);
 }

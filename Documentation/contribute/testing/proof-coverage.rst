@@ -118,31 +118,16 @@ harness's stated bound. The harnesses live beside that code under
      - Every pair of bytes
      - Proves its result matches independent digit table positions
        combined as a base-16 number
-   * - ``hex_nibble_marker_complete``
-     - ``nibble()`` and the abstract outcome used by
-       ``hex_digest_all_pairs``
-     - Every byte
-     - Every real ``nibble()`` result has a matching abstract marker
-   * - ``hex_digest_all_pairs``
-     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
-       with ``nibble()`` replaced by an abstract outcome
-     - Exactly 64 digit positions after ``sha256:``; each nibble may
-       return any value from 0 to 15 or fail
-     - Succeeds exactly when all nibbles succeed; every output byte
-       combines its two nibbles in order. Success and failures at the
-       first and last positions are reachable
    * - ``hex_digest_verified_nibble``
      - ``decode_sha256_digest()`` with ``nibble()`` replaced by its
-       separately verified function contract
-     - 64 arbitrary bytes after ``sha256:`` and an arbitrary output index
-     - Checks that only valid digits succeed and every output byte has
-       the digit model value; success and invalid first and last digits
-       are reachable
-   * - ``hex_digest_wrong_shape``
-     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
-     - Arbitrary bytes at lengths 0, 6, 7, 8, 70, 71 and 72,
-       assuming the length or prefix is wrong
-     - Returns ``-EINVAL`` for every wrong shape
+       separately verified function contract; ``decode()`` and
+       ``decode_pair()`` run as written
+     - Arbitrary bytes at lengths 0, 6, 7, 8, 70, 71 and 72;
+       arbitrary prefix, digits and output index
+     - Returns ``-EINVAL`` for a wrong length, prefix or digit;
+       otherwise every output byte matches the digit table model.
+       Success, first and last invalid digits, and wrong shapes are
+       reachable
    * - ``pin_name_one``
      - ``pin_name()`` of :src:`rust/src/util/upatch.rs`
      - Every single byte
@@ -592,19 +577,14 @@ The differences from the former C proofs are explicit:
 * ``string_search`` checks ``find()`` and ``contains()``. The C
   ``span_until`` and case-insensitive comparison contracts have no
   direct Rust function to check; their call sites use slice methods.
-* The digest proof is split across four more harnesses. Every byte
-  agrees with the independent ``nibble()`` model, and every real
-  ``nibble()`` result has an abstract marker. With that operation
-  replaced by every possible success or failure outcome, the complete
-  64-digit decoder makes the right decision and writes every pair in
-  order. All seven prefix bytes and lengths 0, 6, 7, 8, 70, 71 and 72
-  are checked. A bad prefix or length returns ``-EINVAL`` regardless
-  of the other bytes. The remaining review step is to confirm that
-  ``decode()`` reads each digit only through ``nibble()``. The new
-  verified-stub harness checks the real 64-position digest decoder
-  with arbitrary bytes, but this join still awaits review. A direct
-  whole-decoder function-contract proof exceeded the 6 GiB limit.
-  The C null-pointer case does not apply to a safe Rust slice.
+* The SHA-256 digest proof combines the verified digit contract with
+  the real ``decode_pair()``, ``decode()`` and digest wrapper. For an
+  arbitrary 72-byte buffer and lengths 0, 6, 7, 8, 70, 71 and 72, it
+  proves ``-EINVAL`` for a wrong length or prefix. At length 71 with
+  the correct prefix, 64 arbitrary digits succeed exactly when every
+  digit is valid; invalid digits return ``-EINVAL``. On success an
+  arbitrary output position matches the independent digit table model.
+  The old C null-pointer case does not apply to a safe Rust slice.
   The old generic hex decoder's ``SIZE_MAX / 2`` length case is
   outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
 * The BPM OCI challenge has separate proofs for the Bearer scheme,
@@ -631,10 +611,9 @@ The differences from the former C proofs are explicit:
   The old C proof checked 256 and 257; 255 is an extra boundary. The
   remaining name bytes are fixed and the digest tail holds 64 ``0`` digits.
   The decoder stub checks only length, then may return any 32 bytes or
-  fail. Separate hex proofs cover one arbitrary digit in each of 64
-  positions and the 64-position loop with abstract digit results.
-  Joining that loop to the real digit decoder remains open, as does
-  connecting the decoder used here to the real ``decode()`` call.
+  fail. The remaining join connects this parser's abstract decoder
+  to the real ``decode()`` call; the SHA-256 digest proof already runs
+  that decoder with a verified digit contract.
   A direct long-name proof exceeded Kani's 6 GiB limit.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where
   to cut a torn tail. They do not prove the whole append transaction or
@@ -1029,9 +1008,6 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   case-insensitive search behavior at Rust call sites, the former C span,
   prefix and token memory contracts, and the full six-byte ``sanitize()``
   contract.
-* SHA-256 digest: confirm by review that ``decode()`` reads each
-  digit only through ``nibble()`` so the abstract and real digit proofs
-  compose.
 * Number and generic hex parsing: the full 22-byte unsigned and signed
   number cases, digit scanning and overflow; the generic hex decoder's
   oversized-length boundary, which cannot be represented by a slice
