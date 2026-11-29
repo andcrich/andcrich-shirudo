@@ -413,6 +413,12 @@ harness's stated bound. The harnesses live beside that code under
      - NUL-free target and existing path of length 0 to 4
      - Rejects a duplicate or a path above or below the existing one;
        otherwise appends it and keeps the existing entry
+   * - ``bpm_beefile_own_members_refused``
+     - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
+     - The four package-owned names and the ``/a`` child of each, as
+       in the old C table proof
+     - Refuses all eight with ``-EEXIST`` and counts none; both the
+       name and child cases are reachable
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -879,8 +885,13 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   1025-byte element boundary remain unproved. The three stray table
   headers are proved on an empty spec. The slot rule is proved for all
   counts through each limit, and a unit test exercises all four real
-  tables through their limits. A full formal proof of header dispatch
-  and count changes remains open.
+  tables through their limits. The old C table harness also ran the
+  whole Beefile parser with a symbolic count, checking its return code
+  and count after one more table. The Rust slot proof and unit test do
+  not yet prove that header dispatch and count change together. The
+  four package-owned names and their ``/a`` children are proved to be
+  refused without changing the target list; longer descendants remain
+  outside that proof.
   ``-ENAMETOOLONG`` is unreachable in the ten-byte element proofs,
   so the unit tests check length-before-limit error order. A direct
   1023-byte Kani run exhausted 6 GiB; unit tests check all three long

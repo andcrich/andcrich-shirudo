@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{add_target, target_ok};
+use crate::errno::EEXIST;
 
 // A path is below a directory when it begins with the whole directory
 // followed by a slash and at least one more byte.
@@ -64,5 +65,32 @@ fn bpm_beefile_target_add_one() {
         assert_eq!(seen[1], target);
     } else {
         assert_eq!(seen.len(), 1);
+    }
+}
+
+// The old C table proof names these four package-owned entries and one
+// child beneath each. Both choices must leave the target list empty.
+fn check_own_member(target: &[u8]) {
+    let mut seen = Vec::new();
+    assert_eq!(add_target(&mut seen, target), Err(-EEXIST));
+    assert!(seen.is_empty());
+}
+
+#[kani::proof]
+#[kani::unwind(35)]
+fn bpm_beefile_own_members_refused() {
+    let child: bool = kani::any();
+    kani::cover!(child);
+    kani::cover!(!child);
+    if child {
+        check_own_member(b"Beefile/a");
+        check_own_member(b"README.md/a");
+        check_own_member(b"cert.der/a");
+        check_own_member(b"build-environment.json/a");
+    } else {
+        check_own_member(b"Beefile");
+        check_own_member(b"README.md");
+        check_own_member(b"cert.der");
+        check_own_member(b"build-environment.json");
     }
 }

@@ -5,6 +5,10 @@ use super::*;
 
 #[test]
 fn table_headers_stop_at_their_limits() {
+    assert_eq!(MAX_ENTRIES, 128);
+    assert_eq!(MAX_RODATA, 16);
+    assert_eq!(MAX_POLICIES, 64);
+
     let check = |name: &[u8], limit: usize, count: fn(&Spec) -> usize, owner: Option<usize>| {
         let mut spec = Spec::default();
         if owner.is_some() {
