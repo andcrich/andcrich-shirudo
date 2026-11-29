@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{decode, decode_max, decode_pair, decode_sha256_digest, encode, encode_into, nibble};
-use crate::util::attest::parse_name_digest;
+use crate::util::attest::{name_digest_eligible, parse_name_digest};
 
 // Shirudo.Hex.encodeByte in Hex.lean uses the high and low nibbles;
 // this arithmetic spelling is independent of the production table.
@@ -252,7 +252,10 @@ fn check_attest_name_digest_length<const LEN: usize>() {
     let spec = &raw[..];
     let name_len = LEN.saturating_sub(65);
     if LEN >= 66 {
+        // Keep the separator shape visible to Kani while checking that
+        // it implies the shared predicate used by the stubbed proofs.
         kani::assume(spec[name_len] == b'=' && !spec[..name_len].contains(&b'='));
+        assert!(name_digest_eligible(spec, name_len));
     }
     let valid = LEN >= 66
         && !spec[..name_len].contains(&b'=')
@@ -261,7 +264,7 @@ fn check_attest_name_digest_length<const LEN: usize>() {
             .iter()
             .all(|&digit| model_value(digit).is_some());
 
-    let actual = parse_name_digest(&spec);
+    let actual = parse_name_digest(spec);
     if valid {
         let Ok((name, digest)) = actual else {
             panic!("valid name and digest were refused");

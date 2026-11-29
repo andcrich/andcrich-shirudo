@@ -235,11 +235,12 @@ harness's stated bound. The harnesses live beside that code under
      - Calls the decoder only for a nonempty name and a 64-byte suffix,
        passing the exact slice; returns its bytes on success or
        ``-EINVAL`` on error
-   * - ``attest_name_digest_ineligible_shape``
-     - The same real parser with the arbitrary decoder stub
-     - The same lengths, assuming the first ``=`` does not leave a
-       nonempty name and exactly 64 suffix bytes
-     - Never calls the decoder and returns ``-EINVAL``
+   * - ``attest_name_digest_eligible_equiv``
+     - The shared Kani-only separator predicate and the parser's
+       ``splitn`` shape
+     - Every 64- to 70-byte input
+     - The predicate is true exactly when the first ``=`` follows a
+       nonempty name and leaves 64 suffix bytes; both cases are reachable
    * - ``attest_name_digest_len_64``
      - ``parse_name_digest()`` and ``decode()`` of
        :src:`rust/src/util/attest.rs` and :src:`rust/src/util/hex.rs`
@@ -252,8 +253,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``attest_name_digest_len_66_reachable``
      - ``parse_name_digest()`` with an arbitrary decoder stub
      - The same first-``=`` assumption as the 66-byte real-decoder proof
-     - Both an accepted all-zero digest and a decoder refusal are
-       reachable; the parser passes the exact suffix
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
    * - ``attest_name_digest_len_66``
      - The real ``parse_name_digest()`` and ``decode()``
      - First ``=`` after one name byte, then 64 arbitrary bytes;
@@ -263,8 +264,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``attest_name_digest_len_67_reachable``
      - ``parse_name_digest()`` with an arbitrary decoder stub
      - The same first-``=`` assumption as the 67-byte real-decoder proof
-     - Both an accepted all-zero digest and a decoder refusal are
-       reachable; the parser passes the exact suffix
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
    * - ``attest_name_digest_len_67``
      - The real ``parse_name_digest()`` and ``decode()``
      - First ``=`` after two name bytes, then 64 arbitrary bytes;
@@ -273,8 +274,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``attest_name_digest_len_68_reachable``
      - ``parse_name_digest()`` with an arbitrary decoder stub
      - The same first-``=`` assumption as the 68-byte real-decoder proof
-     - Both an accepted all-zero digest and a decoder refusal are
-       reachable; the parser passes the exact suffix
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
    * - ``attest_name_digest_len_68``
      - The real ``parse_name_digest()`` and ``decode()``
      - First ``=`` after three name bytes, then 64 arbitrary bytes;
@@ -283,8 +284,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``attest_name_digest_len_69_reachable``
      - ``parse_name_digest()`` with an arbitrary decoder stub
      - The same first-``=`` assumption as the 69-byte real-decoder proof
-     - Both an accepted all-zero digest and a decoder refusal are
-       reachable; the parser passes the exact suffix
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
    * - ``attest_name_digest_len_69``
      - The real ``parse_name_digest()`` and ``decode()``
      - First ``=`` after four name bytes, then 64 arbitrary bytes;
@@ -293,8 +294,8 @@ harness's stated bound. The harnesses live beside that code under
    * - ``attest_name_digest_len_70_reachable``
      - ``parse_name_digest()`` with an arbitrary decoder stub
      - The same first-``=`` assumption as the 70-byte real-decoder proof
-     - Both an accepted all-zero digest and a decoder refusal are
-       reachable; the parser passes the exact suffix
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
    * - ``attest_name_digest_len_70``
      - The real ``parse_name_digest()`` and ``decode()``
      - First ``=`` after five name bytes, then 64 arbitrary bytes;
@@ -304,7 +305,7 @@ harness's stated bound. The harnesses live beside that code under
      - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
        with an arbitrary decoder stub
      - A 255-byte name with eight arbitrary leading bytes, a fixed
-       middle and a tail of 64 ``0`` digits. The decoder stub may
+       middle and 64 arbitrary digest bytes. The decoder stub may
        return any 32 bytes or fail after the parser checks the length
      - Accepts the full name only when the decoder succeeds. An early
        or leading ``=`` is refused
@@ -715,9 +716,10 @@ The differences from the former C proofs are explicit:
   proof checks that the parser calls the decoder only when the first
   ``=`` leaves a nonempty name and exactly 64 suffix bytes, passes
   that exact slice, and returns the bytes or ``-EINVAL``. The
-  ``attest_name_digest_ineligible_shape`` proof explicitly assumes
-  the complement of that separator condition and checks that the
-  real parser refuses without calling the stub. The
+  ``attest_name_digest_eligible_equiv`` proof checks the shared
+  Kani-only predicate against the parser's split rule for every such
+  input. The all-shapes proof checks that the real parser does not
+  call the stub when this predicate is false. The
   ``attest_name_digest_len_64`` and
   ``attest_name_digest_len_65`` proofs run the real parser and decoder
   on every input at those lengths and check the refusal. At lengths
@@ -727,18 +729,18 @@ The differences from the former C proofs are explicit:
   independent digit table, or ``-EINVAL`` for an invalid digit. Each
   has a companion proof with the same separator assumption and an
   arbitrary decoder stub. Its covers show that an accepted all-zero
-  digest and a decoder refusal are both reachable. The verified
-  nibble contract is a prerequisite for the real-decoder proofs. The
-  ineligible and eligible separator assumptions are complementary
-  and run on the same real parser. Together these harnesses cover
-  every 64- to 70-byte input. A single query combining arbitrary
+  digest, a decoder refusal and a bad first digit are reachable. The
+  verified nibble contract is a prerequisite for the real-decoder
+  proofs. The equivalence and all-shapes proofs establish both sides
+  of the shared separator predicate on the real parser. Together
+  these harnesses cover every 64- to 70-byte input. A single query combining arbitrary
   separator positions with the real decoder exceeded Kani's 6 GiB
   limit.
 
   Three more proofs check 255-, 256- and 257-byte names with eight
-  arbitrary leading bytes, a fixed middle and 64 ``0`` digest digits.
-  The old C proof checked 256 and 257; 255 is an extra boundary. Their
-  decoder stub may return any 32 bytes or fail. A direct long-name
+  arbitrary leading bytes, a fixed middle and 64 arbitrary digest
+  bytes. The old C proof checked 256 and 257; 255 is an extra
+  boundary. Their decoder stub may return any 32 bytes or fail. A direct long-name
   proof with the real decoder exceeded the memory limit, so that
   machine-checked join remains open.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where

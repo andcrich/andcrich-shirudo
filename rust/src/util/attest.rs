@@ -2431,6 +2431,18 @@ pub(crate) fn parse_name_digest(spec: &[u8]) -> Result<(&[u8], [u8; 32]), c_int>
     parse_name_digest_with(spec, decode)
 }
 
+// A shared Kani-only spelling of the parser shape. The proof compares it
+// with splitn, and both stubbed and real-decoder harnesses use it.
+#[cfg(kani)]
+#[inline(always)]
+pub(crate) fn name_digest_eligible(spec: &[u8], name_len: usize) -> bool {
+    name_len > 0
+        && name_len <= UPATCH_NAME_MAX
+        && spec.len() == name_len + 65
+        && spec[name_len] == b'='
+        && !spec[..name_len].contains(&b'=')
+}
+
 #[cfg(shirudo_fuzz)]
 mod fuzz;
 #[cfg(kani)]

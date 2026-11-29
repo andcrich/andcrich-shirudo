@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{parse_name_digest, parse_pcr_value, parse_pcrs, record_word};
+use super::{
+    UPATCH_NAME_MAX, name_digest_eligible, parse_name_digest, parse_pcr_value, parse_pcrs,
+    record_word,
+};
 use crate::errno::EINVAL;
 use crate::util::hex::decode;
 use core::ffi::c_int;
@@ -175,19 +178,16 @@ fn any_decode(hex: &[u8], out: &mut [u8]) -> Result<(), c_int> {
 }
 
 // All first-separator positions are checked on the real entry point.
-// The separate ineligible harness assumes the complement of the
-// valid-separator assumption in the real-decoder fixed-length proofs.
-fn check_name_digest_shape(ineligible_only: bool) -> (bool, bool) {
+// Its decoder stub can return any bytes or error, so refusal outside
+// the shared eligible shape does not depend on decoder behavior.
+fn check_name_digest_shape() -> (bool, bool) {
     let raw: [u8; 70] = kani::any();
     let len: u8 = kani::any();
     let position: u8 = kani::any();
     kani::assume((64..=70).contains(&len) && position < 32);
     let spec = &raw[..usize::from(len)];
     let first_equals = spec.iter().position(|&c| c == b'=');
-    let eligible = first_equals.is_some_and(|at| at > 0 && spec.len() - at - 1 == 64);
-    if ineligible_only {
-        kani::assume(!eligible);
-    }
+    let eligible = name_digest_eligible(spec, spec.len().saturating_sub(65));
     reset_decode_stub(usize::from(position));
 
     let actual = parse_name_digest(spec);
@@ -227,36 +227,50 @@ fn check_name_digest_shape(ineligible_only: bool) -> (bool, bool) {
 #[kani::unwind(72)]
 #[kani::stub(decode, any_decode)]
 fn attest_name_digest_all_shapes() {
-    let (eligible, ok) = check_name_digest_shape(false);
+    let (eligible, ok) = check_name_digest_shape();
     kani::cover!(eligible && ok);
     kani::cover!(eligible && !ok);
     kani::cover!(!eligible);
 }
 
+// This proof joins the shared predicate to the exact shape checked by
+// splitn in parse_name_digest_with, over every input of length 64 to 70.
 #[kani::proof]
 #[kani::unwind(72)]
-#[kani::stub(decode, any_decode)]
-fn attest_name_digest_ineligible_shape() {
-    let (eligible, _) = check_name_digest_shape(true);
-    assert!(!eligible);
+fn attest_name_digest_eligible_equiv() {
+    let raw: [u8; 70] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume((64..=70).contains(&len));
+    let spec = &raw[..usize::from(len)];
+    let mut parts = spec.splitn(2, |&c| c == b'=');
+    let parser_shape = match (parts.next(), parts.next()) {
+        (Some(name), Some(hex)) => {
+            !name.is_empty() && name.len() <= UPATCH_NAME_MAX && hex.len() == 64
+        }
+        _ => false,
+    };
+    let eligible = name_digest_eligible(spec, spec.len().saturating_sub(65));
+    assert_eq!(eligible, parser_shape);
+    kani::cover!(eligible);
+    kani::cover!(!eligible);
 }
 
 // A fixed middle reaches the old name boundary while eight arbitrary
 // leading bytes can introduce an earlier equals sign. Each length is
 // a separate harness so Kani can bound the split iterator precisely.
-fn check_long_name<const NAME_LEN: usize>() {
+fn check_long_name<const NAME_LEN: usize>() -> bool {
     let prefix: [u8; 8] = kani::any();
     let position: u8 = kani::any();
     kani::assume(position < 32);
     let mut raw = [b'n'; 322];
     raw[..8].copy_from_slice(&prefix);
     raw[NAME_LEN] = b'=';
-    raw[NAME_LEN + 1..NAME_LEN + 65].fill(b'0');
+    let tail: [u8; 64] = kani::any();
+    raw[NAME_LEN + 1..NAME_LEN + 65].copy_from_slice(&tail);
     let spec = &raw[..NAME_LEN + 65];
     let early_equals = prefix.iter().position(|&c| c == b'=');
     let first_equals = early_equals.unwrap_or(NAME_LEN);
-    let expected_call =
-        first_equals > 0 && first_equals <= 256 && spec.len() - first_equals - 1 == 64;
+    let expected_call = name_digest_eligible(spec, NAME_LEN);
     reset_decode_stub(usize::from(position));
 
     let actual = parse_name_digest(spec);
@@ -288,20 +302,21 @@ fn check_long_name<const NAME_LEN: usize>() {
     kani::cover!(early_equals.is_none());
     kani::cover!(early_equals.is_some_and(|at| at > 0));
     kani::cover!(early_equals == Some(0));
+    valid
 }
 
 #[kani::proof]
 #[kani::unwind(330)]
 #[kani::stub(decode, any_decode)]
 fn attest_name_digest_name_255() {
-    check_long_name::<255>();
+    kani::cover!(check_long_name::<255>());
 }
 
 #[kani::proof]
 #[kani::unwind(330)]
 #[kani::stub(decode, any_decode)]
 fn attest_name_digest_name_256() {
-    check_long_name::<256>();
+    kani::cover!(check_long_name::<256>());
 }
 
 #[kani::proof]
@@ -318,7 +333,7 @@ fn check_eligible_name_digest_stub<const LEN: usize>() {
     let raw: [u8; LEN] = kani::any();
     let spec = &raw[..];
     let name_len = LEN.saturating_sub(65);
-    kani::assume(spec[name_len] == b'=' && !spec[..name_len].contains(&b'='));
+    kani::assume(name_digest_eligible(spec, name_len));
     reset_decode_stub(0);
     let actual = parse_name_digest(spec);
     assert_eq!(NAME_DECODE_CALLS.load(Ordering::SeqCst), 1);
@@ -339,6 +354,10 @@ fn check_eligible_name_digest_stub<const LEN: usize>() {
     }
     kani::cover!(ok && spec[name_len + 1..].iter().all(|&digit| digit == b'0') && actual.is_ok());
     kani::cover!(!ok && actual == Err(-EINVAL));
+    kani::cover!(!matches!(
+        spec[name_len + 1],
+        b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F'
+    ));
 }
 
 #[kani::proof]
