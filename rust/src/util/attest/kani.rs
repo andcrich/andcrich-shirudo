@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{parse_name_digest, parse_name_digest_with, parse_pcr_value, parse_pcrs, record_word};
+use super::{parse_name_digest, parse_pcr_value, parse_pcrs, record_word};
 use crate::errno::EINVAL;
+use crate::util::hex::decode;
+use core::ffi::c_int;
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicUsize, Ordering};
 
 #[kani::proof]
 fn attest_pcr_value() {
@@ -135,53 +138,107 @@ fn attest_name_missing_equals() {
     }
 }
 
-// Model the decoder as any successful 32-byte result or a refusal.
-// The hex decoder's byte contract is proved separately in util::hex.
-#[kani::proof]
-#[kani::unwind(72)]
-fn attest_name_digest_all_shapes() {
+// The stub includes every behavior of decode(): arbitrary output bytes
+// and either an arbitrary error or success. These atomics record what
+// the real parser passes to it; no C edge or unsafe operation is needed.
+static NAME_DECODE_CALLS: AtomicUsize = AtomicUsize::new(0);
+static NAME_DECODE_INPUT_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static NAME_DECODE_INPUT_LEN: AtomicUsize = AtomicUsize::new(0);
+static NAME_DECODE_OUT_LEN: AtomicUsize = AtomicUsize::new(0);
+static NAME_DECODE_OK: AtomicBool = AtomicBool::new(false);
+static NAME_DECODE_POSITION: AtomicUsize = AtomicUsize::new(0);
+static NAME_DECODE_BYTE: AtomicU8 = AtomicU8::new(0);
+
+fn reset_decode_stub(position: usize) {
+    NAME_DECODE_CALLS.store(0, Ordering::SeqCst);
+    NAME_DECODE_INPUT_PTR.store(core::ptr::null_mut(), Ordering::SeqCst);
+    NAME_DECODE_INPUT_LEN.store(0, Ordering::SeqCst);
+    NAME_DECODE_OUT_LEN.store(0, Ordering::SeqCst);
+    NAME_DECODE_OK.store(false, Ordering::SeqCst);
+    NAME_DECODE_POSITION.store(position, Ordering::SeqCst);
+    NAME_DECODE_BYTE.store(0, Ordering::SeqCst);
+}
+
+fn any_decode(hex: &[u8], out: &mut [u8]) -> Result<(), c_int> {
+    assert_eq!(NAME_DECODE_CALLS.fetch_add(1, Ordering::SeqCst), 0);
+    NAME_DECODE_INPUT_PTR.store(hex.as_ptr().cast_mut(), Ordering::SeqCst);
+    NAME_DECODE_INPUT_LEN.store(hex.len(), Ordering::SeqCst);
+    NAME_DECODE_OUT_LEN.store(out.len(), Ordering::SeqCst);
+    assert_eq!(out.len(), 32);
+    let bytes: [u8; 32] = kani::any();
+    out.copy_from_slice(&bytes);
+    let position = NAME_DECODE_POSITION.load(Ordering::SeqCst);
+    NAME_DECODE_BYTE.store(bytes[position], Ordering::SeqCst);
+    let ok: bool = kani::any();
+    NAME_DECODE_OK.store(ok, Ordering::SeqCst);
+    if ok { Ok(()) } else { Err(kani::any()) }
+}
+
+// All first-separator positions are checked on the real entry point.
+// The separate ineligible harness assumes the complement of the
+// valid-separator assumption in the real-decoder fixed-length proofs.
+fn check_name_digest_shape(ineligible_only: bool) -> (bool, bool) {
     let raw: [u8; 70] = kani::any();
     let len: u8 = kani::any();
-    kani::assume((64..=70).contains(&len));
+    let position: u8 = kani::any();
+    kani::assume((64..=70).contains(&len) && position < 32);
     let spec = &raw[..usize::from(len)];
     let first_equals = spec.iter().position(|&c| c == b'=');
-    let decode_ok: bool = kani::any();
-    let decoded: [u8; 32] = kani::any();
-    let mut called = false;
-
-    let actual = parse_name_digest_with(spec, |hex, out| {
-        called = true;
-        let Some(at) = first_equals else {
-            panic!("decoder called without a separator");
-        };
-        assert!(core::ptr::eq(hex, &spec[at + 1..]));
-        assert_eq!(out.len(), decoded.len());
-        if decode_ok {
-            out.copy_from_slice(&decoded);
-            Ok(())
-        } else {
-            Err(-EINVAL)
-        }
-    });
-    let name_ok = first_equals.is_some_and(|at| at > 0);
-    let expected_call = first_equals.is_some_and(|at| at > 0 && spec.len() - at - 1 == 64);
-    assert_eq!(called, expected_call);
-    kani::cover!(expected_call && decode_ok);
-    kani::cover!(expected_call && !decode_ok);
-    kani::cover!(!name_ok);
-    kani::cover!(name_ok && !expected_call);
-    if expected_call && decode_ok {
-        let Some(at) = first_equals else {
-            panic!("valid name has no separator");
-        };
-        let Ok((name, digest)) = actual else {
-            panic!("valid name and decoder result were refused");
-        };
-        assert!(core::ptr::eq(name, &spec[..at]));
-        assert_eq!(digest, decoded);
-    } else {
-        assert!(matches!(actual, Err(error) if error == -EINVAL));
+    let eligible = first_equals.is_some_and(|at| at > 0 && spec.len() - at - 1 == 64);
+    if ineligible_only {
+        kani::assume(!eligible);
     }
+    reset_decode_stub(usize::from(position));
+
+    let actual = parse_name_digest(spec);
+    assert_eq!(
+        NAME_DECODE_CALLS.load(Ordering::SeqCst),
+        usize::from(eligible)
+    );
+    if eligible {
+        let Some(at) = first_equals else {
+            panic!("eligible name has no separator");
+        };
+        assert_eq!(
+            NAME_DECODE_INPUT_PTR.load(Ordering::SeqCst),
+            spec[at + 1..].as_ptr().cast_mut()
+        );
+        assert_eq!(NAME_DECODE_INPUT_LEN.load(Ordering::SeqCst), 64);
+        assert_eq!(NAME_DECODE_OUT_LEN.load(Ordering::SeqCst), 32);
+        if NAME_DECODE_OK.load(Ordering::SeqCst) {
+            let Ok((name, digest)) = actual else {
+                panic!("accepted decoder result was refused");
+            };
+            assert!(core::ptr::eq(name, &spec[..at]));
+            assert_eq!(
+                digest[usize::from(position)],
+                NAME_DECODE_BYTE.load(Ordering::SeqCst)
+            );
+        } else {
+            assert_eq!(actual, Err(-EINVAL));
+        }
+    } else {
+        assert_eq!(actual, Err(-EINVAL));
+    }
+    (eligible, NAME_DECODE_OK.load(Ordering::SeqCst))
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_all_shapes() {
+    let (eligible, ok) = check_name_digest_shape(false);
+    kani::cover!(eligible && ok);
+    kani::cover!(eligible && !ok);
+    kani::cover!(!eligible);
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_ineligible_shape() {
+    let (eligible, _) = check_name_digest_shape(true);
+    assert!(!eligible);
 }
 
 // A fixed middle reaches the old name boundary while eight arbitrary
@@ -189,6 +246,8 @@ fn attest_name_digest_all_shapes() {
 // a separate harness so Kani can bound the split iterator precisely.
 fn check_long_name<const NAME_LEN: usize>() {
     let prefix: [u8; 8] = kani::any();
+    let position: u8 = kani::any();
+    kani::assume(position < 32);
     let mut raw = [b'n'; 322];
     raw[..8].copy_from_slice(&prefix);
     raw[NAME_LEN] = b'=';
@@ -196,32 +255,35 @@ fn check_long_name<const NAME_LEN: usize>() {
     let spec = &raw[..NAME_LEN + 65];
     let early_equals = prefix.iter().position(|&c| c == b'=');
     let first_equals = early_equals.unwrap_or(NAME_LEN);
-    let decode_ok: bool = kani::any();
-    let decoded: [u8; 32] = kani::any();
-    let mut called = false;
-
-    let actual = parse_name_digest_with(spec, |hex, out| {
-        called = true;
-        assert!(core::ptr::eq(hex, &spec[first_equals + 1..]));
-        assert_eq!(out.len(), 32);
-        if hex.len() != 64 || !decode_ok {
-            return Err(-EINVAL);
-        }
-        out.copy_from_slice(&decoded);
-        Ok(())
-    });
     let expected_call =
         first_equals > 0 && first_equals <= 256 && spec.len() - first_equals - 1 == 64;
-    assert_eq!(called, expected_call);
-    let valid = early_equals.is_none() && NAME_LEN <= 256 && decode_ok;
+    reset_decode_stub(usize::from(position));
+
+    let actual = parse_name_digest(spec);
+    assert_eq!(
+        NAME_DECODE_CALLS.load(Ordering::SeqCst),
+        usize::from(expected_call)
+    );
+    if expected_call {
+        assert_eq!(
+            NAME_DECODE_INPUT_PTR.load(Ordering::SeqCst),
+            spec[first_equals + 1..].as_ptr().cast_mut()
+        );
+        assert_eq!(NAME_DECODE_INPUT_LEN.load(Ordering::SeqCst), 64);
+        assert_eq!(NAME_DECODE_OUT_LEN.load(Ordering::SeqCst), 32);
+    }
+    let valid = early_equals.is_none() && NAME_LEN <= 256 && NAME_DECODE_OK.load(Ordering::SeqCst);
     if valid {
         let Ok((name, digest)) = actual else {
             panic!("valid name and digest were refused");
         };
         assert!(core::ptr::eq(name, &spec[..NAME_LEN]));
-        assert_eq!(digest, decoded);
+        assert_eq!(
+            digest[usize::from(position)],
+            NAME_DECODE_BYTE.load(Ordering::SeqCst)
+        );
     } else {
-        assert!(matches!(actual, Err(error) if error == -EINVAL));
+        assert_eq!(actual, Err(-EINVAL));
     }
     kani::cover!(early_equals.is_none());
     kani::cover!(early_equals.is_some_and(|at| at > 0));
@@ -230,18 +292,86 @@ fn check_long_name<const NAME_LEN: usize>() {
 
 #[kani::proof]
 #[kani::unwind(330)]
+#[kani::stub(decode, any_decode)]
 fn attest_name_digest_name_255() {
     check_long_name::<255>();
 }
 
 #[kani::proof]
 #[kani::unwind(330)]
+#[kani::stub(decode, any_decode)]
 fn attest_name_digest_name_256() {
     check_long_name::<256>();
 }
 
 #[kani::proof]
 #[kani::unwind(330)]
+#[kani::stub(decode, any_decode)]
 fn attest_name_digest_name_257() {
     check_long_name::<257>();
+}
+
+// Match the eligible-separator assumption of each real-decoder proof.
+// This cheap companion uses an arbitrary decoder result to show that
+// the assumption admits both an accepted digest and a rejection.
+fn check_eligible_name_digest_stub<const LEN: usize>() {
+    let raw: [u8; LEN] = kani::any();
+    let spec = &raw[..];
+    let name_len = LEN.saturating_sub(65);
+    kani::assume(spec[name_len] == b'=' && !spec[..name_len].contains(&b'='));
+    reset_decode_stub(0);
+    let actual = parse_name_digest(spec);
+    assert_eq!(NAME_DECODE_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        NAME_DECODE_INPUT_PTR.load(Ordering::SeqCst),
+        spec[name_len + 1..].as_ptr().cast_mut()
+    );
+    assert_eq!(NAME_DECODE_INPUT_LEN.load(Ordering::SeqCst), 64);
+    let ok = NAME_DECODE_OK.load(Ordering::SeqCst);
+    if ok {
+        let Ok((name, digest)) = actual else {
+            panic!("accepted decoder result was refused");
+        };
+        assert!(core::ptr::eq(name, &spec[..name_len]));
+        assert_eq!(digest[0], NAME_DECODE_BYTE.load(Ordering::SeqCst));
+    } else {
+        assert_eq!(actual, Err(-EINVAL));
+    }
+    kani::cover!(ok && spec[name_len + 1..].iter().all(|&digit| digit == b'0') && actual.is_ok());
+    kani::cover!(!ok && actual == Err(-EINVAL));
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_len_66_reachable() {
+    check_eligible_name_digest_stub::<66>();
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_len_67_reachable() {
+    check_eligible_name_digest_stub::<67>();
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_len_68_reachable() {
+    check_eligible_name_digest_stub::<68>();
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_len_69_reachable() {
+    check_eligible_name_digest_stub::<69>();
+}
+
+#[kani::proof]
+#[kani::unwind(72)]
+#[kani::stub(decode, any_decode)]
+fn attest_name_digest_len_70_reachable() {
+    check_eligible_name_digest_stub::<70>();
 }

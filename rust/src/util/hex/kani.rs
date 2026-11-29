@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{decode, decode_max, decode_pair, decode_sha256_digest, encode, encode_into, nibble};
+use crate::util::attest::parse_name_digest;
 
 // Shirudo.Hex.encodeByte in Hex.lean uses the high and low nibbles;
 // this arithmetic spelling is independent of the production table.
@@ -240,4 +241,87 @@ fn hex_digest_verified_nibble() {
         let lo = model_value(digits[2 * i + 1]).unwrap_or(0);
         assert_eq!(decoded[i], (hi << 4) | lo);
     }
+}
+
+// Join the real attestation parser and hex decoder with the proved
+// nibble contract. The all_shapes proof and the parser length guard
+// handle other separator positions; here the first separator leaves
+// exactly 64 arbitrary digest bytes.
+fn check_attest_name_digest_length<const LEN: usize>() {
+    let raw: [u8; LEN] = kani::any();
+    let spec = &raw[..];
+    let name_len = LEN.saturating_sub(65);
+    if LEN >= 66 {
+        kani::assume(spec[name_len] == b'=' && !spec[..name_len].contains(&b'='));
+    }
+    let valid = LEN >= 66
+        && !spec[..name_len].contains(&b'=')
+        && spec[name_len] == b'='
+        && spec[name_len + 1..]
+            .iter()
+            .all(|&digit| model_value(digit).is_some());
+
+    let actual = parse_name_digest(&spec);
+    if valid {
+        let Ok((name, digest)) = actual else {
+            panic!("valid name and digest were refused");
+        };
+        assert!(core::ptr::eq(name, &spec[..name_len]));
+        let position: u8 = kani::any();
+        kani::assume(position < 32);
+        let i = usize::from(position);
+        let expected = pair_model(spec[name_len + 1 + 2 * i], spec[name_len + 2 + 2 * i]);
+        assert_eq!(expected, Some(digest[i]));
+    } else {
+        assert_eq!(actual, Err(-crate::errno::EINVAL));
+    }
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_64() {
+    check_attest_name_digest_length::<64>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_65() {
+    check_attest_name_digest_length::<65>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_66() {
+    check_attest_name_digest_length::<66>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_67() {
+    check_attest_name_digest_length::<67>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_68() {
+    check_attest_name_digest_length::<68>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_69() {
+    check_attest_name_digest_length::<69>();
+}
+
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_len_70() {
+    check_attest_name_digest_length::<70>();
 }

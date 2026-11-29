@@ -229,30 +229,92 @@ harness's stated bound. The harnesses live beside that code under
      - Refuses a missing separator
 
    * - ``attest_name_digest_all_shapes``
-     - ``parse_name_digest_with()`` of
-       :src:`rust/src/util/attest.rs`
-     - Arbitrary inputs of every length from 64 to 70 bytes; the
-       decoder may succeed with any 32 bytes or fail
-     - Takes the first ``=``, calls the decoder only for a nonempty
-       name and a 64-byte suffix, and passes that exact suffix. It
-       returns the name and digest on success or ``-EINVAL`` on error
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+     - Arbitrary inputs of every length from 64 to 70 bytes; a stub
+       of ``decode()`` may write any 32 bytes, then succeed or fail
+     - Calls the decoder only for a nonempty name and a 64-byte suffix,
+       passing the exact slice; returns its bytes on success or
+       ``-EINVAL`` on error
+   * - ``attest_name_digest_ineligible_shape``
+     - The same real parser with the arbitrary decoder stub
+     - The same lengths, assuming the first ``=`` does not leave a
+       nonempty name and exactly 64 suffix bytes
+     - Never calls the decoder and returns ``-EINVAL``
+   * - ``attest_name_digest_len_64``
+     - ``parse_name_digest()`` and ``decode()`` of
+       :src:`rust/src/util/attest.rs` and :src:`rust/src/util/hex.rs`
+     - Every 64-byte input; proved nibble contract
+     - Rejects because no nonempty name can leave 64 digest bytes
+   * - ``attest_name_digest_len_65``
+     - The same parser and decoder
+     - Every 65-byte input; proved nibble contract
+     - Rejects because a 64-byte suffix leaves an empty name
+   * - ``attest_name_digest_len_66_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 66-byte real-decoder proof
+     - Both an accepted all-zero digest and a decoder refusal are
+       reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_66``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after one name byte, then 64 arbitrary bytes;
+       proved nibble contract
+     - Decodes an arbitrary result position exactly or rejects an
+       invalid digit with ``-EINVAL``
+   * - ``attest_name_digest_len_67_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 67-byte real-decoder proof
+     - Both an accepted all-zero digest and a decoder refusal are
+       reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_67``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after two name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_68_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 68-byte real-decoder proof
+     - Both an accepted all-zero digest and a decoder refusal are
+       reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_68``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after three name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_69_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 69-byte real-decoder proof
+     - Both an accepted all-zero digest and a decoder refusal are
+       reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_69``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after four name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_70_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 70-byte real-decoder proof
+     - Both an accepted all-zero digest and a decoder refusal are
+       reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_70``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after five name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
    * - ``attest_name_digest_name_255``
-     - ``parse_name_digest_with()`` of
-       :src:`rust/src/util/attest.rs`
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+       with an arbitrary decoder stub
      - A 255-byte name with eight arbitrary leading bytes, a fixed
        middle and a tail of 64 ``0`` digits. The decoder stub may
        return any 32 bytes or fail after the parser checks the length
      - Accepts the full name only when the decoder succeeds. An early
        or leading ``=`` is refused
    * - ``attest_name_digest_name_256``
-     - ``parse_name_digest_with()`` of
-       :src:`rust/src/util/attest.rs`
+     - The same real parser with the arbitrary decoder stub
      - The same shape with a 256-byte name
      - Accepts the longest allowed name when decoding succeeds and
        rejects an early ``=`` or decoder failure
    * - ``attest_name_digest_name_257``
-     - ``parse_name_digest_with()`` of
-       :src:`rust/src/util/attest.rs`
+     - The same real parser with the arbitrary decoder stub
      - The same shape with a 257-byte name
      - Refuses an overlong name before decoding. A leading ``=``
        leaves no name; another early ``=`` leaves a wrong-length tail
@@ -645,22 +707,40 @@ The differences from the former C proofs are explicit:
   exceeded the 6 GiB limit. The
   old C termination-in-buffer condition has no counterpart because
   Rust returns slices rather than copying into caller buffers.
-* The attestation name/digest proof is split. For every 64- to
-  70-byte input, ``attest_name_digest_all_shapes`` proves how the
-  parser finds the first ``=``, enforces a nonempty name and a 64-byte
-  suffix, passes that exact suffix to the decoder, and returns its
-  result. The decoder may return any 32-byte value or fail. Three
-  separate proofs check
-  255-, 256- and 257-byte names with eight arbitrary leading bytes.
-  The old C proof checked 256 and 257; 255 is an extra boundary. The
-  remaining name bytes are fixed and the digest tail holds 64 ``0`` digits.
-  The decoder stub may return any 32 bytes or fail. The remaining
-  join connects this parser's abstract decoder
-  to the real ``decode()`` call; the SHA-256 digest proof already runs
-  that decoder with a verified digit contract. A direct proof that
-  runs the real parser on arbitrary 64- to 70-byte inputs with that
-  digit contract exceeded Kani's 6 GiB limit. A direct long-name proof
-  also exceeded that limit.
+* The attestation name/digest proof splits the separator cases from
+  the decoder. For every 64- to 70-byte input,
+  ``attest_name_digest_all_shapes`` calls the real parser with an
+  arbitrary decoder stub. The stub can write any 32 bytes and then
+  return success or any error. It records the input slice, so this
+  proof checks that the parser calls the decoder only when the first
+  ``=`` leaves a nonempty name and exactly 64 suffix bytes, passes
+  that exact slice, and returns the bytes or ``-EINVAL``. The
+  ``attest_name_digest_ineligible_shape`` proof explicitly assumes
+  the complement of that separator condition and checks that the
+  real parser refuses without calling the stub. The
+  ``attest_name_digest_len_64`` and
+  ``attest_name_digest_len_65`` proofs run the real parser and decoder
+  on every input at those lengths and check the refusal. At lengths
+  66 to 70, the joined proofs place the first ``=`` at the only
+  eligible position and leave all 64 digest bytes arbitrary. They
+  check the exact name and an arbitrary output byte against the
+  independent digit table, or ``-EINVAL`` for an invalid digit. Each
+  has a companion proof with the same separator assumption and an
+  arbitrary decoder stub. Its covers show that an accepted all-zero
+  digest and a decoder refusal are both reachable. The verified
+  nibble contract is a prerequisite for the real-decoder proofs. The
+  ineligible and eligible separator assumptions are complementary
+  and run on the same real parser. Together these harnesses cover
+  every 64- to 70-byte input. A single query combining arbitrary
+  separator positions with the real decoder exceeded Kani's 6 GiB
+  limit.
+
+  Three more proofs check 255-, 256- and 257-byte names with eight
+  arbitrary leading bytes, a fixed middle and 64 ``0`` digest digits.
+  The old C proof checked 256 and 257; 255 is an extra boundary. Their
+  decoder stub may return any 32 bytes or fail. A direct long-name
+  proof with the real decoder exceeded the memory limit, so that
+  machine-checked join remains open.
 * ``io_append_text`` checks line syntax, and ``io_lines`` checks where
   to cut a torn tail. They do not prove the whole append transaction or
   its stat, write, sync and rollback failures. Those operations cross
@@ -1059,10 +1139,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   Field semantics at caps other than ``CHALLENGE_CAPS`` and the tiny
   2/3/1 caps, and final composition at the 17-byte NUL-free bound,
   remain open.
-* Attestation: connect the abstract name/digest decoder to the real
-  ``decode()`` call so the 64- to 70-byte and 255- to 257-byte results
-  compose; complete PCR values and the event-log replay rule tied to
-  the Rust implementation.
+* Attestation: machine-check the direct 255- to 257-byte name and
+  real-decoder join; complete PCR values and the event-log replay rule
+  tied to the Rust implementation. The 64- to 70-byte proof uses the
+  exhaustive separator cases described above.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.
