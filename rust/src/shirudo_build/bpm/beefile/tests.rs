@@ -4,6 +4,67 @@
 use super::*;
 
 #[test]
+fn table_headers_stop_at_their_limits() {
+    let check = |name: &[u8], limit: usize, count: fn(&Spec) -> usize, owner: Option<usize>| {
+        let mut spec = Spec::default();
+        if owner.is_some() {
+            spec.upatches.push(Upatch::default());
+        }
+        let mut section = Vec::new();
+        let mut at = At::Nothing;
+        let mut owner = owner;
+        let mut tree_section = false;
+
+        for expected in 1..=limit {
+            assert_eq!(
+                header(
+                    &mut spec,
+                    name,
+                    &mut section,
+                    &mut at,
+                    &mut owner,
+                    &mut tree_section,
+                ),
+                Ok(())
+            );
+            assert_eq!(count(&spec), expected);
+        }
+        assert_eq!(
+            header(
+                &mut spec,
+                name,
+                &mut section,
+                &mut at,
+                &mut owner,
+                &mut tree_section,
+            ),
+            Err(-E2BIG)
+        );
+        assert_eq!(count(&spec), limit);
+    };
+
+    check(b"[[files]]", MAX_ENTRIES, |spec| spec.files.len(), None);
+    check(
+        b"[[upatches]]",
+        MAX_ENTRIES,
+        |spec| spec.upatches.len(),
+        None,
+    );
+    check(
+        b"[[upatches.rodata]]",
+        MAX_RODATA,
+        |spec| spec.upatches[0].rodata.len(),
+        Some(0),
+    );
+    check(
+        b"[[upatches.policy]]",
+        MAX_POLICIES,
+        |spec| spec.upatches[0].policies.len(),
+        Some(0),
+    );
+}
+
+#[test]
 fn array_items_and_limits() {
     assert_eq!(
         parse_string_array(b"[ \"a\", 'b' ]", 2),
