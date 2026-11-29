@@ -164,11 +164,13 @@ fn attest_name_digest_all_shapes() {
         }
     });
     let name_ok = first_equals.is_some_and(|at| at > 0);
-    assert_eq!(called, name_ok);
-    kani::cover!(name_ok && decode_ok);
-    kani::cover!(name_ok && !decode_ok);
+    let expected_call = first_equals.is_some_and(|at| at > 0 && spec.len() - at - 1 == 64);
+    assert_eq!(called, expected_call);
+    kani::cover!(expected_call && decode_ok);
+    kani::cover!(expected_call && !decode_ok);
     kani::cover!(!name_ok);
-    if name_ok && decode_ok {
+    kani::cover!(name_ok && !expected_call);
+    if expected_call && decode_ok {
         let Some(at) = first_equals else {
             panic!("valid name has no separator");
         };
@@ -208,7 +210,8 @@ fn check_long_name<const NAME_LEN: usize>() {
         out.copy_from_slice(&decoded);
         Ok(())
     });
-    let expected_call = first_equals > 0 && first_equals <= 256;
+    let expected_call =
+        first_equals > 0 && first_equals <= 256 && spec.len() - first_equals - 1 == 64;
     assert_eq!(called, expected_call);
     let valid = early_equals.is_none() && NAME_LEN <= 256 && decode_ok;
     if valid {
@@ -223,7 +226,6 @@ fn check_long_name<const NAME_LEN: usize>() {
     kani::cover!(early_equals.is_none());
     kani::cover!(early_equals.is_some_and(|at| at > 0));
     kani::cover!(early_equals == Some(0));
-    kani::cover!(called && !decode_ok);
 }
 
 #[kani::proof]

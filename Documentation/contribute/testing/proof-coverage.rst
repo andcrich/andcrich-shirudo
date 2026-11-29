@@ -233,15 +233,15 @@ harness's stated bound. The harnesses live beside that code under
        :src:`rust/src/util/attest.rs`
      - Arbitrary inputs of every length from 64 to 70 bytes; the
        decoder may succeed with any 32 bytes or fail
-     - Takes the first ``=``, passes its exact suffix to the decoder,
-       returns the exact name and digest on success, and refuses an
-       empty name or decoder error
+     - Takes the first ``=``, calls the decoder only for a nonempty
+       name and a 64-byte suffix, and passes that exact suffix. It
+       returns the name and digest on success or ``-EINVAL`` on error
    * - ``attest_name_digest_name_255``
      - ``parse_name_digest_with()`` of
        :src:`rust/src/util/attest.rs`
      - A 255-byte name with eight arbitrary leading bytes, a fixed
-       middle and a tail of 64 ``0`` digits. The decoder stub
-       checks only the tail length, then may return any 32 bytes or fail
+       middle and a tail of 64 ``0`` digits. The decoder stub may
+       return any 32 bytes or fail after the parser checks the length
      - Accepts the full name only when the decoder succeeds. An early
        or leading ``=`` is refused
    * - ``attest_name_digest_name_256``
@@ -647,14 +647,15 @@ The differences from the former C proofs are explicit:
   Rust returns slices rather than copying into caller buffers.
 * The attestation name/digest proof is split. For every 64- to
   70-byte input, ``attest_name_digest_all_shapes`` proves how the
-  parser finds the first ``=``, enforces a nonempty name, passes the
-  exact suffix to the decoder, and returns its result. The decoder
-  may return any 32-byte value or fail. Three separate proofs check
+  parser finds the first ``=``, enforces a nonempty name and a 64-byte
+  suffix, passes that exact suffix to the decoder, and returns its
+  result. The decoder may return any 32-byte value or fail. Three
+  separate proofs check
   255-, 256- and 257-byte names with eight arbitrary leading bytes.
   The old C proof checked 256 and 257; 255 is an extra boundary. The
   remaining name bytes are fixed and the digest tail holds 64 ``0`` digits.
-  The decoder stub checks only length, then may return any 32 bytes or
-  fail. The remaining join connects this parser's abstract decoder
+  The decoder stub may return any 32 bytes or fail. The remaining
+  join connects this parser's abstract decoder
   to the real ``decode()`` call; the SHA-256 digest proof already runs
   that decoder with a verified digit contract. A direct proof that
   runs the real parser on arbitrary 64- to 70-byte inputs with that

@@ -71,24 +71,40 @@ fn name_digest_is_a_name_and_64_digits() {
 
 #[test]
 fn name_digest_passes_the_first_equals_suffix_to_decoder() {
+    let mut spec = b"name=tail=part".to_vec();
+    spec.resize(5 + 64, b'0');
     let mut called = false;
-    let parsed = parse_name_digest_with(b"name=tail=part", |hex, digest| {
+    let parsed = parse_name_digest_with(&spec, |hex, digest| {
         called = true;
-        assert_eq!(hex, b"tail=part");
+        assert_eq!(hex, &spec[5..]);
+        assert_eq!(&hex[..9], b"tail=part");
         assert_eq!(digest.len(), 32);
         digest.fill(0x5a);
         Ok(())
     });
     assert!(called);
-    assert_eq!(parsed, Ok((&b"name"[..], [0x5a; 32])));
+    assert_eq!(parsed, Ok((&spec[..4], [0x5a; 32])));
     assert_eq!(
-        parse_name_digest_with(b"name=tail", |_, _| Err(-EINVAL)),
+        parse_name_digest_with(&spec, |_, _| Err(-EINVAL)),
         Err(-EINVAL)
     );
     assert_eq!(
-        parse_name_digest_with(b"name=tail", |_, _| Err(-EIO)),
+        parse_name_digest_with(&spec, |_, _| Err(-EIO)),
         Err(-EINVAL)
     );
+}
+
+#[test]
+fn name_digest_wrong_hex_length_never_calls_decoder() {
+    for len in [0, 63, 65] {
+        let mut spec = b"name=".to_vec();
+        spec.extend_from_slice(&vec![b'0'; len]);
+        assert_eq!(
+            parse_name_digest_with(&spec, |_, _| panic!("wrong length reached decoder")),
+            Err(-EINVAL),
+            "hex length {len}"
+        );
+    }
 }
 
 #[test]

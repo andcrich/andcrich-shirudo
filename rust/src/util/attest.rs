@@ -2417,7 +2417,11 @@ fn parse_name_digest_with(
     let (Some(name), Some(hex)) = (parts.next(), parts.next()) else {
         return Err(-EINVAL);
     };
-    if name.is_empty() || name.len() > UPATCH_NAME_MAX || decode_hex(hex, &mut digest).is_err() {
+    if name.is_empty()
+        || name.len() > UPATCH_NAME_MAX
+        || hex.len() != 64
+        || decode_hex(hex, &mut digest).is_err()
+    {
         return Err(-EINVAL);
     }
     Ok((name, digest))
