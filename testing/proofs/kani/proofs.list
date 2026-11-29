@@ -30,7 +30,13 @@ bpm_archive_relative
 bpm_package_member_parts
 bpm_tar_header_bad_checksum
 bpm_tar_window_sum_0
+bpm_tar_window_sum_64
 bpm_tar_window_sum_116
+bpm_tar_window_sum_128
+bpm_tar_window_sum_192
+bpm_tar_window_sum_256
+bpm_tar_window_sum_320
+bpm_tar_window_sum_384
 bpm_tar_window_sum_448
 bpm_tar_header_field_bytes_ignored
 bpm_tar_header_field

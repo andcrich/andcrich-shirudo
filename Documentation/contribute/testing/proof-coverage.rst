@@ -174,17 +174,43 @@ harness's stated bound. The harnesses live beside that code under
      - Rejects before computing or comparing the byte sum
    * - ``bpm_tar_window_sum_0``
      - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
-     - Every 64-byte window starting at header offset 0
-     - Adds all 64 bytes
+     - Every 64-byte slice at header offset 0
+     - Adds all 64 bytes; none lies in the checksum field
+   * - ``bpm_tar_window_sum_64``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 64
+     - Adds all 64 bytes; none lies in the checksum field
    * - ``bpm_tar_window_sum_116``
      - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
-     - Every 64-byte window starting at header offset 116
-     - Adds bytes outside the checksum field and treats its eight
-       bytes as spaces, regardless of their value
+     - Every 64-byte slice at header offset 116; an extra window
+       from the old C proof
+     - Adds bytes outside offsets 148 to 155 and counts those eight
+       positions as spaces
+   * - ``bpm_tar_window_sum_128``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 128
+     - Adds bytes outside offsets 148 to 155 and counts those eight
+       positions as spaces
+   * - ``bpm_tar_window_sum_192``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 192
+     - Adds all 64 bytes; none lies in the checksum field
+   * - ``bpm_tar_window_sum_256``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 256
+     - Adds all 64 bytes; none lies in the checksum field
+   * - ``bpm_tar_window_sum_320``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 320
+     - Adds all 64 bytes; none lies in the checksum field
+   * - ``bpm_tar_window_sum_384``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte slice at header offset 384
+     - Adds all 64 bytes; none lies in the checksum field
    * - ``bpm_tar_window_sum_448``
      - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
-     - Every 64-byte window starting at header offset 448
-     - Adds all 64 bytes
+     - Every 64-byte slice at header offset 448
+     - Adds all 64 bytes; none lies in the checksum field
    * - ``bpm_tar_header_field_bytes_ignored``
      - ``header_matches_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every 8-byte checksum field; other header bytes zero
@@ -801,12 +827,16 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.
-* BPM TAR: the 64-byte checksum windows and eight-byte field are proved
-  separately. Whole-header equality with arbitrary bytes in all 512
-  positions, including the aggregation of windows, remains open. The
-  direct 512-byte proof exhausted the 6 GiB Kani limit. Member-name
-  matching against the Lean model at the old 0 to 10 byte name and 0
-  to 3 byte member bounds also remains open.
+* BPM TAR: the helper is checked for a symbolic 64-byte slice at each
+  of the eight offsets production passes (0, 64, 128, 192, 256, 320,
+  384, 448), plus the old C proof offset 116. These are helper results,
+  not whole-header guarantees. The eight-byte field is also proved
+  separately with the rest of the header zero. A symbolic field and
+  symbolic window together, and aggregation of arbitrary bytes across
+  the whole 512-byte header, remain open. The direct combined proof
+  exceeded the 6 GiB Kani limit. Member-name matching against the Lean
+  model at the old 0 to 10 byte name and 0 to 3 byte member bounds also
+  remains open.
 * BPM SemVer: exact validity and pre-release extraction for all strings
   up to 11 bytes. A single symbolic-length proof exhausted the 6 GiB
   limit; even fixed one- and eleven-byte cases did not finish after

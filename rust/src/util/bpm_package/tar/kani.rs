@@ -84,19 +84,15 @@ fn bpm_tar_header_bad_checksum() {
 // window. All 64 input bytes remain symbolic.
 fn check_window_sum<const START: usize>() {
     let window: [u8; 64] = kani::any();
-    let expected = if START == 116 {
-        window[..32]
-            .iter()
-            .map(|&byte| u64::from(byte))
-            .sum::<u64>()
-            + 8 * u64::from(b' ')
-            + window[40..]
-                .iter()
-                .map(|&byte| u64::from(byte))
-                .sum::<u64>()
-    } else {
-        window.iter().map(|&byte| u64::from(byte)).sum::<u64>()
-    };
+    let mut expected = 0u64;
+    for (at, &byte) in window.iter().enumerate() {
+        let absolute = START + at;
+        expected += u64::from(if (148..156).contains(&absolute) {
+            b' '
+        } else {
+            byte
+        });
+    }
     assert_eq!(header_window_sum(&window, START), expected);
 }
 
@@ -108,8 +104,44 @@ fn bpm_tar_window_sum_0() {
 
 #[kani::proof]
 #[kani::unwind(68)]
+fn bpm_tar_window_sum_64() {
+    check_window_sum::<64>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
 fn bpm_tar_window_sum_116() {
     check_window_sum::<116>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_128() {
+    check_window_sum::<128>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_192() {
+    check_window_sum::<192>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_256() {
+    check_window_sum::<256>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_320() {
+    check_window_sum::<320>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_384() {
+    check_window_sum::<384>();
 }
 
 #[kani::proof]
@@ -134,6 +166,7 @@ fn bpm_tar_header_field() {
     let mut header = [0u8; BLOCK];
     header[CHKSUM].copy_from_slice(&field);
     let expected = expected_octal(&field).is_ok_and(|want| want == 8 * u64::from(b' '));
+    kani::cover!(expected);
     assert_eq!(header_ok(&header), expected);
 }
 
