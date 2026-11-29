@@ -30,6 +30,7 @@ fn encode_into(bytes: &[u8], out: &mut [u8]) {
 }
 
 /// The value of hex digit `c` of either case.
+#[cfg_attr(kani, kani::ensures(|result| *result == proofs::model_value(c)))]
 fn nibble(c: u8) -> Option<u8> {
     match c {
         b'0'..=b'9' => Some(c - b'0'),

@@ -30,17 +30,34 @@ fn hex_roundtrip() {
     assert_eq!(&decoded[..len], &bytes[..len]);
 }
 
-// Shirudo.Hex.nibble in Hex.lean gives each ASCII hex digit its value.
-fn model_value(c: u8) -> Option<u8> {
-    match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        b'a'..=b'f' => Some(c - b'a' + 10),
-        b'A'..=b'F' => Some(c - b'A' + 10),
-        _ => None,
+// The ordered digits and case rule come from `table` and `nibble` in
+// testing/proofs/lean4/Shirudo/Hex.lean. Compute table positions at
+// compile time so Kani need not unfold a search for each digest digit.
+const fn digit_values() -> [u8; 256] {
+    let mut values = [u8::MAX; 256];
+    let digits = *b"0123456789abcdef";
+    let mut position = 0;
+    while position < digits.len() {
+        values[digits[position] as usize] = position as u8;
+        position += 1;
     }
+    values
+}
+
+const DIGIT_VALUES: [u8; 256] = digit_values();
+
+pub(super) fn model_value(c: u8) -> Option<u8> {
+    let value = DIGIT_VALUES[usize::from(c.to_ascii_lowercase())];
+    (value != u8::MAX).then_some(value)
 }
 
 // Check the allocating wrapper as well as the slice writer.
+#[kani::proof_for_contract(nibble)]
+fn hex_nibble_contract() {
+    let c: u8 = kani::any();
+    nibble(c);
+}
+
 #[kani::proof]
 fn hex_encode_alloc() {
     let bytes: [u8; 8] = kani::any();
