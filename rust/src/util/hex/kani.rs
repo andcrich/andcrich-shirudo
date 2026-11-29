@@ -230,6 +230,32 @@ fn hex_digest_all_pairs() {
     }
 }
 
+// Compose the full 64-position decoder with the proved digit contract.
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(67)]
+fn hex_digest_verified_nibble() {
+    let digits: [u8; 64] = kani::any();
+    let mut text = [0u8; 71];
+    text[..7].copy_from_slice(b"sha256:");
+    text[7..].copy_from_slice(&digits);
+
+    let actual = decode_sha256_digest(&text);
+    let first_bad = digits.iter().position(|&c| model_value(c).is_none());
+    assert_eq!(actual.is_ok(), first_bad.is_none());
+    kani::cover!(actual.is_ok());
+    kani::cover!(first_bad == Some(0));
+    kani::cover!(first_bad == Some(63));
+    if let Ok(decoded) = actual {
+        let position: u8 = kani::any();
+        kani::assume(position < 32);
+        let i = usize::from(position);
+        let hi = model_value(digits[2 * i]).unwrap_or(0);
+        let lo = model_value(digits[2 * i + 1]).unwrap_or(0);
+        assert_eq!(decoded[i], (hi << 4) | lo);
+    }
+}
+
 #[kani::proof]
 fn hex_digest_wrong_shape() {
     let text: [u8; 72] = kani::any();

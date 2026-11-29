@@ -126,6 +126,13 @@ harness's stated bound. The harnesses live beside that code under
      - Succeeds exactly when all nibbles succeed; every output byte
        combines its two nibbles in order. Success and failures at the
        first and last positions are reachable
+   * - ``hex_digest_verified_nibble``
+     - ``decode_sha256_digest()`` with ``nibble()`` replaced by its
+       separately verified function contract
+     - 64 arbitrary bytes after ``sha256:`` and an arbitrary output index
+     - Checks that only valid digits succeed and every output byte has
+       the digit model value; success and invalid first and last digits
+       are reachable
    * - ``hex_digest_wrong_shape``
      - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
      - Arbitrary bytes at lengths 0, 6, 7, 8, 70, 71 and 72,
@@ -588,9 +595,11 @@ The differences from the former C proofs are explicit:
   order. All seven prefix bytes and lengths 0, 6, 7, 8, 70, 71 and 72
   are checked. A bad prefix or length returns ``-EINVAL`` regardless
   of the other bytes. The remaining review step is to confirm that
-  ``decode()`` reads each digit only through ``nibble()``. A single
-  fully symbolic 64-digit proof exceeds the runner's 6 GiB memory
-  limit. The C null-pointer case does not apply to a safe Rust slice.
+  ``decode()`` reads each digit only through ``nibble()``. The new
+  verified-stub harness checks the real 64-position digest decoder
+  with arbitrary bytes, but this join still awaits review. A direct
+  whole-decoder function-contract proof exceeded the 6 GiB limit.
+  The C null-pointer case does not apply to a safe Rust slice.
   The old generic hex decoder's ``SIZE_MAX / 2`` length case is
   outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
 * The BPM OCI challenge has separate proofs for the Bearer scheme,

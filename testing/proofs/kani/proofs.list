@@ -24,6 +24,7 @@ hex_nibble_value
 hex_nibble_contract
 hex_nibble_marker_complete
 hex_digest_all_pairs
+hex_digest_verified_nibble hex_nibble_contract
 hex_digest_wrong_shape
 attest_name_digest_one_digit
 attest_name_digest_short_shape
