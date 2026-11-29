@@ -102,6 +102,28 @@ harness's stated bound. The harnesses live beside that code under
      - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
      - Lengths 0, 6, 7, 8, 70, 71 and 72; one arbitrary prefix byte
      - Requires the exact ``sha256:`` prefix and 64 digits
+   * - ``hex_nibble_value``
+     - ``nibble()`` of :src:`rust/src/util/hex.rs`
+     - Every byte
+     - Agrees with an independent model of decimal and either-case
+       hexadecimal digits
+   * - ``hex_digest_all_pairs``
+     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
+       with ``nibble()`` replaced by an abstract outcome
+     - Exactly 64 digit positions after ``sha256:``; each nibble may
+       return any value from 0 to 15 or fail
+     - Succeeds exactly when all nibbles succeed; every output byte
+       combines its two nibbles in order. Success and failures at the
+       first and last positions are reachable
+   * - ``hex_digest_full_prefix``
+     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
+     - All seven prefix bytes; lengths 70, 71 and 72; zero digits
+     - Accepts only the exact ``sha256:`` prefix at length 71
+   * - ``hex_digest_wrong_shape``
+     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
+     - Arbitrary bytes at lengths 70, 71 and 72, assuming the length
+       or prefix is wrong
+     - Rejects every wrong shape before decoding any digit
    * - ``pin_name_one``
      - ``pin_name()`` of :src:`rust/src/util/upatch.rs`
      - Every single byte
@@ -506,14 +528,18 @@ The differences from the former C proofs are explicit:
 * ``string_search`` checks ``find()`` and ``contains()``. The C
   ``span_until`` and case-insensitive comparison contracts have no
   direct Rust function to check; their call sites use slice methods.
-* ``hex_digest_one_digit`` and ``hex_digest_shape`` vary one digest or
-  prefix byte at a time, with all other digits fixed to zero. They do
-  not check every 70 to 72 byte string as the C digest proof did. A
-  fully symbolic 64-digit decode is too large for this runner's memory
-  and time limits; the shorter shape and position cases still check
-  useful boundaries. The C null-pointer case does not apply to a safe
-  Rust slice argument. The old ``SIZE_MAX / 2`` length case is also
-  outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
+* The digest proof is split across four more harnesses. Every byte
+  agrees with the independent ``nibble()`` model. With that operation
+  replaced by every possible success or failure outcome, the complete
+  64-digit decoder makes the right decision and writes every pair in
+  order. All seven prefix bytes and lengths 70 to 72 are checked, and
+  any bad prefix or length is rejected regardless of the remaining
+  bytes. These parts together cover the old digest property at its
+  70- to 72-byte bound. A single fully symbolic 64-digit proof still
+  exceeds the runner's memory limit. The C null-pointer case does not
+  apply to a safe Rust slice. The old generic hex decoder's
+  ``SIZE_MAX / 2`` length case is outside the Kani bound: a slice that
+  large cannot fit the 6 GiB cap.
 * ``attest_name_digest_one_digit`` and
   ``attest_name_digest_short_shape`` similarly hold the name and most
   digits fixed. A separate proof rejects missing ``=`` in short
@@ -913,9 +939,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   case-insensitive search behavior at Rust call sites, the former C span,
   prefix and token memory contracts, and the full six-byte ``sanitize()``
   contract.
-* Number and digest parsing: the full 22-byte unsigned and signed number
-  cases, digit scanning and overflow; every 70 to 72 byte hex digest,
-  including the old oversized-length boundary where applicable.
+* Number and generic hex parsing: the full 22-byte unsigned and signed
+  number cases, digit scanning and overflow; the generic hex decoder's
+  oversized-length boundary, which cannot be represented by a slice
+  within the Kani memory limit.
 * Attestation: every 64 to 70 byte name/digest pair, the 255 to 257 byte
   name boundary, complete PCR values, and the event-log replay rule tied
   to the Rust implementation.

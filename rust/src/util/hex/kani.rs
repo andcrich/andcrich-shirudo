@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{decode, decode_max, decode_sha256_digest, encode, encode_into};
+use super::{decode, decode_max, decode_sha256_digest, encode, encode_into, nibble};
 
 // Shirudo.Hex.encodeByte in Hex.lean uses the high and low nibbles;
 // this arithmetic spelling is independent of the production table.
@@ -158,4 +158,83 @@ fn hex_digest_shape() {
     } else {
         assert_eq!(actual, Err(-crate::errno::EINVAL));
     }
+}
+
+// The actual nibble function is checked for every byte. The abstract
+// replacement below spans every possible Some(value) or None outcome
+// without repeating its character tests 64 times: markers 0 to 15
+// yield their value, while ! yields None.
+#[kani::proof]
+fn hex_nibble_value() {
+    let c: u8 = kani::any();
+    assert_eq!(nibble(c), model_value(c));
+}
+
+fn abstract_nibble(marker: u8) -> Option<u8> {
+    (marker != b'!').then_some(marker & 0x0f)
+}
+
+#[kani::proof]
+#[kani::stub(nibble, abstract_nibble)]
+#[kani::unwind(67)]
+fn hex_digest_all_pairs() {
+    let digits: [u8; 64] = kani::any();
+    let mut text = [0u8; 71];
+    text[..7].copy_from_slice(b"sha256:");
+    text[7..].copy_from_slice(&digits);
+
+    let actual = decode_sha256_digest(&text);
+    let first_bad = digits.iter().position(|&c| c == b'!');
+    assert_eq!(actual.is_ok(), first_bad.is_none());
+    kani::cover!(actual.is_ok());
+    kani::cover!(first_bad == Some(0));
+    kani::cover!(first_bad == Some(63));
+    if let Ok(decoded) = actual {
+        let position: u8 = kani::any();
+        kani::assume(position < 32);
+        let i = usize::from(position);
+        assert_eq!(
+            decoded[i],
+            ((digits[2 * i] & 0x0f) << 4) | (digits[2 * i + 1] & 0x0f)
+        );
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(35)]
+fn hex_digest_full_prefix() {
+    let prefix: [u8; 7] = kani::any();
+    let offset: u8 = kani::any();
+    kani::assume(offset <= 2);
+    let len = 70 + usize::from(offset);
+    let mut text = [b'0'; 72];
+    text[..7].copy_from_slice(&prefix);
+
+    let actual = decode_sha256_digest(&text[..len]);
+    let valid = prefix == *b"sha256:" && len == 71;
+    assert_eq!(actual.is_ok(), valid);
+    if valid {
+        assert_eq!(actual, Ok([0u8; 32]));
+    }
+    kani::cover!(valid);
+    kani::cover!(len == 71 && prefix != *b"sha256:");
+    kani::cover!(len != 71 && prefix == *b"sha256:");
+}
+
+#[kani::proof]
+fn hex_digest_wrong_shape() {
+    let text: [u8; 72] = kani::any();
+    let offset: u8 = kani::any();
+    kani::assume(offset <= 2);
+    let len = 70 + usize::from(offset);
+    let good_prefix = text[..7] == *b"sha256:";
+    kani::assume(len != 71 || !good_prefix);
+
+    assert_eq!(
+        decode_sha256_digest(&text[..len]),
+        Err(-crate::errno::EINVAL)
+    );
+    kani::cover!(len == 70 && good_prefix);
+    kani::cover!(len == 72 && good_prefix);
+    kani::cover!(len == 71 && !good_prefix);
 }
