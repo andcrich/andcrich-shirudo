@@ -270,7 +270,8 @@ fn check_long_name<const NAME_LEN: usize>() -> bool {
     let spec = &raw[..NAME_LEN + 65];
     let early_equals = prefix.iter().position(|&c| c == b'=');
     let first_equals = early_equals.unwrap_or(NAME_LEN);
-    let expected_call = name_digest_eligible(spec, NAME_LEN);
+    let expected_call =
+        first_equals > 0 && first_equals <= UPATCH_NAME_MAX && spec.len() - first_equals - 1 == 64;
     reset_decode_stub(usize::from(position));
 
     let actual = parse_name_digest(spec);
