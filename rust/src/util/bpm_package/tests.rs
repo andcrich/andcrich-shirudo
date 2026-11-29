@@ -56,6 +56,19 @@ fn archive_path_has_no_dot_component() {
     }
 }
 
+#[test]
+fn package_member_matches_the_selected_path() {
+    assert!(tar::package_member_name_ok(b"a/x", Some(b"x")));
+    assert!(tar::package_member_name_ok(b"a/b/c", Some(b"b/c")));
+    assert!(!tar::package_member_name_ok(b"abc", Some(b"x")));
+    assert!(!tar::package_member_name_ok(b"/x", Some(b"x")));
+    assert!(!tar::package_member_name_ok(b"./x", Some(b"x")));
+    assert!(!tar::package_member_name_ok(b"a/x", Some(b"y")));
+    assert!(!tar::package_member_name_ok(b"a/b/c", Some(b"c")));
+    assert!(!tar::package_member_name_ok(b"a/x", Some(b"/x")));
+    assert!(!tar::package_member_name_ok(b"a/x", None));
+}
+
 /// The precedence example of SemVer 2.0.0, 11.4, and build metadata.
 #[test]
 fn semver_follows_its_precedence() {
