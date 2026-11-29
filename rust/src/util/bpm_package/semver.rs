@@ -166,3 +166,7 @@ fn sign(o: Ordering) -> c_int {
 #[cfg(test)]
 #[path = "semver/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "semver/kani.rs"]
+mod proofs;

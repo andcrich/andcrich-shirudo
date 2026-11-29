@@ -291,6 +291,12 @@ harness's stated bound. The harnesses live beside that code under
      - Finds realm, service and scope quoted values, skips unknown
        fields to a comma, or reports a missing quote; all four result
        kinds are reachable; the error is ``-EINVAL`` at this bound
+   * - ``bpm_semver_core``
+     - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
+     - All byte strings up to 11 bytes
+     - The three numeric fields follow the SemVer core grammar, their
+       values are exact, and the returned offset is the first byte
+       after the third field
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -878,11 +884,11 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   exceeded the 6 GiB Kani limit. Member-name matching against the Lean
   model at the old 0 to 10 byte name and 0 to 3 byte member bounds also
   remains open.
-* BPM SemVer: exact validity and pre-release extraction for all strings
-  up to 11 bytes. A single symbolic-length proof exhausted the 6 GiB
-  limit; even fixed one- and eleven-byte cases did not finish after
-  several minutes. Split the parser or use a larger Kani target, then
-  check the old bound.
+* BPM SemVer: the numeric core and its end offset are proved for all
+  strings up to 11 bytes. Exact validity and pre-release extraction
+  over the full version remain open at that bound. A direct proof of
+  the whole parser exhausted the 6 GiB limit; even fixed one- and
+  eleven-byte cases did not finish after several minutes.
 * BPM OCI challenge: the complete Bearer scheme and one field step
   are proved for NUL-free inputs up to 17 bytes. The field proof reaches
   ``-EINVAL`` for a missing quote; ``-ENAMETOOLONG`` cannot occur
