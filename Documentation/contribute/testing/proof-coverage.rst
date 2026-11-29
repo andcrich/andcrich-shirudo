@@ -111,8 +111,13 @@ harness's stated bound. The harnesses live beside that code under
      - The ``nibble()`` function contract in
        :src:`rust/src/util/hex.rs`
      - Every byte
-     - Proves that its return value matches the digit model; no caller
-       uses this verified contract yet
+     - Proves that its return value matches the digit table model
+   * - ``hex_decode_pair_contract``
+     - The ``decode_pair()`` function contract in
+       :src:`rust/src/util/hex.rs`, with the verified digit contract
+     - Every pair of bytes
+     - Proves its result matches independent digit table positions
+       combined as a base-16 number
    * - ``hex_nibble_marker_complete``
      - ``nibble()`` and the abstract outcome used by
        ``hex_digest_all_pairs``

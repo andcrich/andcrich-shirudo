@@ -22,6 +22,7 @@ hex_digest_one_digit
 hex_digest_shape
 hex_nibble_value
 hex_nibble_contract
+hex_decode_pair_contract hex_nibble_contract
 hex_nibble_marker_complete
 hex_digest_all_pairs
 hex_digest_verified_nibble hex_nibble_contract

@@ -41,6 +41,7 @@ fn nibble(c: u8) -> Option<u8> {
 }
 
 /// The byte spelled by two hex digits, or None if either is invalid.
+#[cfg_attr(kani, kani::ensures(|result| *result == proofs::pair_model(high_digit, low_digit)))]
 fn decode_pair(high_digit: u8, low_digit: u8) -> Option<u8> {
     match (nibble(high_digit), nibble(low_digit)) {
         (Some(high), Some(low)) => Some((high << 4) | low),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{decode, decode_max, decode_sha256_digest, encode, encode_into, nibble};
+use super::{decode, decode_max, decode_pair, decode_sha256_digest, encode, encode_into, nibble};
 
 // Shirudo.Hex.encodeByte in Hex.lean uses the high and low nibbles;
 // this arithmetic spelling is independent of the production table.
@@ -56,6 +56,22 @@ pub(super) fn model_value(c: u8) -> Option<u8> {
 fn hex_nibble_contract() {
     let c: u8 = kani::any();
     nibble(c);
+}
+
+// A base-16 calculation from independent digit-table positions,
+// rather than the match and bit operations in decode_pair().
+pub(super) fn pair_model(high_digit: u8, low_digit: u8) -> Option<u8> {
+    let high = model_value(high_digit)?;
+    let low = model_value(low_digit)?;
+    high.checked_mul(16)?.checked_add(low)
+}
+
+#[kani::proof_for_contract(decode_pair)]
+#[kani::stub_verified(nibble)]
+fn hex_decode_pair_contract() {
+    let high_digit: u8 = kani::any();
+    let low_digit: u8 = kani::any();
+    decode_pair(high_digit, low_digit);
 }
 
 #[kani::proof]
