@@ -24,7 +24,7 @@ esac
 }
 mkdir -p build/kani
 # Proofs belong in kani.rs modules, where their module path is known.
-if find rust/src -name '*.rs' ! -name kani.rs -exec grep -lF '#[kani::proof]' {} + |
+if find rust/src -name '*.rs' ! -name kani.rs -exec grep -lE '#\[kani::(proof|proof_for_contract)' {} + |
     grep . >build/kani/unlisted-source.list; then
     cat build/kani/unlisted-source.list >&2
     echo 'kani: proof outside a kani.rs module' >&2
@@ -37,11 +37,24 @@ find rust/src -name kani.rs | while IFS= read -r source; do
     module=${module%/kani.rs}
     module=$(printf '%s' "$module" | sed 's|/|::|g')
     awk -v module="$module" '
+        function target(line) {
+            sub(/^[^(]*\(/, "", line)
+            sub(/\).*/, "", line)
+            sub(/^.*::/, "", line)
+            return line
+        }
+        /#\[kani::proof_for_contract\(/ {
+            proof = 1; contract = target($0); next
+        }
         /#\[kani::proof\]/ { proof = 1; next }
+        /#\[kani::stub_verified\(/ {
+            stubs = stubs ? stubs "," target($0) : target($0); next
+        }
         proof && /^fn [A-Za-z0-9_]+\(/ {
             name = $2; sub(/\(.*/, "", name)
-            print name, module "::proofs::" name
-            proof = 0
+            print name, module "::proofs::" name, \
+                contract ? contract : "-", stubs ? stubs : "-"
+            proof = 0; contract = ""; stubs = ""
         }
     ' "$source"
 done | sort >build/kani/source.names
@@ -53,24 +66,25 @@ if ! diff -u build/kani/source.list build/kani/declared.list; then
 fi
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/build/kani/target}
 if [ -n "${KANI_PROOFS:-}" ]; then
-    printf '%s\n' $KANI_PROOFS >build/kani/selected.list
+    printf '%s\n' $KANI_PROOFS >build/kani/requested.list
 else
-    cp testing/proofs/kani/proofs.list build/kani/selected.list
+    awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list >build/kani/requested.list
 fi
-number=0
+awk -v shard="$shard" -v total="$total" \
+    '((NR - 1) % total + 1) == shard { print }' \
+    build/kani/requested.list >build/kani/shard.list
+# A selected proof includes its contract proofs, even when they belong to
+# another CI shard. A failed prerequisite stops the run before its user.
+awk -f testing/proofs/kani/plan.awk build/kani/source.names \
+    testing/proofs/kani/proofs.list build/kani/shard.list >build/kani/plan.list
 ran=0
-while IFS= read -r proof; do
-    case "$proof" in ''|\#*) continue ;; esac
-    number=$((number + 1))
-    [ $(((number - 1) % total + 1)) -eq "$shard" ] || continue
+while read -r proof mode; do
     full_name=$(awk -v name="$proof" '$1 == name { print $2 }' build/kani/source.names)
-    [ -n "$full_name" ] || {
-        printf 'kani: unknown harness %s\n' "$proof" >&2
-        exit 1
-    }
+    set -- -Z stubbing
+    [ "$mode" != contract ] || set -- "$@" -Z function-contracts
     start=$(date +%s)
     # A proof that grows past 6 GiB fails without exhausting Genoa or CI.
-    if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani -Z stubbing --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
+    if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani "$@" --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
         elapsed=$(($(date +%s) - start))
         printf 'kani: %s holds (%ss)\n' "$proof" "$elapsed"
     else
@@ -79,5 +93,5 @@ while IFS= read -r proof; do
         exit 1
     fi
     ran=$((ran + 1))
-done <build/kani/selected.list
+done <build/kani/plan.list
 printf 'kani: %s harnesses hold in shard %s/%s\n' "$ran" "$shard" "$total"
