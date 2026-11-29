@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    CHALLENGE_CAPS, ChallengeField, ChallengeKey, challenge_params, next_challenge_field_with_caps,
+    CHALLENGE_CAPS, ChallengeCaps, ChallengeField, ChallengeKey, challenge_params,
+    next_challenge_field_with_caps,
 };
 use crate::errno::{EINVAL, ENAMETOOLONG};
 
@@ -49,18 +50,18 @@ enum ModelField<'a> {
     End,
 }
 
-fn model_field(params: &[u8]) -> Result<ModelField<'_>, i32> {
+fn model_field_with_caps(params: &[u8], caps: ChallengeCaps) -> Result<ModelField<'_>, i32> {
     let mut first = 0;
     while first < params.len() && matches!(params[first], b' ' | b',') {
         first += 1;
     }
     let params = &params[first..];
     let (kind, prefix, cap) = if params.starts_with(b"realm=\"") {
-        (1, 7, 4096)
+        (1, 7, caps.realm)
     } else if params.starts_with(b"service=\"") {
-        (2, 9, 256)
+        (2, 9, caps.service)
     } else if params.starts_with(b"scope=\"") {
-        (3, 7, 512)
+        (3, 7, caps.scope)
     } else {
         return Ok(match params.iter().position(|&c| c == b',') {
             Some(comma) => ModelField::Skip(&params[comma + 1..]),
@@ -84,21 +85,19 @@ fn model_field(params: &[u8]) -> Result<ModelField<'_>, i32> {
     ))
 }
 
-#[kani::proof]
-#[kani::unwind(20)]
-fn bpm_oci_challenge_field() {
-    let raw: [u8; 17] = kani::any();
-    let len: u8 = kani::any();
-    kani::assume(usize::from(len) <= raw.len());
-    let params = &raw[..usize::from(len)];
-    kani::assume(!params.contains(&0));
+fn model_field(params: &[u8]) -> Result<ModelField<'_>, i32> {
+    model_field_with_caps(
+        params,
+        ChallengeCaps {
+            realm: 4096,
+            service: 256,
+            scope: 512,
+        },
+    )
+}
 
-    let actual = next_challenge_field_with_caps(params, CHALLENGE_CAPS);
-    kani::cover!(matches!(&actual, Ok(ChallengeField::Known { .. })));
-    kani::cover!(matches!(&actual, Ok(ChallengeField::Skip(_))));
-    kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
-    kani::cover!(actual.is_err());
-    match (actual, model_field(params)) {
+fn check_field(actual: Result<ChallengeField<'_>, i32>, expected: Result<ModelField<'_>, i32>) {
+    match (actual, expected) {
         (Err(actual), Err(expected)) => assert_eq!(actual, expected),
         (
             Ok(ChallengeField::Known { key, value, rest }),
@@ -119,4 +118,44 @@ fn bpm_oci_challenge_field() {
         (Ok(ChallengeField::End), Ok(ModelField::End)) => {}
         _ => panic!("challenge field differs from byte-index model"),
     }
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn bpm_oci_challenge_field() {
+    let raw: [u8; 17] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let params = &raw[..usize::from(len)];
+    kani::assume(!params.contains(&0));
+
+    let actual = next_challenge_field_with_caps(params, CHALLENGE_CAPS);
+    kani::cover!(matches!(&actual, Ok(ChallengeField::Known { .. })));
+    kani::cover!(matches!(&actual, Ok(ChallengeField::Skip(_))));
+    kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
+    kani::cover!(actual.is_err());
+    check_field(actual, model_field(params));
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn bpm_oci_challenge_tiny_field() {
+    let raw: [u8; 17] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let params = &raw[..usize::from(len)];
+    kani::assume(!params.contains(&0));
+    let caps = ChallengeCaps {
+        realm: 2,
+        service: 3,
+        scope: 1,
+    };
+
+    let actual = next_challenge_field_with_caps(params, caps);
+    kani::cover!(matches!(&actual, Ok(ChallengeField::Known { .. })));
+    kani::cover!(matches!(&actual, Ok(ChallengeField::Skip(_))));
+    kani::cover!(matches!(&actual, Ok(ChallengeField::End)));
+    kani::cover!(matches!(&actual, Err(err) if *err == -EINVAL));
+    kani::cover!(matches!(&actual, Err(err) if *err == -ENAMETOOLONG));
+    check_field(actual, model_field_with_caps(params, caps));
 }

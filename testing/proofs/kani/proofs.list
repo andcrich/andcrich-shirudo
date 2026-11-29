@@ -76,6 +76,7 @@ bpm_beefile_array_trailing_bytes
 bpm_beefile_member_join
 bpm_beefile_member_path
 bpm_oci_challenge_field
+bpm_oci_challenge_tiny_field
 bpm_beefile_comment_string_kept
 bpm_beefile_ignored_value_prefix
 bpm_semver_core

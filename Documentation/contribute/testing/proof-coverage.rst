@@ -285,12 +285,20 @@ harness's stated bound. The harnesses live beside that code under
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
    * - ``bpm_oci_challenge_field``
-     - ``next_challenge_field()`` of
+     - ``next_challenge_field_with_caps()`` of
        :src:`rust/src/util/bpm_oci/auth.rs`
      - NUL-free parameter slices of every length from 0 to 17 bytes
      - Finds realm, service and scope quoted values, skips unknown
        fields to a comma, or reports a missing quote; all four result
        kinds are reachable; the error is ``-EINVAL`` at this bound
+   * - ``bpm_oci_challenge_tiny_field``
+     - ``next_challenge_field_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free parameter slices of every length from 0 to 17 bytes;
+       realm, service and scope caps of 2, 3 and 1 bytes
+     - Matches the byte-position model for each result and slice.
+       A missing quote and a value that reaches its cap are both
+       reachable errors
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
@@ -923,12 +931,13 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   are not formally proved; unit tests exercise overflow in each
   numeric field.
 * BPM OCI challenge: the complete Bearer scheme and one field step
-  are proved for NUL-free inputs up to 17 bytes. The field proof reaches
-  ``-EINVAL`` for a missing quote; ``-ENAMETOOLONG`` cannot occur
-  within 17 bytes and remains outside that proof. Repeated-field assembly
-  and the full parser still need a proof. The direct full-parser attempt
-  exceeded 180 seconds. The old C termination-in-buffer condition has
-  no counterpart for the Rust slices returned here.
+  are proved for NUL-free inputs up to 17 bytes. The field step also
+  holds at the old C proof's small caps, reaching both a missing quote
+  and a value that is too long. Repeated-field assembly and the full
+  parser still need a proof. Direct 17-byte parser attempts exceeded
+  the 6 GiB Kani limit, including one with a proved field model.
+  The old C termination-in-buffer condition has no counterpart for
+  the Rust slices returned here.
 * BPM Beefile arrays and tables: the element step is proved for every
   zero- to ten-byte input, split by literal quote, basic quote and
   other prefixes. The two quoted proofs compose with the existing
