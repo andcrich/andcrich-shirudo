@@ -29,6 +29,11 @@ bpm_tar_octal_12
 bpm_archive_relative
 bpm_package_member_parts
 bpm_tar_header_bad_checksum
+bpm_tar_window_sum_0
+bpm_tar_window_sum_116
+bpm_tar_window_sum_448
+bpm_tar_header_field_bytes_ignored
+bpm_tar_header_field
 bpm_name_full
 bpm_version_full
 bpm_package_name_full

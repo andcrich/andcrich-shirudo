@@ -171,10 +171,28 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_tar_header_bad_checksum``
      - ``header_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every 512-byte header with a checksum field that is not octal
-     - Rejects before computing or comparing the byte sum. The three
-       64-byte checksum-window equivalence checks from the old C proof
-       remain unproved: Kani exhausted its 6 GiB limit while unwinding
-       the 512-byte header sum and the short octal parser together
+     - Rejects before computing or comparing the byte sum
+   * - ``bpm_tar_window_sum_0``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte window starting at header offset 0
+     - Adds all 64 bytes
+   * - ``bpm_tar_window_sum_116``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte window starting at header offset 116
+     - Adds bytes outside the checksum field and treats its eight
+       bytes as spaces, regardless of their value
+   * - ``bpm_tar_window_sum_448``
+     - ``header_window_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 64-byte window starting at header offset 448
+     - Adds all 64 bytes
+   * - ``bpm_tar_header_field_bytes_ignored``
+     - ``header_matches_sum()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 8-byte checksum field; other header bytes zero
+     - The field contributes eight spaces to the whole-header sum
+   * - ``bpm_tar_header_field``
+     - ``header_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - Every 8-byte checksum field; other header bytes zero
+     - Accepts exactly when that field parses to the header sum
    * - ``bpm_name_full``
      - ``name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
      - Every byte string from 0 to 129 bytes
@@ -783,11 +801,12 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.
-* BPM TAR: checksum equality for the three 64-byte header windows and
-  member-name matching against the Lean model at the old 0 to 10 byte
-  name and 0 to 3 byte member bounds. These attempts hit the 6 GiB Kani
-  cap; a split, a small production helper, or a separate larger-limit
-  target is needed.
+* BPM TAR: the 64-byte checksum windows and eight-byte field are proved
+  separately. Whole-header equality with arbitrary bytes in all 512
+  positions, including the aggregation of windows, remains open. The
+  direct 512-byte proof exhausted the 6 GiB Kani limit. Member-name
+  matching against the Lean model at the old 0 to 10 byte name and 0
+  to 3 byte member bounds also remains open.
 * BPM SemVer: exact validity and pre-release extraction for all strings
   up to 11 bytes. A single symbolic-length proof exhausted the 6 GiB
   limit; even fixed one- and eleven-byte cases did not finish after

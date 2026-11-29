@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_ok, octal, package_member_parts_match,
-    upatch_member, upatch_pair,
+    BLOCK, CHKSUM, UpatchMember, archive_rel_ok, header_matches_sum, header_ok, header_window_sum,
+    octal, package_member_parts_match, upatch_member, upatch_pair,
 };
 use core::ffi::c_int;
 
@@ -78,6 +78,63 @@ fn bpm_tar_header_bad_checksum() {
     if bad_checksum {
         assert!(!header_ok(&header));
     }
+}
+
+// A checksum field contributes spaces, even when it overlaps the
+// window. All 64 input bytes remain symbolic.
+fn check_window_sum<const START: usize>() {
+    let window: [u8; 64] = kani::any();
+    let expected = if START == 116 {
+        window[..32]
+            .iter()
+            .map(|&byte| u64::from(byte))
+            .sum::<u64>()
+            + 8 * u64::from(b' ')
+            + window[40..]
+                .iter()
+                .map(|&byte| u64::from(byte))
+                .sum::<u64>()
+    } else {
+        window.iter().map(|&byte| u64::from(byte)).sum::<u64>()
+    };
+    assert_eq!(header_window_sum(&window, START), expected);
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_0() {
+    check_window_sum::<0>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_116() {
+    check_window_sum::<116>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_window_sum_448() {
+    check_window_sum::<448>();
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_header_field_bytes_ignored() {
+    let field: [u8; 8] = kani::any();
+    let mut header = [0u8; BLOCK];
+    header[CHKSUM].copy_from_slice(&field);
+    assert!(header_matches_sum(&header, 8 * u64::from(b' ')));
+}
+
+#[kani::proof]
+#[kani::unwind(68)]
+fn bpm_tar_header_field() {
+    let field: [u8; 8] = kani::any();
+    let mut header = [0u8; BLOCK];
+    header[CHKSUM].copy_from_slice(&field);
+    let expected = expected_octal(&field).is_ok_and(|want| want == 8 * u64::from(b' '));
+    assert_eq!(header_ok(&header), expected);
 }
 
 #[kani::proof]
