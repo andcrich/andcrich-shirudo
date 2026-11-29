@@ -41,18 +41,37 @@ pub(super) fn octal(field: &[u8]) -> Result<u64, c_int> {
     Ok(v)
 }
 
+const CHECKSUM_WINDOW: usize = 64;
+
+fn header_window_sum(window: &[u8], start: usize) -> u64 {
+    window
+        .iter()
+        .enumerate()
+        .map(|(at, &c)| {
+            u64::from(if CHKSUM.contains(&(start + at)) {
+                b' '
+            } else {
+                c
+            })
+        })
+        .sum()
+}
+
+fn header_matches_sum(h: &[u8; BLOCK], want: u64) -> bool {
+    let sum: u64 = h
+        .chunks(CHECKSUM_WINDOW)
+        .enumerate()
+        .map(|(block, window)| header_window_sum(window, block * CHECKSUM_WINDOW))
+        .sum();
+    sum == want
+}
+
 /// The checksum is the header's byte sum with its own field as blanks.
 pub(super) fn header_ok(h: &[u8; BLOCK]) -> bool {
     let Ok(want) = octal(&h[CHKSUM]) else {
         return false;
     };
-    let sum: u64 = h
-        .iter()
-        .enumerate()
-        .map(|(i, &c)| u64::from(if CHKSUM.contains(&i) { b' ' } else { c }))
-        .sum();
-
-    sum == want
+    header_matches_sum(h, want)
 }
 
 /// The size of a member's data, read up to the block its last byte ends.
