@@ -107,6 +107,11 @@ harness's stated bound. The harnesses live beside that code under
      - Every byte
      - Agrees with an independent model of decimal and either-case
        hexadecimal digits
+   * - ``hex_nibble_marker_complete``
+     - ``nibble()`` and the abstract outcome used by
+       ``hex_digest_all_pairs``
+     - Every byte
+     - Every real ``nibble()`` result has a matching abstract marker
    * - ``hex_digest_all_pairs``
      - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
        with ``nibble()`` replaced by an abstract outcome
@@ -115,15 +120,11 @@ harness's stated bound. The harnesses live beside that code under
      - Succeeds exactly when all nibbles succeed; every output byte
        combines its two nibbles in order. Success and failures at the
        first and last positions are reachable
-   * - ``hex_digest_full_prefix``
-     - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
-     - All seven prefix bytes; lengths 70, 71 and 72; zero digits
-     - Accepts only the exact ``sha256:`` prefix at length 71
    * - ``hex_digest_wrong_shape``
      - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
-     - Arbitrary bytes at lengths 70, 71 and 72, assuming the length
-       or prefix is wrong
-     - Rejects every wrong shape before decoding any digit
+     - Arbitrary bytes at lengths 0, 6, 7, 8, 70, 71 and 72,
+       assuming the length or prefix is wrong
+     - Returns ``-EINVAL`` for every wrong shape
    * - ``pin_name_one``
      - ``pin_name()`` of :src:`rust/src/util/upatch.rs`
      - Every single byte
@@ -557,17 +558,18 @@ The differences from the former C proofs are explicit:
   ``span_until`` and case-insensitive comparison contracts have no
   direct Rust function to check; their call sites use slice methods.
 * The digest proof is split across four more harnesses. Every byte
-  agrees with the independent ``nibble()`` model. With that operation
+  agrees with the independent ``nibble()`` model, and every real
+  ``nibble()`` result has an abstract marker. With that operation
   replaced by every possible success or failure outcome, the complete
   64-digit decoder makes the right decision and writes every pair in
-  order. All seven prefix bytes and lengths 70 to 72 are checked, and
-  any bad prefix or length is rejected regardless of the remaining
-  bytes. These parts together cover the old digest property at its
-  70- to 72-byte bound. A single fully symbolic 64-digit proof still
-  exceeds the runner's memory limit. The C null-pointer case does not
-  apply to a safe Rust slice. The old generic hex decoder's
-  ``SIZE_MAX / 2`` length case is outside the Kani bound: a slice that
-  large cannot fit the 6 GiB cap.
+  order. All seven prefix bytes and lengths 0, 6, 7, 8, 70, 71 and 72
+  are checked. A bad prefix or length returns ``-EINVAL`` regardless
+  of the other bytes. The remaining review step is to confirm that
+  ``decode()`` reads each digit only through ``nibble()``. A single
+  fully symbolic 64-digit proof exceeds the runner's 6 GiB memory
+  limit. The C null-pointer case does not apply to a safe Rust slice.
+  The old generic hex decoder's ``SIZE_MAX / 2`` length case is
+  outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
 * The BPM OCI challenge result combines the complete Bearer-scheme
   proof, both one-field proofs, and the field-assembly proof. The
   assembly step admits every field result shape the real one-field
@@ -985,6 +987,9 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   case-insensitive search behavior at Rust call sites, the former C span,
   prefix and token memory contracts, and the full six-byte ``sanitize()``
   contract.
+* SHA-256 digest: confirm by review that ``decode()`` reads each
+  digit only through ``nibble()`` so the abstract and real digit proofs
+  compose.
 * Number and generic hex parsing: the full 22-byte unsigned and signed
   number cases, digit scanning and overflow; the generic hex decoder's
   oversized-length boundary, which cannot be represented by a slice

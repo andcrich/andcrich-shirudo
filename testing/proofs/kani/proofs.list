@@ -21,8 +21,8 @@ attest_pcrs
 hex_digest_one_digit
 hex_digest_shape
 hex_nibble_value
+hex_nibble_marker_complete
 hex_digest_all_pairs
-hex_digest_full_prefix
 hex_digest_wrong_shape
 attest_name_digest_one_digit
 attest_name_digest_short_shape

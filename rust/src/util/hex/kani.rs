@@ -174,6 +174,19 @@ fn abstract_nibble(marker: u8) -> Option<u8> {
     (marker != b'!').then_some(marker & 0x0f)
 }
 
+fn marker_for(result: Option<u8>) -> u8 {
+    match result {
+        Some(value) => value,
+        None => b'!',
+    }
+}
+
+#[kani::proof]
+fn hex_nibble_marker_complete() {
+    let result = nibble(kani::any());
+    assert_eq!(abstract_nibble(marker_for(result)), result);
+}
+
 #[kani::proof]
 #[kani::stub(nibble, abstract_nibble)]
 #[kani::unwind(67)]
@@ -201,32 +214,12 @@ fn hex_digest_all_pairs() {
 }
 
 #[kani::proof]
-#[kani::unwind(35)]
-fn hex_digest_full_prefix() {
-    let prefix: [u8; 7] = kani::any();
-    let offset: u8 = kani::any();
-    kani::assume(offset <= 2);
-    let len = 70 + usize::from(offset);
-    let mut text = [b'0'; 72];
-    text[..7].copy_from_slice(&prefix);
-
-    let actual = decode_sha256_digest(&text[..len]);
-    let valid = prefix == *b"sha256:" && len == 71;
-    assert_eq!(actual.is_ok(), valid);
-    if valid {
-        assert_eq!(actual, Ok([0u8; 32]));
-    }
-    kani::cover!(valid);
-    kani::cover!(len == 71 && prefix != *b"sha256:");
-    kani::cover!(len != 71 && prefix == *b"sha256:");
-}
-
-#[kani::proof]
 fn hex_digest_wrong_shape() {
     let text: [u8; 72] = kani::any();
-    let offset: u8 = kani::any();
-    kani::assume(offset <= 2);
-    let len = 70 + usize::from(offset);
+    let choice: u8 = kani::any();
+    kani::assume(choice < 7);
+    let lengths = [0, 6, 7, 8, 70, 71, 72];
+    let len = lengths[usize::from(choice)];
     let good_prefix = text[..7] == *b"sha256:";
     kani::assume(len != 71 || !good_prefix);
 
@@ -234,6 +227,8 @@ fn hex_digest_wrong_shape() {
         decode_sha256_digest(&text[..len]),
         Err(-crate::errno::EINVAL)
     );
+    kani::cover!(len == 0);
+    kani::cover!(len == 8 && good_prefix);
     kani::cover!(len == 70 && good_prefix);
     kani::cover!(len == 72 && good_prefix);
     kani::cover!(len == 71 && !good_prefix);
