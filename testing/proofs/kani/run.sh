@@ -85,6 +85,18 @@ while read -r proof mode; do
     start=$(date +%s)
     # A proof that grows past 6 GiB fails without exhausting Genoa or CI.
     if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani "$@" --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
+        # Kani exits successfully when assertions hold even if a cover is
+        # unsatisfiable or unreachable. Require every declared cover.
+        if ! awk '
+            /^[[:space:]]*\*\* [0-9]+ of [0-9]+ cover properties satisfied/ {
+                if ($2 != $4) bad = 1
+            }
+            END { exit bad ? 1 : 0 }
+        ' "build/kani/$proof.log"; then
+            cat "build/kani/$proof.log"
+            printf 'kani: %s has an unsatisfied cover\n' "$proof" >&2
+            exit 1
+        fi
         elapsed=$(($(date +%s) - start))
         printf 'kani: %s holds (%ss)\n' "$proof" "$elapsed"
     else
