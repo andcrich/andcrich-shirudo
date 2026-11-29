@@ -74,6 +74,12 @@ harness's stated bound. The harnesses live beside that code under
      - The width in Unicode Table 3-7; a later byte does not change
        the width determined by the first four
 
+   * - ``string_sanitize``
+     - ``sanitize()`` of :src:`rust/src/text.rs`
+     - Every byte string of length 0 to 6, with either line mode
+     - Keeps printable UTF-8 and permitted line breaks unchanged;
+       replaces invalid bytes and controls with question marks;
+       leaves bytes after the selected length unchanged
    * - ``hex_encode_alloc``
      - ``encode()`` of :src:`rust/src/util/hex.rs`
      - Every input length from 0 to 8 bytes
@@ -626,9 +632,6 @@ The differences from the former C proofs are explicit:
   ``parse_s64()`` and digit scanning. ``string_number_model`` covers
   only four bytes, which cannot overflow ``u64``; the larger symbolic
   parse needs a separate proof within the Kani resource cap.
-* The full six-byte sanitization proof has no Rust replacement yet.
-  ``sanitize()`` changes control bytes and invalid UTF-8, so it needs
-  a separate reference model for both rules.
 * The attestation replay proof modeled records and the register state.
   The new parser proofs do not model TPM or event-log operations; the
   Lean replay model still requires a bridge to production Rust.
@@ -1006,10 +1009,9 @@ reviewed Rust type or library guarantee makes the former C condition
 inapplicable. R28 also requires a Rust replacement for every remaining C
 harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 
-* Character search and sanitization: the old ``span_until`` and
-  case-insensitive search behavior at Rust call sites, the former C span,
-  prefix and token memory contracts, and the full six-byte ``sanitize()``
-  contract.
+* Character search: the old ``span_until`` and case-insensitive
+  search behavior at Rust call sites, and the former C span, prefix and
+  token memory contracts.
 * Number and generic hex parsing: the full 22-byte unsigned and signed
   number cases, digit scanning and overflow; the generic hex decoder's
   oversized-length boundary, which cannot be represented by a slice

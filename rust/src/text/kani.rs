@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{contains, find, name_has_suffix, parse_u64, parse_x64, strscpy, utf8_width};
+use super::{contains, find, name_has_suffix, parse_u64, parse_x64, sanitize, strscpy, utf8_width};
 use crate::errno::{E2BIG, EINVAL, ERANGE};
 
 // Main's string-suffix harness covered names of at most six bytes and
@@ -92,6 +92,101 @@ fn string_utf8() {
     kani::assume(len <= 4);
     assert_eq!(utf8_width(&bytes[..len]), utf8_table(&bytes[..len]));
     assert_eq!(utf8_width(&bytes[..4]), utf8_width(&bytes));
+}
+
+// Unicode Table 3-7 decides the width before the display rule decides
+// whether a whole character is kept. This model reads only the original text.
+fn sanitize_reference(input: &[u8; 6], len: usize, lines: bool) -> [u8; 6] {
+    let mut output = *input;
+    let mut at = 0;
+    while at < len {
+        let width = utf8_table(&input[at..len]);
+        let keep = match width {
+            0 => false,
+            1 => {
+                let c = input[at];
+                (c >= 0x20 && c != 0x7f)
+                    || (lines
+                        && (matches!(c, b'\t' | b'\n')
+                            || (c == b'\r' && at + 1 < len && input[at + 1] == b'\n')))
+            }
+            2 => input[at] != 0xc2 || input[at + 1] >= 0xa0,
+            _ => true,
+        };
+        let count = width.max(1);
+        if !keep {
+            output[at..at + count].fill(b'?');
+        }
+        at += count;
+    }
+    output
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn string_sanitize() {
+    let before: [u8; 6] = kani::any();
+    let len: usize = kani::any();
+    let lines: bool = kani::any();
+    kani::assume(len <= before.len());
+
+    let expected = sanitize_reference(&before, len, lines);
+    let mut actual = before;
+    sanitize(&mut actual[..len], lines);
+    assert_eq!(actual, expected);
+
+    kani::cover!(len >= 1 && before[0] == 0x80 && actual[0] == b'?');
+    kani::cover!(
+        len >= 2
+            && before[0] == 0xc2
+            && before[1] == 0x80
+            && actual[0] == b'?'
+            && actual[1] == b'?'
+    );
+    kani::cover!(
+        len >= 2
+            && before[0] == 0xc2
+            && before[1] == 0xa0
+            && actual[0] == 0xc2
+            && actual[1] == 0xa0
+    );
+    kani::cover!(
+        len >= 3
+            && before[0] == 0xe2
+            && before[1] == 0x82
+            && before[2] == 0xac
+            && actual[0] == 0xe2
+            && actual[1] == 0x82
+            && actual[2] == 0xac
+    );
+    kani::cover!(
+        len >= 4
+            && before[0] == 0xf0
+            && before[1] == 0x90
+            && before[2] == 0x80
+            && before[3] == 0x80
+            && actual[0] == 0xf0
+            && actual[1] == 0x90
+            && actual[2] == 0x80
+            && actual[3] == 0x80
+    );
+    kani::cover!(
+        lines
+            && len >= 2
+            && before[0] == b'\r'
+            && before[1] == b'\n'
+            && actual[0] == b'\r'
+            && actual[1] == b'\n'
+    );
+    kani::cover!(
+        lines
+            && len >= 1
+            && before[0] == b'\r'
+            && (len == 1 || before[1] != b'\n')
+            && actual[0] == b'?'
+    );
+    kani::cover!(!lines && len >= 1 && before[0] == b'\t' && actual[0] == b'?');
+    kani::cover!(!lines && len >= 1 && before[0] == b'\n' && actual[0] == b'?');
 }
 
 // The reference enumerates every possible starting position without

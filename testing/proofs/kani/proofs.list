@@ -1,6 +1,7 @@
 string_suffix
 string_copy
 string_utf8
+string_sanitize
 string_search
 string_number_model
 attest_pcr_value
