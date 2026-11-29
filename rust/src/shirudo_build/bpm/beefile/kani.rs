@@ -2,12 +2,59 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    STRING_MAX, bare_key, fix_id_ok, name_ok, parse_array_element, parse_string,
+    At, STRING_MAX, Spec, bare_key, fix_id_ok, header, name_ok, parse_array_element, parse_string,
     parse_string_array_with, parse_value, strip_comment, target_ok, trim,
 };
 use crate::errno::{E2BIG, EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
+
+#[kani::proof]
+#[kani::unwind(55)]
+fn bpm_beefile_stray_tables() {
+    let mut spec = Spec::default();
+    let mut section = Vec::new();
+    let mut at = At::Nothing;
+    let mut owner = None;
+    let mut tree_section = false;
+
+    assert_eq!(
+        header(
+            &mut spec,
+            b"[[upatches.rodata]]",
+            &mut section,
+            &mut at,
+            &mut owner,
+            &mut tree_section,
+        ),
+        Err(-E2BIG)
+    );
+    assert!(spec.upatches.is_empty());
+    assert_eq!(
+        header(
+            &mut spec,
+            b"[[upatches.policy]]",
+            &mut section,
+            &mut at,
+            &mut owner,
+            &mut tree_section,
+        ),
+        Err(-E2BIG)
+    );
+    assert!(spec.upatches.is_empty());
+    assert_eq!(
+        header(
+            &mut spec,
+            b"[upatches.tree]",
+            &mut section,
+            &mut at,
+            &mut owner,
+            &mut tree_section,
+        ),
+        Err(-EINVAL)
+    );
+    assert!(spec.upatches.is_empty());
+}
 
 #[kani::proof]
 #[kani::unwind(12)]

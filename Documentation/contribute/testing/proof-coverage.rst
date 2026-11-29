@@ -370,6 +370,10 @@ harness's stated bound. The harnesses live beside that code under
        and ``package_name_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs`
      - Every byte string of length 0 to 129
      - The Beefile and registry accept exactly the same package names
+   * - ``bpm_beefile_stray_tables``
+     - ``header()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - The three fixed headers for rodata, policy and tree; no upatch
+     - Refuses each sub-table without its parent upatch and counts none
    * - ``bpm_beefile_target_path``
      - ``target_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - NUL-free target paths of length 0 to 8
@@ -858,8 +862,10 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   The complete array parser is still unproved: it passes only bytes
   between the brackets to the element loop, handles blanks between
   elements, and allows only blanks after the closing bracket. This
-  includes rejecting trailing junk. Longer arrays, the old 1023- to
-  1025-byte element boundary and table parsing also remain unproved.
+  includes rejecting trailing junk. Longer arrays and the old 1023- to
+  1025-byte element boundary remain unproved. The three stray table
+  headers are proved on an empty spec, but normal table counts, limits
+  and dispatch remain open.
   ``-ENAMETOOLONG`` is unreachable in the ten-byte element proofs,
   so the unit tests check length-before-limit error order. A direct
   1023-byte Kani run exhausted 6 GiB; unit tests check all three long

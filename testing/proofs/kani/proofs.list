@@ -48,6 +48,7 @@ bpm_upatch_member_pair
 bpm_oci_trim
 bpm_oci_copy_string
 bpm_oci_digest_matches
+bpm_beefile_stray_tables
 bpm_beefile_target_path
 bpm_beefile_target_add_empty
 bpm_beefile_target_add_one
