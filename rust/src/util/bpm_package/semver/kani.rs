@@ -3,6 +3,8 @@
 
 use super::parse_core;
 
+// Two dots leave at most nine digits in a field at the 11-byte bound.
+// The longer overflow cases are unit tests, not part of this proof.
 fn number(s: &[u8]) -> Option<u64> {
     if s.is_empty() || (s.len() > 1 && s[0] == b'0') {
         return None;
@@ -56,4 +58,58 @@ fn bpm_semver_core() {
             assert_eq!(actual[i], want[i]);
         }
     }
+}
+
+// A one-pass grammar model keeps the current field's length, first
+// byte and whether every byte so far is a digit.
+fn expected_identifiers(s: &[u8], prerelease: bool) -> bool {
+    let mut field_len = 0;
+    let mut first_zero = false;
+    let mut numeric = true;
+
+    for &byte in s {
+        if byte == b'.' {
+            if field_len == 0 || (prerelease && first_zero && numeric && field_len > 1) {
+                return false;
+            }
+            field_len = 0;
+            first_zero = false;
+            numeric = true;
+            continue;
+        }
+        if !byte.is_ascii_alphanumeric() && byte != b'-' {
+            return false;
+        }
+        if field_len == 0 {
+            first_zero = byte == b'0';
+        }
+        field_len += 1;
+        numeric &= byte.is_ascii_digit();
+    }
+    field_len > 0 && !(prerelease && first_zero && numeric && field_len > 1)
+}
+
+fn check_identifiers<const PRERELEASE: bool>() {
+    let raw: [u8; 11] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len());
+    let input = &raw[..usize::from(len)];
+    let actual = super::identifiers(input, PRERELEASE);
+    let expected = expected_identifiers(input, PRERELEASE);
+
+    kani::cover!(actual);
+    kani::cover!(!actual);
+    assert_eq!(actual, expected);
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_semver_prerelease_identifiers() {
+    check_identifiers::<true>();
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_semver_build_identifiers() {
+    check_identifiers::<false>();
 }

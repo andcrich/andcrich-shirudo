@@ -294,9 +294,21 @@ harness's stated bound. The harnesses live beside that code under
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
-     - The three numeric fields follow the SemVer core grammar, their
-       values are exact, and the returned offset is the first byte
-       after the third field
+     - The three numeric fields follow the SemVer core grammar and have
+       exact values; two dots leave at most nine digits in a field, so
+       overflow cannot occur at this bound. The offset is after the
+       third numeric field; later bytes are not checked here
+       (``1.2.3x`` gives offset 5)
+   * - ``bpm_semver_prerelease_identifiers``
+     - ``identifiers()`` of :src:`rust/src/util/bpm_package/semver.rs`
+     - All byte strings up to 11 bytes as prerelease text
+     - Takes only nonempty dot-separated ASCII identifiers. A numeric
+       identifier cannot have a leading zero
+   * - ``bpm_semver_build_identifiers``
+     - ``identifiers()`` of :src:`rust/src/util/bpm_package/semver.rs`
+     - All byte strings up to 11 bytes as build text
+     - Takes only nonempty dot-separated ASCII identifiers, including
+       numeric ones with leading zeroes
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -884,11 +896,12 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   exceeded the 6 GiB Kani limit. Member-name matching against the Lean
   model at the old 0 to 10 byte name and 0 to 3 byte member bounds also
   remains open.
-* BPM SemVer: the numeric core and its end offset are proved for all
-  strings up to 11 bytes. Exact validity and pre-release extraction
-  over the full version remain open at that bound. A direct proof of
-  the whole parser exhausted the 6 GiB limit; even fixed one- and
-  eleven-byte cases did not finish after several minutes.
+* BPM SemVer: the numeric core, its end offset and the identifier
+  grammar are proved for all strings up to 11 bytes. Unit tests exercise
+  overflow in each numeric field. Exact validity and pre-release
+  extraction over the full version remain open at the old bound. A
+  direct whole-parser proof exhausted the 6 GiB limit; even fixed one-
+  and eleven-byte cases did not finish after several minutes.
 * BPM OCI challenge: the complete Bearer scheme and one field step
   are proved for NUL-free inputs up to 17 bytes. The field proof reaches
   ``-EINVAL`` for a missing quote; ``-ENAMETOOLONG`` cannot occur

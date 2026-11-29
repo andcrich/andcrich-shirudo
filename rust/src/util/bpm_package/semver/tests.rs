@@ -24,10 +24,14 @@ fn core_refuses_missing_zero_padded_and_overflowing_parts() {
         b".1.2",
         b"1..2",
         b"1.2.",
+        b"a.1.2",
+        b"1.x.3",
         b"01.2.3",
         b"1.02.3",
         b"1.2.03",
         b"18446744073709551616.0.0",
+        b"0.18446744073709551616.0",
+        b"0.0.18446744073709551616",
     ] {
         assert_eq!(parse_core(version), None, "{version:?}");
     }
