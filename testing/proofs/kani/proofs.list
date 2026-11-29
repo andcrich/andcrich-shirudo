@@ -82,3 +82,4 @@ bpm_semver_core
 bpm_semver_prerelease_identifiers
 bpm_semver_build_identifiers
 bpm_semver_valid
+bpm_beefile_version

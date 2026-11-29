@@ -167,6 +167,14 @@ fn bpm_semver_valid() {
     kani::cover!(actual.is_some() && input.contains(&b'+'));
     kani::cover!(actual.as_ref().is_some_and(|v| !v.pre.is_empty()) && input.contains(&b'+'));
     assert_eq!(actual.is_some(), expected.is_some());
+    if actual.is_some() {
+        assert!(input.first().is_some_and(u8::is_ascii_digit));
+        assert!(
+            input.iter().all(|&byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+')
+            })
+        );
+    }
     if let (Some(version), Some((core, pre))) = (actual, expected) {
         for (part, want) in version.core.iter().zip(core.iter()) {
             assert_eq!(part, want);

@@ -313,9 +313,22 @@ harness's stated bound. The harnesses live beside that code under
      - ``parse()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
      - Accepts exactly the SemVer 2.0.0 grammar and returns the exact
-       numeric core and prerelease slice. The harness uses models of
-       ``parse_core()`` and ``identifiers()``, which the three
-       preceding proofs check against those helpers at this bound
+       numeric core and prerelease slice. Every accepted version starts
+       with a digit and uses only ASCII letters, digits, dots, dashes
+       and plus signs. The harness uses models of ``parse_core()`` and
+       ``identifiers()``, which the three preceding proofs check
+       against those helpers at this bound
+   * - ``bpm_beefile_version``
+     - ``version_ok()`` of :src:`rust/src/shirudo_build/bpm/build.rs`,
+       ``version_ok()`` of :src:`rust/src/util/bpm_oci/mod.rs` and
+       ``archive_rel_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
+     - NUL-free versions of length 5 to 9 and a one-byte ASCII
+       alphanumeric package name
+     - Every builder-accepted version passes the target check, and
+       ``<name>-<version>`` is one relative archive component. The
+       SemVer stub accepts every string with the necessary character
+       rule proved by ``bpm_semver_valid``, including strings the real
+       parser rejects, so this implication covers those too
    * - ``bpm_beefile_literal_string``
      - ``parse_string()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
      - Every value of length 0 to 12 bytes that starts with a literal
@@ -942,8 +955,9 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   so the unit tests check length-before-limit error order. A direct
   1023-byte Kani run exhausted 6 GiB; unit tests check all three long
   lengths and error order.
-* BPM Beefile versions: ``bpm-beefile-version`` checks version
-  parsing and has no Rust proof yet.
+* BPM Beefile versions: the old 5- to 9-byte implication is proved.
+  The builder's 127-byte version limit and longer versions remain
+  outside that proof.
 * BPM Beefile fixes: the ID grammar is proved for zero to two bytes,
   but the parser's duplicate rejection and ascending order for three
   IDs at that bound remain unproved.

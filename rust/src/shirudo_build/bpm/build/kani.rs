@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{add_target, target_ok};
+use super::{add_target, target_ok, version_ok};
 use crate::errno::EEXIST;
+use crate::util::bpm_oci;
+use crate::util::bpm_package::{archive_rel_ok, semver_valid};
+use core::ffi::CStr;
 
 // A path is below a directory when it begins with the whole directory
 // followed by a slash and at least one more byte.
@@ -93,4 +96,51 @@ fn bpm_beefile_own_members_refused() {
         check_own_member(b"cert.der");
         check_own_member(b"build-environment.json");
     }
+}
+
+// Every accepted SemVer has this shape at the proved 11-byte bound.
+// Returning true for more strings than SemVer accepts makes the builder
+// implication harder to satisfy.
+fn safe_version_chars(s: &[u8]) -> bool {
+    s.first().is_some_and(u8::is_ascii_digit)
+        && s.iter()
+            .all(|&byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+'))
+}
+
+fn stub_semver_valid(s: &[u8]) -> bool {
+    safe_version_chars(s)
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+#[kani::stub(semver_valid, stub_semver_valid)]
+fn bpm_beefile_version() {
+    let mut raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let name: u8 = kani::any();
+    kani::assume((5..=9).contains(&len));
+    kani::assume(name.is_ascii_alphanumeric());
+    let end = usize::from(len);
+    kani::assume(!raw[..end].contains(&0));
+    raw[end] = 0;
+    let version = CStr::from_bytes_with_nul(&raw[..end + 1]);
+    assert!(version.is_ok());
+    let Ok(version) = version else {
+        return;
+    };
+    let accepted = version_ok(version);
+    kani::cover!(accepted);
+    kani::cover!(!accepted);
+    if !accepted {
+        return;
+    }
+
+    assert!(bpm_oci::version_ok(version.to_bytes()));
+    let mut path = [0u8; 11];
+    path[0] = name;
+    path[1] = b'-';
+    path[2..end + 2].copy_from_slice(version.to_bytes());
+    let path = &path[..end + 2];
+    assert!(archive_rel_ok(path));
+    assert!(!path.contains(&b'/'));
 }
