@@ -239,6 +239,7 @@ Upatch format, metadata, and writers
 
 .. rst-class:: section-link
 
+:ref:`Kani proof coverage <kani-coverage-upatch>`;
 :ref:`Lean 4 proof coverage <lean-coverage-upatch>`
 
 shirudo's

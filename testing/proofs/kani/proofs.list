@@ -35,6 +35,8 @@ pin_name_one
 pin_name_encode
 pin_name_decode
 pin_name_roundtrip
+upatch_uprobe_record_one_contract
+upatch_uprobe_record_two_contract
 io_lines
 io_append_text
 paths_key_file

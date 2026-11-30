@@ -855,6 +855,48 @@ Attestation, event logs, and TPM
      - Refuses an overlong name before decoding. A leading ``=``
        leaves no name; another early ``=`` leaves a wrong-length tail
 
+.. _kani-coverage-upatch:
+
+Upatch uprobe records
+~~~~~~~~~~~~~~~~~~~~~
+
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-upatch>` :ref:`→ Lean 4 proof coverage <lean-coverage-upatch>`
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 24 28
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
+   * - ``upatch_uprobe_record_one_contract``
+     - ``uprobe_record_layout()`` of :src:`rust/src/util/upatch.rs`
+     - A 218-byte buffer and one empty-path uprobe spec. The kind can
+       be any of the four uprobe kinds. Path and build ID lengths are
+       one; offset count is one or two. All other record bytes vary.
+     - The result matches an independent model of the record rules:
+       exact accepted fields and payload end, or ``-EINVAL`` on
+       refusal. Covers reach a single probe with two offsets refused,
+       a two-offset multi probe refused because its payload exceeds
+       218 bytes, and a one-offset probe accepted. All unwind checks
+       pass.
+   * - ``upatch_uprobe_record_two_contract``
+     - The same record helper
+     - The same symbolic inputs in a 226-byte buffer
+     - The same result rule. Covers reach a single probe with two
+       offsets refused, a two-offset multi probe accepted, and a
+       one-offset probe accepted with a 218-byte record end. The full
+       table end check remains open. All unwind checks pass.
+
+The contracts cover the allocation-free validation of one record.
+They do not prove the surrounding program parser, allocations, sorted
+input offsets, or that the full table ends at the metadata boundary.
+The fully symbolic whole-table attempts at these lengths did not reach a
+verifier result within the available memory and time budget.
+
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
 are called by production code; their wrappers are exercised by unit and
@@ -1561,3 +1603,16 @@ Attestation, event logs, and TPM
   real-decoder join, a single full-index/full-value PCR query, and the
   event-log replay rule tied to the Rust implementation. The 64- to
   70-byte parser and decoder are checked together above.
+
+Upatch metadata
+~~~~~~~~~~~~~~~
+
+* The one-program ``Specs::parse`` table join remains unproved at the
+  218- and 226-byte uprobe record lengths. With the record helper
+  verified and stubbed, the fully symbolic 218-byte run reached its
+  3600-second limit at about 13.6 GB of observed RSS; loop unwinding
+  at bound 16 was unresolved. The earlier 226-byte full-parser run
+  exhausted the 14 GiB verifier limit. A fully symbolic
+  ``attach_spec`` contract also exhausted that limit during solver
+  reduction. None of these runs establishes a table property. The
+  passing record contracts above cover only the layout check.

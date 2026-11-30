@@ -1031,6 +1031,7 @@ fn attach_spec(spec: &mut ProgSpec, e: &[u8], xdp_classes: &mut u32) -> Result<(
     Ok((uprobe, false))
 }
 
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 struct UprobeRecordLayout {
     prog_idx: usize,
     path_len: usize,
@@ -1041,6 +1042,20 @@ struct UprobeRecordLayout {
 
 /// The validated fields and end of one UPUT record, without allocating
 /// or changing a program spec.
+#[cfg_attr(
+    kani,
+    kani::requires(
+        cursor == PROG_METADATA + PROG_ENTRY + UPROBE_TARGETS
+            && (m.len() == 218 || m.len() == 226)
+            && specs.len() == 1
+            && kind_has_uprobe_target(specs[0].kind)
+            && specs[0].uprobe_path.is_empty()
+    )
+)]
+#[cfg_attr(
+    kani,
+    kani::ensures(|result| proofs::record_layout_model_matches(m, cursor, specs, result))
+)]
 fn uprobe_record_layout(
     m: &[u8],
     mut cursor: usize,
