@@ -736,6 +736,13 @@ harness's stated bound. The harnesses live beside that code under
        in the old C table proof
      - Refuses all eight with ``-EEXIST`` and counts none; both the
        name and child cases are reachable
+   * - ``bpm_tree_state_options``
+     - ``KconfigValues::new()`` and ``find()`` of
+       :src:`rust/src/util/bpm_tree_state.rs`
+     - Two selector keys and one lookup key, each 0 to 2 bytes;
+       the production 128-slot index
+     - Returns the first matching pair or none, including duplicate
+       keys and distinct keys whose first hash slot collides
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -1303,7 +1310,3 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.
-* BPM selector config lookup: find the first matching key among up to
-  two keys of length 0 to 2. A direct proof of the heap-backed hash
-  table exhausted 6 GiB even with a fixed two-entry table. Prove a
-  smaller production lookup helper or use a larger target.

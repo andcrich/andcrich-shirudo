@@ -1020,6 +1020,10 @@ pub(crate) fn tree_status_path(name: &[u8]) -> CString {
     tree_path(&[&b"status/"[..], name].concat())
 }
 
+#[cfg(kani)]
+#[path = "bpm_tree_state/kani.rs"]
+mod proofs;
+
 #[cfg(test)]
 mod tests;
 
