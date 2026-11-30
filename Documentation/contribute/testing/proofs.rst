@@ -90,7 +90,11 @@ a change is the only one it gets before it lands. Its ``Lean4`` job runs
 ``make proofs-lean4`` with the toolchain ``lean-toolchain`` names. The ``Kani`` job runs every
 listed Rust harness under a ten-minute, 14 GiB cap by default. Set
 ``KANI_TIMEOUT`` in seconds and ``KANI_MEM_KIB`` in KiB to change the
-per-harness limits for a local run. Its
+per-harness limits for a local run. A ``timeout=SECONDS`` entry after a
+name in :src:`testing/proofs/kani/proofs.list` gives that proof a longer
+or shorter limit in local and CI runs; other proofs keep the default.
+The four Kani CI shards each have a three-hour job limit, so a longer
+proof must leave time for the other proofs in its shard. The
 ``CBMC`` job runs in eight shards: shard ``<k>`` takes every eighth proof
 of :src:`testing/proofs/cbmc/proofs.list` from the ``<k>``-th and runs
 each alone, under a cap of 6 GB and 60 minutes, so a proof you add has

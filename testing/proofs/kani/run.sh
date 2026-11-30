@@ -90,14 +90,17 @@ awk -v shard="$shard" -v total="$total" \
 awk -f testing/proofs/kani/plan.awk build/kani/source.names \
     testing/proofs/kani/proofs.list build/kani/shard.list >build/kani/plan.list
 ran=0
-while read -r proof mode; do
+while read -r proof mode proof_timeout; do
+    duration=$kani_timeout
+    [ "$proof_timeout" = - ] || duration=$proof_timeout
+    positive_integer "timeout for $proof" "$duration"
     full_name=$(awk -v name="$proof" '$1 == name { print $2 }' build/kani/source.names)
     set -- -Z stubbing
     [ "$mode" != contract ] || set -- "$@" -Z function-contracts
     start=$(date +%s)
     # Limit each proof so it fits on a CI runner.
     if (cd rust && ulimit -v "$kani_mem_kib" &&
-        timeout -k 15s "${kani_timeout}s" cargo kani "$@" \
+        timeout -k 15s "${duration}s" cargo kani "$@" \
             --default-unwind 16 --harness "$full_name" --exact) \
             >"build/kani/$proof.log" 2>&1; then
         # Kani exits successfully when assertions hold even if a cover is

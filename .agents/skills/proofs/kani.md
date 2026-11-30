@@ -23,8 +23,10 @@ bound. A harness belongs beside the code it checks in a module gated by
 
 `testing/proofs/kani/version` pins the toolchain for the local runner
 and CI. The runner caps each proof at ten minutes and 14 GiB by default.
-`KANI_TIMEOUT` sets seconds and `KANI_MEM_KIB` sets KiB. Large symbolic
-allocations or variable length loops can make a solver run out of time:
+`KANI_TIMEOUT` sets the default seconds and `KANI_MEM_KIB` sets KiB.
+A `timeout=SECONDS` field after a name in `testing/proofs/kani/proofs.list`
+overrides the time limit for that proof in local and CI runs. Large
+symbolic allocations or variable length loops can make a solver run out of time:
 use fixed lengths that together cover the same bound, or extract a
 small production helper in a separate behavior-preserving commit.
 A harness that models an OS, TPM, cryptographic or network operation

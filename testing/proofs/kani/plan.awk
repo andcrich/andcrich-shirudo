@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# Build a selected shard in dependency order. Each name after a proof in
-# proofs.list is a proof_for_contract prerequisite of that proof.
+# Build a selected shard in dependency order. Each bare name after a
+# proof in proofs.list is a proof_for_contract prerequisite. The optional
+# timeout=SECONDS field overrides the default for that proof.
 
 FILENAME == ARGV[1] {
     contract[$1] = $3
@@ -14,7 +15,17 @@ FILENAME == ARGV[2] {
     if (known[$1]++) fail("duplicate proof " $1)
     for (i = 2; i <= NF; i++) {
         if ($i ~ /^#/) break
-        deps[$1] = deps[$1] " " $i
+        if ($i ~ /^timeout=/) {
+            value = substr($i, 9)
+            if (timeouts[$1] != "") fail("duplicate timeout for " $1)
+            if (value !~ /^[0-9]+$/ || value !~ /[1-9]/)
+                fail($1 " has invalid timeout " $i)
+            else timeouts[$1] = value
+        } else if ($i ~ /=/) {
+            fail($1 " has unknown option " $i)
+        } else {
+            deps[$1] = deps[$1] " " $i
+        }
     }
     next
 }
@@ -34,7 +45,8 @@ function visit(name,    n, parts, i) {
     n = split(deps[name], parts, " ")
     for (i = 1; i <= n; i++) visit(parts[i])
     state[name] = 2
-    print name, (contract[name] != "-" || stubs[name] != "-" ? "contract" : "plain")
+    print name, (contract[name] != "-" || stubs[name] != "-" ? "contract" : "plain"), \
+        (timeouts[name] != "" ? timeouts[name] : "-")
 }
 END {
     for (name in known) {

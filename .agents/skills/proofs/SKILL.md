@@ -66,8 +66,10 @@ run the proofs that cover it. `testing/proofs/kani/proofs.list` selects
 Kani harnesses, and `testing/proofs/cbmc/proofs.list` selects the two
 remaining C harnesses. Both runners save a failed proof's output under
 `build/`. The Kani runner limits a harness to ten minutes and 14 GiB by default;
-`KANI_TIMEOUT` sets seconds and `KANI_MEM_KIB` sets KiB. The CBMC runner
-has its own memory and time limits. A proof that exceeds its
+`KANI_TIMEOUT` sets the default seconds and `KANI_MEM_KIB` sets KiB.
+A `timeout=SECONDS` field after a name in `testing/proofs/kani/proofs.list`
+overrides the time limit for that proof in local and CI runs. The CBMC
+runner has its own memory and time limits. A proof that exceeds its
 limit needs a smaller, behavior-preserving helper or a tighter harness,
 with the original input bound retained.
 
