@@ -72,6 +72,7 @@ bpm_archive_relative
 bpm_package_member_parts
 bpm_package_member_wrapper_some
 bpm_package_member_wrapper_none
+bpm_package_member_full timeout=3600
 bpm_tar_header_bad_checksum
 bpm_tar_window_sum_0
 bpm_tar_window_sum_64

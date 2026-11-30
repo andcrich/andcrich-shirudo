@@ -342,6 +342,12 @@ Packages, archives, and Beefiles
      - ``package_member_name_ok()`` with the same stubs
      - Symbolic three-byte name and no member
      - Returns false without calling either helper
+   * - ``bpm_package_member_full``
+     - ``package_member_name_ok()`` of
+       :src:`rust/src/util/bpm_package/tar.rs`
+     - NUL-free names of length 0 to 10 and members of length 0 to 3
+     - Equals the conjunction of independent relative-path and
+       first-slash models; acceptance and all three refusals are reachable
    * - ``bpm_upatch_member_kind``
      - ``upatch_member()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every byte string of length 0 to 18
@@ -1135,13 +1141,12 @@ Packages, archives, and Beefiles
        count, size and path length are left out
      - Kani compares ``archive_rel_ok()`` with a byte-position model
        for names of 0 to 10 bytes and checks the member suffix rule
-       for names of 0 to 10 bytes and members of 0 to 3 bytes.
-       ``package_member_name_ok()`` composes those two checks and
-       ``archive_rel_ok(member)`` in that order; the composition
-       remains review-only. Direct combined proofs exceeded the 6 GiB
-       Kani limit. Extraction containment also rests on review; the
-       CBMC model of the two checks went with ``util/bpm_package.c``
-       in the port to Rust
+       for names of 0 to 10 bytes and members of 0 to 3 bytes. A direct
+       Kani proof checks that ``package_member_name_ok()`` composes
+       both rules and ``archive_rel_ok(member)`` at those bounds.
+       Extraction containment still rests on review; the CBMC model
+       of the two checks went with ``util/bpm_package.c`` in the port
+       to Rust
 
 .. _lean-coverage-package-tree:
 
@@ -1473,9 +1478,7 @@ Packages, archives, and Beefiles
   separately with the rest of the header zero. A symbolic field and
   symbolic window together, and aggregation of arbitrary bytes across
   the whole 512-byte header, remain open. The direct combined proof
-  exceeded the 6 GiB Kani limit. Member-name matching against the Lean
-  model at the old 0 to 10 byte name and 0 to 3 byte member bounds also
-  remains open.
+  exceeded the 6 GiB Kani limit.
 * BPM SemVer: full version validity and prerelease extraction are
   proved by composing the core and identifier models at the old
   11-byte bound. A direct whole-parser proof exhausted the 6 GiB
@@ -1527,10 +1530,10 @@ Packages, archives, and Beefiles
   the exact name and member to ``archive_rel_ok(name)``, the member
   comparison and ``archive_rel_ok(member)`` in that order, returning
   their conjunction. The wrapper proof uses short symbolic slices
-  because those helpers are stubbed. Together with the helper proofs,
-  this covers the old NUL-free name bound of 0 to 10 bytes and member
-  bound of 0 to 3 bytes. Direct combined proofs exceeded 6 GiB. Longer
-  paths, the
+  because those helpers are stubbed. A direct proof also compares
+  the real ``package_member_name_ok()`` against the independent rules
+  for NUL-free names of 0 to 10 bytes and members of 0 to 3 bytes.
+  Acceptance and each refusal path are reachable. Longer paths, the
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.

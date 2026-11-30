@@ -378,3 +378,29 @@ fn bpm_upatch_member_pair() {
     assert_eq!(&again[..len], name);
     assert_eq!(again[len], 0);
 }
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn bpm_package_member_full() {
+    let raw_name: [u8; 10] = kani::any();
+    let raw_member: [u8; 3] = kani::any();
+    let name_len: u8 = kani::any();
+    let member_len: u8 = kani::any();
+    kani::assume(usize::from(name_len) <= raw_name.len());
+    kani::assume(usize::from(member_len) <= raw_member.len());
+    let name = &raw_name[..usize::from(name_len)];
+    let member = &raw_member[..usize::from(member_len)];
+    kani::assume(!name.contains(&0) && !member.contains(&0));
+    let expected =
+        expected_relative(name) && expected_member_parts(name, member) && expected_relative(member);
+    let actual = package_member_name_ok(name, Some(member));
+    assert_eq!(actual, expected);
+    kani::cover!(actual);
+    kani::cover!(!expected_relative(name));
+    kani::cover!(expected_relative(name) && !expected_member_parts(name, member));
+    kani::cover!(
+        expected_relative(name)
+            && expected_member_parts(name, member)
+            && !expected_relative(member)
+    );
+}
