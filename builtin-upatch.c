@@ -50,6 +50,7 @@
 #include "util/io.h"
 #include "util/jar.h"
 #include "util/java_agent.h"
+#include "util/java_attach.h"
 #include "util/json.h"
 #include "util/kernel_abi.h"
 #include "util/identity.h"
@@ -3587,6 +3588,108 @@ static int undo_unmeasured(struct op_report *rep, const char *op)
 	return ret;
 }
 
+struct jvms_attached {
+	const char		*name;
+	struct java_attach_counts	counts;
+};
+
+static void jvm_unreached(const struct jvms_attached *a, const struct java_attach_event *ev,
+			  const char *why)
+{
+	pr_warn("upatch load: %s: JVM %d runs without the agent until it restarts: %s",
+		a->name, ev->pid, why);
+}
+
+/* What the JVM answered is its user's to write: it is printed cut and sanitized. */
+static void jvm_refused(const struct jvms_attached *a, const struct java_attach_event *ev)
+{
+	char text[256];
+
+	if (span_to_str(text, sizeof(text), ev->text, min(ev->text_len, sizeof(text) - 1)))
+		text[0] = '\0';
+	text_sanitize(text, strlen(text), false);
+	pr_warn("upatch load: %s: JVM %d runs without the agent until it restarts: it refused the load (%lld)%s%s",
+		a->name, ev->pid, ev->code, *text ? ": " : "", text);
+}
+
+static void jvm_attached(const struct java_attach_event *ev, void *ctx)
+{
+	struct jvms_attached *a = ctx;
+	char why[64];
+
+	if (ev->result == JAVA_ATTACH_RESULT_PRESENT) {
+		a->counts.present++;
+		return;
+	}
+	if (ev->result == JAVA_ATTACH_RESULT_OLDER) {
+		a->counts.unreached++;
+		pr_warn("upatch load: %s: JVM %d runs an earlier agent of this name until it restarts",
+			a->name, ev->pid);
+		return;
+	}
+	if (ev->result == JAVA_ATTACH_RESULT_LOADED) {
+		a->counts.attached++;
+		pr_audit("upatch load: %s: agent loaded into running JVM %d", a->name, ev->pid);
+		return;
+	}
+	a->counts.unreached++;
+	switch (ev->result) {
+	case JAVA_ATTACH_RESULT_JAR_UNSEEN:
+		jvm_unreached(a, ev, "it does not see the jar, as in a container");
+		break;
+	case JAVA_ATTACH_RESULT_NO_LISTENER:
+		jvm_unreached(a, ev, "it starts no attach listener");
+		break;
+	case JAVA_ATTACH_RESULT_REFUSED:
+		jvm_refused(a, ev);
+		break;
+	case JAVA_ATTACH_RESULT_AGENT_FAILED:
+		if (strsprintf(why, sizeof(why), "the agent failed in it (%lld)", ev->code) < 0)
+			why[0] = '\0';
+		jvm_unreached(a, ev, why);
+		break;
+	default:
+		jvm_unreached(a, ev, strerror(ev->err));
+		break;
+	}
+}
+
+/*
+ * A -javaagent option reaches a JVM that starts. The JVMs already
+ * running are asked to load the agent now, which they do for a jar that
+ * names an Agent-Class. The load is measured and stands whatever they
+ * answer: what a JVM answers is no state of the target's.
+ */
+static void java_attach_loaded(const struct upatch *u, const char *name, struct op_report *rep)
+{
+	struct jvms_attached a = { .name = name };
+	char property[JAVA_AGENT_PROPERTY_MAX];
+	char path[PATH_MAX];
+	const void *jar;
+	__u32 len;
+	int ret;
+
+	jar = upatch_signed_jar(u, &len);
+	if (jar_agent_class(jar, len)) {
+		pr_info("upatch load: %s names no Agent-Class; JVMs already running keep running without it",
+			name);
+		return;
+	}
+	ret = java_agent_path(name, path, sizeof(path));
+	if (!ret)
+		ret = java_agent_property(name, u->hdr.payload_sha256, property, sizeof(property));
+	if (!ret)
+		ret = java_attach_running(path, property, jvm_attached, &a);
+	if (ret)
+		pr_warn("upatch load: %s: cannot ask the running JVMs to load the agent: %s",
+			name, strerror(-ret));
+	if (a.counts.attached || a.counts.present || a.counts.unreached)
+		pr_info("upatch load: %s: agent loaded into %zu running JVMs, %zu had it, %zu not reached",
+			name, a.counts.attached, a.counts.present, a.counts.unreached);
+	rep->java_attach = &rep->java_attach_counts;
+	*rep->java_attach = a.counts;
+}
+
 struct load_args {
 	const char	*file;
 	const char	*expect_chain;
@@ -3605,7 +3708,7 @@ static int upatch_load(const struct load_args *args, int fd)
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN], live[UPATCH_PAYLOAD_HASH_LEN];
 	struct op_report rep = { .op = "upatch_load", .phase = "done" };
 	struct upatch u = {};
-	bool measured;
+	bool measured, java_attach = false;
 	int err, lock = -1, ret = 1;
 	__u8 *buf = NULL;
 	size_t len = 0;
@@ -3672,6 +3775,8 @@ static int upatch_load(const struct load_args *args, int fd)
 			name);
 		rep.ok = true;
 		rep.category = "already_loaded";
+		/* The stop may have come before the JVMs were asked. */
+		java_attach = u.hdr.type == UPATCH_TYPE_JAVA;
 		ret = 0;
 		goto done;
 	}
@@ -3730,9 +3835,13 @@ static int upatch_load(const struct load_args *args, int fd)
 	rep.ok = true;
 	rep.phase = "done";
 	rep.tpm_present = rep.chain_after[0] != '\0';
+	java_attach = u.hdr.type == UPATCH_TYPE_JAVA;
 	ret = 0;
 done:
 	eventlog_unlock(lock);
+	/* Outside the register lock: a JVM may take its time to answer. */
+	if (java_attach)
+		java_attach_loaded(&u, name, &rep);
 	if (ret == 1 && rep.category &&
 	    !strcmp(rep.category, "attach_target_missing"))
 		ret = UPATCH_INSTALL_TARGET_MISSING;

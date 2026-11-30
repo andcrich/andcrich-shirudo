@@ -28,7 +28,11 @@ the jar (:doc:`/reference/formats/upatch-format`).
 
 The jar must name a ``Premain-Class`` in its manifest and say
 ``Shirudo-Agent-Version: 1`` there, and with its signature fit the
-16 MiB a ``.upatch`` may have; ``build`` refuses one that does not.
+16 MiB a ``.upatch`` may have; ``build`` refuses one that does not. A
+jar that also names an ``Agent-Class`` in the main section of its
+manifest is loaded into the JVMs that already run when the upatch loads
+(see :ref:`java-agents-running`); one without it reaches only the JVMs
+that start later.
 
 On the target
 -------------
@@ -46,7 +50,9 @@ package, or a ``bpm tree sync`` that takes its ``add``:
    ``-javaagent:/run/shirudo-java/<name>.jar=1:shirudo.agent.<name>=<payload>``
    for each loaded Java upatch, in name order, appended to the
    ``JAVA_TOOL_OPTIONS`` that ``environment.d`` files sorting before it
-   set. ``<payload>`` is the upatch's payload digest in hex.
+   set. ``<payload>`` is the upatch's payload digest in hex;
+#. asks each JVM that already runs to load the agent, when the jar
+   names an ``Agent-Class`` (see :ref:`java-agents-running`).
 
 ``shirudo upatch unload agent.unload.upatch``, or a tree ``delete``,
 measures a ``java_unload`` event, replaces the jar with one whose agent
@@ -129,6 +135,93 @@ load, verify or restore a Java upatch whose jar names another version
 than the one it takes, as ``parser_rejected``, and takes a jar signed
 before there was a version, which names none, as version 1.
 
+.. _java-agents-running:
+
+JVMs already running
+--------------------
+
+A ``-javaagent`` option is read when a JVM starts. For the JVMs that run
+when a Java upatch loads, ``load`` uses the attach mechanism of the
+HotSpot JVM, the one ``jcmd`` and ``jstack`` use: the JVM opens a
+socket, its attach listener, and loads the agent a client names there.
+It then runs the ``agentmain`` method of the jar's ``Agent-Class``
+instead of the ``premain`` of its ``Premain-Class``. ``load`` does this
+in its own process, after the upatch is archived and measured, and
+runs no other program for it. A package install or a tree add that
+finds the payload already loaded, as one retried after a stop, asks the
+JVMs again: those that have the agent are left alone, and one the first
+attempt did not get to takes it.
+
+A JVM is a process that maps a file named ``libjvm.so`` executable, as
+it is for ``java-watch``. For each one ``load``:
+
+#. checks that ``/run/shirudo-java/<name>.jar`` names the installed jar
+   where the JVM runs. A JVM in a container that does not mount that
+   directory cannot open the jar and is left alone;
+#. creates ``.attach_pid<pid>`` in the JVM's ``/tmp``, owned by the
+   JVM's user, and sends the JVM ``SIGQUIT``, on which HotSpot looks for
+   that file and opens ``.java_pid<pid>``, its listener. A JVM whose
+   listener is open already gets no signal. ``<pid>`` is the process ID
+   in the JVM's own PID namespace;
+#. waits up to five seconds for the listener and connects to it with the
+   effective user and group of the JVM, the only client a Java 8 JVM
+   takes;
+#. asks it for the JVM's system properties and looks for the agent's,
+   ``shirudo.agent.<name>`` (:ref:`java-agents-property`). A JVM that
+   has it with this upatch's payload runs the agent and is left alone.
+   One that has it with another payload runs the agent of an earlier
+   load under the name and is left alone as well, with a warning;
+#. connects again and asks every other JVM to load the jar, with the
+   property as the agent's options;
+#. reads the JVM's answer, which comes once ``agentmain`` returned, for
+   up to 30 seconds, and removes the file it created.
+
+``load`` sends ``SIGQUIT`` only to a process that has a handler for it:
+the signal ends any other process, a JVM started with ``-Xrs`` among
+them. A current JVM started with ``-Xrs`` opens its listener when it
+starts and is asked there; an older one is not reached. It names the
+process by a descriptor, not by its ID, so the signal cannot reach a
+process that took the ID over.
+
+``load`` prints one line for each JVM it loaded the agent into and one
+for each it did not reach, and the three counts. The report has them as
+``java_attach`` (:ref:`upatch-report`). A JVM that is not reached does
+not fail the load: the upatch is loaded and measured, and that JVM runs
+without the agent until it restarts with the options. These JVMs are not
+reached:
+
+- one that does not see the jar, as in most containers;
+- one started with ``-XX:+DisableAttachMechanism``, which prints its
+  threads on ``SIGQUIT`` and opens no listener, and one started with
+  ``-Xrs`` that opened no listener at its start, which gets no signal;
+- one that refuses the load. Java 21 and later print a warning when an
+  agent is loaded this way, and a JVM started with
+  ``-XX:-EnableDynamicAgentLoading`` refuses it;
+- one whose ``agentmain`` throws or is missing;
+- one that has the property with another payload: ``JVM <pid> runs an
+  earlier agent of this name until it restarts``.
+
+A JVM that has the agent and opens no listener, as one started with it
+and with ``-XX:+DisableAttachMechanism``, cannot be asked for its
+properties and is counted as not reached.
+
+Nothing of this is measured: what a JVM answers is no state of the
+target's, and the JVM's user writes it. ``load`` treats the answer as
+untrusted input, reads at most 4096 bytes of it, 256 KiB of the
+properties, and prints its text only cut and sanitized. The JVM's user
+can set the property without the agent, which keeps the agent out of
+that user's own JVM, as its options do. Boot restore attaches to
+nothing, as it runs before any JVM starts.
+
+An agent stays in a JVM until the JVM restarts, also past an unload: a
+JVM never gives up a class it loaded, and nothing asks an agent to undo
+what it installed. A load of the same payload therefore counts a JVM
+that still has the agent as having it. A load of another payload under
+the name, as a new release of the agent is, does not ask such a JVM:
+its ``agentmain`` would be the one of the class the JVM already loaded,
+whatever the new jar holds. That JVM runs the earlier agent until it
+restarts, and ``load`` says so.
+
 What reaches a JVM
 ------------------
 
@@ -141,7 +234,10 @@ reads it is outside shirudo:
   no user manager starts does not see them; such a JVM needs the same
   ``-javaagent`` in its own unit or command line.
 - A JVM reads ``JAVA_TOOL_OPTIONS`` when it starts. One already running
-  keeps the agents it started with until it restarts.
+  takes the agent only through its attach listener, when the jar names
+  an ``Agent-Class`` and the JVM is one ``load`` reaches
+  (:ref:`java-agents-running`); any other keeps the agents it started
+  with until it restarts.
 - A user manager reads ``environment.d`` when it starts. One started
   before a load does not name the agent in the JVMs it starts, and one
   started before an unload still names it. A JVM does not start when a
@@ -151,7 +247,9 @@ reads it is outside shirudo:
   ``JAVA_TOOL_OPTIONS`` without ``${JAVA_TOOL_OPTIONS}`` in its value
   drops the agents.
 - Root, or the user who starts the JVM, can set ``JAVA_TOOL_OPTIONS`` or
-  edit the file, and so start a JVM without the agent.
+  edit the file, and so start a JVM without the agent, and can start it
+  with ``-XX:+DisableAttachMechanism`` so that a later load does not
+  reach it either.
 - A Java 8 JVM reads at most 1024 bytes and 64 options from
   ``JAVA_TOOL_OPTIONS`` and drops options past that without an error
   (JDK-8288483). Each agent adds its ``-javaagent`` option, 116 bytes

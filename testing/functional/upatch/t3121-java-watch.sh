@@ -5,9 +5,10 @@
 # t3121 -- the java-watch upatch of upatches/java-watch lists every JVM
 # that runs with the Java upatch agents it opened: one that started before
 # the load with its agents unknown, one started without options with none,
-# one started with the installed agent with it, one started with a copy of
-# the jar outside the sealed directory with none, and a JVM that exits
-# leaves the list. A read takes nothing away.
+# the JVMs running when the Java upatch loads with the agent its load has
+# them take, one started with the installed agent with it, one started
+# with a copy of the jar outside the sealed directory with none, and a JVM
+# that exits leaves the list. A read takes nothing away.
 
 cd "$(dirname "$0")/../.."
 . ./integration-lib.sh
@@ -88,6 +89,16 @@ sys.exit(1 if [j for j in d["jvms"] if j["pid"] == int(sys.argv[1])] else 0)
 ' "$1"
 }
 
+# A JVM takes an agent from a load once it handles SIGQUIT.
+catches_quit() {
+	python3 -c '
+import sys
+for line in open("/proc/%s/status" % sys.argv[1]):
+    if line.startswith("SigCgt:"):
+        sys.exit(0 if int(line.split()[1], 16) & (1 << 2) else 1)
+sys.exit(1)' "$1"
+}
+
 # A JVM maps libjvm.so and opens its agents before main() runs.
 eventually() {
 	i=0
@@ -131,16 +142,24 @@ test_expect_success 'a JVM without options is listed without an agent' '
 '
 
 test_expect_success 'the Java upatch of the agent loads' '
+	eventually catches_quit "$EARLY" &&
+	eventually catches_quit "$PLAIN" &&
 	"$SHIRUDO_BIN" upatch load "$FIXTURES/$AGENT.upatch" --no-precheck \
 		>/dev/null 2>&1 &&
 	[ -s "$SEALED" ]
 '
 
+test_expect_success 'the JVMs the load had take the agent are listed with it' '
+	eventually jvm_has "$PLAIN" "$AGENT.jar" &&
+	eventually jvm_has "$EARLY" "$AGENT.jar"
+'
+
 start_jvm PATCHED "-javaagent:$SEALED"
+start_jvm LATE
 
 test_expect_success 'a JVM started with the installed agent is listed with it' '
 	eventually jvm_has "$PATCHED" "$AGENT.jar" &&
-	jvm_has "$PLAIN" -
+	eventually jvm_has "$LATE" -
 '
 
 mkdir "$WORK/shirudo-java"
@@ -156,7 +175,7 @@ test_expect_success 'an unsealed copy of the agent jar does not count' '
 test_expect_success 'a read takes nothing away' '
 	"$SHIRUDO_BIN" upatch map "$WATCH" jvms --json >/dev/null 2>&1 &&
 	jvm_has "$PATCHED" "$AGENT.jar" &&
-	jvm_has "$PLAIN" - &&
+	jvm_has "$LATE" - &&
 	jvms | python3 -c "
 import json, sys
 d = json.loads(sys.stdin.read())

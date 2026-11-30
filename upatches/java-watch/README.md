@@ -2,11 +2,13 @@
 
 The `java-watch` package installs the `java-watch` upatch, which lists
 the JVMs running on the host and, for each, the agents of Java upatches
-it opened. A Java upatch reaches only the JVMs that start with its
-`-javaagent` option (`Documentation/upatches/write/java-agents.rst`).
+it opened. A Java upatch reaches the JVMs that start with its
+`-javaagent` option and those its load had take the agent, and no other
+(`Documentation/upatches/write/java-agents.rst`).
 This list shows the ones it did not reach: a JVM started before the
-Java upatch loaded, one a user manager did not start, one in a
-container, one whose `JAVA_TOOL_OPTIONS` another file replaced. Nothing in this package
+Java upatch loaded that did not take the agent from the load, one a user
+manager did not start, one in a container, one whose `JAVA_TOOL_OPTIONS`
+another file replaced. Nothing in this package
 enforces or changes a JVM.
 
 ## What counts

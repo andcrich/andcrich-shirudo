@@ -246,8 +246,9 @@ Guard the JVM
         java-base64                      yes     load    java  fea9e483dd384ec7..
 
    A Java upatch is a signed agent jar. The target verified it as it
-   verifies a BPF upatch, sealed the jar and named it in
-   ``JAVA_TOOL_OPTIONS`` for the JVMs that start from here on.
+   verifies a BPF upatch, sealed the jar, named it in
+   ``JAVA_TOOL_OPTIONS`` for the JVMs that start from here on, and had
+   the JVMs already running load it.
 
 3. Run the crafted input again:
 

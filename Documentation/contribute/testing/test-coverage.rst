@@ -380,11 +380,12 @@ signed config image.
        its shipped source, lists real JVMs through its serializer and
        decoder: one started before the load, which the load's scan
        lists with its agents unknown, one started without options with
-       no agent, one started with the agent a Java upatch installed with
-       that agent, and one started with a copy of that jar outside the
-       sealed directory with none. A read without ``--peek`` takes
-       nothing away, and a JVM that exits leaves the list through
-       ``tp_btf/sched_process_exit``
+       no agent, both of them with the agent once the load of a Java
+       upatch had them take it, one started with the agent that upatch
+       installed with that agent, and one started with a copy of that
+       jar outside the sealed directory with none. A read without
+       ``--peek`` takes nothing away, and a JVM that exits leaves the
+       list through ``tp_btf/sched_process_exit``
 
 ``tpm`` (4)
 ~~~~~~~~~~~

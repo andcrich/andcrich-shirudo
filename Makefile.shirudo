@@ -244,6 +244,7 @@ UTIL_SRCS := \
     util/measured.c \
     util/java_agent.c \
     util/jar.c \
+    util/java_attach.c \
     util/java_attach_wire.c \
     util/keyring.c \
     util/keys.c \
@@ -1313,7 +1314,8 @@ $(FUZZ_OUT)/fuzz-upatch-info: testing/fuzz/fuzz-upatch-info.c $(FUZZ_BASE) \
                               builtin.h util/chain.c util/crypto_openssl.c \
                               util/curl.c util/elf_target.c util/eventlog.c \
                               util/help.c util/identity.c util/initrd.c \
-                              util/io.c util/java_agent.c util/kernel_abi.c \
+                              util/io.c util/jar.c util/java_agent.c util/java_attach.c \
+                              util/java_attach_wire.c util/kernel_abi.c \
                               util/keyring.c util/keys.c util/measured.c \
                               util/nv_writer.c \
                               util/options.c util/paths.c util/report.c \
