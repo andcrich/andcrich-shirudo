@@ -17,6 +17,26 @@ runs every proof after a push to main but the CBMC proofs
 :src:`testing/proofs/cbmc/ci-skip.list` names, which take hours each:
 only a run a developer starts checks those.
 
+How the proofs connect
+----------------------
+
+Kani checks production Rust for the inputs in each harness. CBMC checks
+retained C for its stated inputs. Lean proves properties of models for
+every input under each model's assumptions. The ``Follows the code``
+column in `Lean 4 proofs`_ names Kani or CBMC comparisons and the steps
+checked by review.
+
+Some Kani harnesses connect components at a bounded input size:
+
+- ``bpm_beefile_member_path`` checks the builder's member path against
+  an independent relative-path rule. ``bpm_archive_relative`` checks
+  that rule against the archive reader for paths up to ten bytes.
+- ``attest_name_digest_verified_nibble`` checks the name parser with
+  the real decoder under the verified hex-nibble contract. The direct
+  64- to 70-byte join is checked by the length-specific harnesses below.
+- ``string_number_model`` and ``hex_encode_model`` compare Rust code
+  with the corresponding Lean models at their stated bounds.
+
 Kani proofs
 -----------
 
@@ -24,6 +44,9 @@ Kani checks the production Rust code for every input within each
 harness's stated bound. The harnesses live beside that code under
 ``#[cfg(kani)]``. The project runs them with ``make -C testing kani``;
 :src:`testing/proofs/kani/proofs.list` names each one.
+
+Strings, hex, paths, and file I/O
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -48,74 +71,6 @@ harness's stated bound. The harnesses live beside that code under
      - Byte strings of every length from 0 to 4
      - Encoding matches ``Shirudo.Hex.encodeByte`` and decodes back
        to the original bytes
-   * - ``attest_fields``
-     - ``record_word()`` of :src:`rust/src/util/attest.rs`
-     - All byte strings up to 16 bytes
-     - Accepts only lowercase ASCII letters and underscores
-   * - ``attest_pcr_value``
-     - ``parse_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - All byte strings up to 6 bytes
-     - Accepts a decimal PCR from 0 to 23, then an equals sign and any
-       value text, returning its PCR and the exact value slice
-   * - ``attest_pcr_bad_index``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every invalid 64-bit index, with any value field
-     - Refuses before decoding and leaves the present-PCR mark unchanged
-   * - ``attest_pcr_mark_and_isolation``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every valid index, a distinct slot and byte position; the decoder
-       may return success or failure and write any 32 bytes
-     - Passes the selected slot to the decoder, changes only that slot,
-       and sets the mark only when decoding succeeds
-   * - ``attest_pcr_real_each_index``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every valid index, with a fixed 64-digit ``a`` value
-     - The real decoder writes 32 ``aa`` bytes to that slot and sets
-       only its mark; the C-string scan uses a full-text stub whose
-       relation to the real scan remains open
-   * - ``attest_pcr_value_bytes``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - One arbitrary hex pair at any of 32 positions; any checked byte
-     - With the 64-digit scan stubbed to full non-NUL text, the real
-       decoder stores the pair's value in the right byte and leaves
-       the other bytes zero; the scan-stub relation remains open
-   * - ``attest_pcr_cstr_full``
-     - ``cstr()`` of :src:`rust/src/text.rs`
-     - Any 65-byte field with no NUL in its first 64 bytes and a NUL
-       at byte 64
-     - The real scan returns the first 64 bytes
-   * - ``attest_pcr_full_digest``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every 32-byte digest, with an independent case choice for each
-       of its 64 hex digits; any initial present-PCR mark
-     - With the full-text scan stub, the real decoder stores all 32
-       exact bytes at index zero and sets its mark; the scan-stub
-       relation remains open
-   * - ``attest_pcr_arbitrary_nonzero``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every 64-byte field with no NUL, including non-hex bytes
-     - With the full-text scan stub, the real decoder accepts exactly
-       the fields admitted by the independent Lean-cited digit model;
-       it sets the mark only on success and writes the modeled byte
-       at any selected position
-   * - ``attest_pcr_cstr_nul``
-     - ``cstr()`` of :src:`rust/src/text.rs`
-     - Any 65-byte field with a NUL at any position before byte 64
-     - The real scan returns a prefix shorter than 64 bytes
-   * - ``attest_pcr_arbitrary_nul``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Any 65-byte field with a NUL before byte 64; the scan stub may
-       return any prefix shorter than 64 bytes
-     - The real decoder rejects every short prefix without writing
-       the output or changing the mark; the scan-stub relation remains open
-   * - ``attest_pcr_bad_digit``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - A non-hex ``g`` at any of the 64 digit positions
-     - Refuses and leaves the present-PCR mark unchanged
-   * - ``attest_pcr_bad_length``
-     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every length from 0 to 65 except 64, with zero digits
-     - Refuses and leaves the present-PCR mark unchanged
    * - ``string_number_model``
      - ``parse_u64()`` and ``parse_x64()`` of :src:`rust/src/text.rs`
      - Up to 4 bytes, any maximum and either base
@@ -169,7 +124,6 @@ harness's stated bound. The harnesses live beside that code under
      - Every 0 to 4 byte prefix, plus an arbitrary fifth byte
      - The width in Unicode Table 3-7; a later byte does not change
        the width determined by the first four
-
    * - ``string_sanitize``
      - ``sanitize()`` of :src:`rust/src/text.rs`
      - Every byte string of length 0 to 6, with either line mode
@@ -268,126 +222,17 @@ harness's stated bound. The harnesses live beside that code under
      - Joins the parts with at most one slash when capacity is exact;
        otherwise refuses without changing the output
 
-   * - ``attest_pcrs``
-     - ``parse_pcrs()`` of :src:`rust/src/util/attest.rs`
-     - Every text up to 6 arbitrary bytes
-     - Accepts comma-separated decimal PCRs from 0 to 23 and returns
-       the corresponding bit mask
-   * - ``attest_name_digest_one_digit``
-     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
-     - Each of 64 digest positions, one arbitrary byte among zeros;
-       name ``n``
-     - Decodes the digit at that position or rejects an invalid one
-   * - ``attest_name_digest_short_shape``
-     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
-     - Names of 0 to 4 ``n`` bytes and 63 to 65 zero digits
-     - Requires a nonempty name and exactly 64 digest digits
-   * - ``attest_name_missing_equals``
-     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
-     - Every byte string up to 6 bytes without ``=``
-     - Refuses a missing separator
+Packages, archives, and Beefiles
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-   * - ``attest_name_digest_all_shapes``
-     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
-     - Arbitrary inputs of every length from 64 to 70 bytes; a stub
-       of ``decode()`` may write any 32 bytes, then succeed or fail
-     - Calls the decoder only for a nonempty name and a 64-byte suffix,
-       passing the exact slice; returns its bytes on success or
-       ``-EINVAL`` on error
-   * - ``attest_name_digest_eligible_equiv``
-     - The shared Kani-only separator predicate and the parser's
-       ``splitn`` shape
-     - Every 64- to 70-byte input
-     - The predicate is true exactly when the first ``=`` follows a
-       nonempty name and leaves 64 suffix bytes; both cases are reachable
-   * - ``attest_name_digest_verified_nibble``
-     - The real ``parse_name_digest()`` and ``decode()``, with the
-       separately verified ``nibble()`` contract
-     - Every 64- to 70-byte input, including absent or misplaced
-       ``=``; arbitrary digest bytes and output index
-     - Accepts exactly a nonempty name followed by ``=`` and 64 valid
-       hex digits, returns the original name slice and modeled digest
-       byte, or refuses with ``-EINVAL``. Covers reach success, short
-       input, empty name and invalid digest
-   * - ``attest_name_digest_len_64``
-     - ``parse_name_digest()`` and ``decode()`` of
-       :src:`rust/src/util/attest.rs` and :src:`rust/src/util/hex.rs`
-     - Every 64-byte input; proved nibble contract
-     - Rejects because no nonempty name can leave 64 digest bytes
-   * - ``attest_name_digest_len_65``
-     - The same parser and decoder
-     - Every 65-byte input; proved nibble contract
-     - Rejects because a 64-byte suffix leaves an empty name
-   * - ``attest_name_digest_len_66_reachable``
-     - ``parse_name_digest()`` with an arbitrary decoder stub
-     - The same first-``=`` assumption as the 66-byte real-decoder proof
-     - An accepted all-zero digest, a decoder refusal and a bad first
-       digit are reachable; the parser passes the exact suffix
-   * - ``attest_name_digest_len_66``
-     - The real ``parse_name_digest()`` and ``decode()``
-     - First ``=`` after one name byte, then 64 arbitrary bytes;
-       proved nibble contract
-     - Decodes an arbitrary result position exactly or rejects an
-       invalid digit with ``-EINVAL``
-   * - ``attest_name_digest_len_67_reachable``
-     - ``parse_name_digest()`` with an arbitrary decoder stub
-     - The same first-``=`` assumption as the 67-byte real-decoder proof
-     - An accepted all-zero digest, a decoder refusal and a bad first
-       digit are reachable; the parser passes the exact suffix
-   * - ``attest_name_digest_len_67``
-     - The real ``parse_name_digest()`` and ``decode()``
-     - First ``=`` after two name bytes, then 64 arbitrary bytes;
-       proved nibble contract
-     - The same exact result and error rule
-   * - ``attest_name_digest_len_68_reachable``
-     - ``parse_name_digest()`` with an arbitrary decoder stub
-     - The same first-``=`` assumption as the 68-byte real-decoder proof
-     - An accepted all-zero digest, a decoder refusal and a bad first
-       digit are reachable; the parser passes the exact suffix
-   * - ``attest_name_digest_len_68``
-     - The real ``parse_name_digest()`` and ``decode()``
-     - First ``=`` after three name bytes, then 64 arbitrary bytes;
-       proved nibble contract
-     - The same exact result and error rule
-   * - ``attest_name_digest_len_69_reachable``
-     - ``parse_name_digest()`` with an arbitrary decoder stub
-     - The same first-``=`` assumption as the 69-byte real-decoder proof
-     - An accepted all-zero digest, a decoder refusal and a bad first
-       digit are reachable; the parser passes the exact suffix
-   * - ``attest_name_digest_len_69``
-     - The real ``parse_name_digest()`` and ``decode()``
-     - First ``=`` after four name bytes, then 64 arbitrary bytes;
-       proved nibble contract
-     - The same exact result and error rule
-   * - ``attest_name_digest_len_70_reachable``
-     - ``parse_name_digest()`` with an arbitrary decoder stub
-     - The same first-``=`` assumption as the 70-byte real-decoder proof
-     - An accepted all-zero digest, a decoder refusal and a bad first
-       digit are reachable; the parser passes the exact suffix
-   * - ``attest_name_digest_len_70``
-     - The real ``parse_name_digest()`` and ``decode()``
-     - First ``=`` after five name bytes, then 64 arbitrary bytes;
-       proved nibble contract
-     - The same exact result and error rule
-   * - ``attest_name_digest_name_255``
-     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
-       with an arbitrary decoder stub
-     - A 255-byte name with eight arbitrary leading bytes, a fixed
-       middle and 64 arbitrary digest bytes. The decoder stub may
-       return any 32 bytes or fail after the parser checks the length
-     - Accepts the full name only when the decoder succeeds. An early
-       or leading ``=`` is refused
-   * - ``attest_name_digest_name_256``
-     - The same real parser with the arbitrary decoder stub
-     - The same shape with a 256-byte name
-     - Accepts the longest allowed name when decoding succeeds and
-       rejects an early ``=`` or decoder failure
-   * - ``attest_name_digest_name_257``
-     - The same real parser with the arbitrary decoder stub
-     - The same shape with a 257-byte name
-     - Refuses an overlong name before decoding. A leading ``=``
-       leaves no name; another early ``=`` leaves a wrong-length tail
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
 
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
    * - ``bpm_tar_octal_8``
      - ``octal()`` of :src:`rust/src/util/bpm_package/tar.rs`
      - Every 8-byte checksum field
@@ -494,64 +339,6 @@ harness's stated bound. The harnesses live beside that code under
      - Refuses names without a matching suffix and short buffers;
        otherwise writes the paired name and a terminator, and pairing
        again restores the original name
-   * - ``bpm_oci_trim``
-     - ``trim()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free strings of length 0 to 6; output capacity 0 to 4
-     - Removes C-locale blanks on both ends, copies what fits, and
-       reports ``-E2BIG`` on truncation
-   * - ``bpm_oci_copy_string``
-     - ``copy_string()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free strings of length 0 to 6; output capacity 1 to 4
-     - Copies what fits and terminates the output
-   * - ``bpm_oci_digest_matches``
-     - ``digest_matches()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free digests of length 0 to 13 and hex text of 0 to 6
-     - Requires ``sha256:`` and a case-insensitive match of the
-       remaining bytes; an empty digest does not match
-   * - ``bpm_oci_challenge_scheme``
-     - ``challenge_params()`` of :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free headers of every length from 0 to 17 bytes
-     - Accepts only a complete, case-insensitive Bearer scheme and
-       returns the exact remaining parameter slice
-   * - ``bpm_oci_challenge_field``
-     - ``next_challenge_field_with_caps()`` of
-       :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free parameter slices of every length from 0 to 17 bytes
-     - Finds realm, service and scope quoted values, skips unknown
-       fields to a comma, or reports a missing quote; all four result
-       kinds are reachable; the error is ``-EINVAL`` at this bound
-   * - ``bpm_oci_challenge_tiny_field``
-     - ``next_challenge_field_with_caps()`` of
-       :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free parameter slices of every length from 0 to 17 bytes;
-       realm, service and scope caps of 2, 3 and 1 bytes
-     - Matches the byte-position model for each result and slice.
-       A missing quote and a value that reaches its cap are both
-       reachable errors
-   * - ``bpm_oci_challenge_assembly``
-     - ``parse_challenge_fields_with()`` of
-       :src:`rust/src/util/bpm_oci/auth.rs`
-     - Arbitrary parameter bytes of every length from 0 to 17,
-       including the NUL-free input domain; each abstract step may
-       return any key and value subslice, a strict remainder suffix,
-       end or either parser error
-     - Returns the exact last slice for each key, rejects an absent
-       or empty realm, stops on end, and returns errors unchanged.
-       Success after end, a second value replacing the first, skip
-       and the length error are reachable
-   * - ``bpm_oci_challenge_wrapper_caps``
-     - ``parse_challenge_with_caps()`` of
-       :src:`rust/src/util/bpm_oci/auth.rs`
-     - A fixed 17-byte header; the scheme helper returns no parameters
-       or any suffix. Each field step may return any key, any value
-       subslice, a strict remainder suffix, end or either error
-     - Passes the exact header, Bearer scheme, returned parameter
-       slice and caller's three caps. Records each key's last slice
-       and checks the result after any number of advancing steps
-   * - ``bpm_oci_challenge_wrapper_default``
-     - ``parse_challenge()`` of :src:`rust/src/util/bpm_oci/auth.rs`
-     - The same stub outcomes through the public entry
-     - Passes ``CHALLENGE_CAPS`` to every field step
    * - ``bpm_semver_core``
      - ``parse_core()`` of :src:`rust/src/util/bpm_package/semver.rs`
      - All byte strings up to 11 bytes
@@ -736,6 +523,88 @@ harness's stated bound. The harnesses live beside that code under
        in the old C table proof
      - Refuses all eight with ``-EEXIST`` and counts none; both the
        name and child cases are reachable
+
+Registry, index, and package state
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
+   * - ``bpm_oci_trim``
+     - ``trim()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free strings of length 0 to 6; output capacity 0 to 4
+     - Removes C-locale blanks on both ends, copies what fits, and
+       reports ``-E2BIG`` on truncation
+   * - ``bpm_oci_copy_string``
+     - ``copy_string()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free strings of length 0 to 6; output capacity 1 to 4
+     - Copies what fits and terminates the output
+   * - ``bpm_oci_digest_matches``
+     - ``digest_matches()`` of :src:`rust/src/util/bpm_oci/mod.rs`
+     - NUL-free digests of length 0 to 13 and hex text of 0 to 6
+     - Requires ``sha256:`` and a case-insensitive match of the
+       remaining bytes; an empty digest does not match
+   * - ``bpm_oci_challenge_scheme``
+     - ``challenge_params()`` of :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free headers of every length from 0 to 17 bytes
+     - Accepts only a complete, case-insensitive Bearer scheme and
+       returns the exact remaining parameter slice
+   * - ``bpm_oci_challenge_field``
+     - ``next_challenge_field_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free parameter slices of every length from 0 to 17 bytes
+     - Finds realm, service and scope quoted values, skips unknown
+       fields to a comma, or reports a missing quote; all four result
+       kinds are reachable; the error is ``-EINVAL`` at this bound
+   * - ``bpm_oci_challenge_tiny_field``
+     - ``next_challenge_field_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - NUL-free parameter slices of every length from 0 to 17 bytes;
+       realm, service and scope caps of 2, 3 and 1 bytes
+     - Matches the byte-position model for each result and slice.
+       A missing quote and a value that reaches its cap are both
+       reachable errors
+   * - ``bpm_oci_challenge_assembly``
+     - ``parse_challenge_fields_with()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - Arbitrary parameter bytes of every length from 0 to 17,
+       including the NUL-free input domain; each abstract step may
+       return any key and value subslice, a strict remainder suffix,
+       end or either parser error
+     - Returns the exact last slice for each key, rejects an absent
+       or empty realm, stops on end, and returns errors unchanged.
+       Success after end, a second value replacing the first, skip
+       and the length error are reachable
+   * - ``bpm_oci_challenge_wrapper_caps``
+     - ``parse_challenge_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - A fixed 17-byte header; the scheme helper returns no parameters
+       or any suffix. Each field step may return any key, any value
+       subslice, a strict remainder suffix, end or either error
+     - Passes the exact header, Bearer scheme, returned parameter
+       slice and caller's three caps. Records each key's last slice
+       and checks the result after any number of advancing steps
+   * - ``bpm_oci_challenge_wrapper_default``
+     - ``parse_challenge()`` of :src:`rust/src/util/bpm_oci/auth.rs`
+     - The same stub outcomes through the public entry
+     - Passes ``CHALLENGE_CAPS`` to every field step
+
+Package tree
+~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
    * - ``bpm_tree_state_options``
      - ``KconfigValues::new()`` and ``find()`` of
        :src:`rust/src/util/bpm_tree_state.rs`
@@ -743,6 +612,204 @@ harness's stated bound. The harnesses live beside that code under
        the production 128-slot index
      - Returns the first matching pair or none, including duplicate
        keys and distinct keys whose first hash slot collides
+
+Attestation, event logs, and TPM
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
+   * - ``attest_fields``
+     - ``record_word()`` of :src:`rust/src/util/attest.rs`
+     - All byte strings up to 16 bytes
+     - Accepts only lowercase ASCII letters and underscores
+   * - ``attest_pcr_value``
+     - ``parse_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - All byte strings up to 6 bytes
+     - Accepts a decimal PCR from 0 to 23, then an equals sign and any
+       value text, returning its PCR and the exact value slice
+   * - ``attest_pcr_bad_index``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every invalid 64-bit index, with any value field
+     - Refuses before decoding and leaves the present-PCR mark unchanged
+   * - ``attest_pcr_mark_and_isolation``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every valid index, a distinct slot and byte position; the decoder
+       may return success or failure and write any 32 bytes
+     - Passes the selected slot to the decoder, changes only that slot,
+       and sets the mark only when decoding succeeds
+   * - ``attest_pcr_real_each_index``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every valid index, with a fixed 64-digit ``a`` value
+     - The real decoder writes 32 ``aa`` bytes to that slot and sets
+       only its mark; the C-string scan uses a full-text stub whose
+       relation to the real scan remains open
+   * - ``attest_pcr_value_bytes``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - One arbitrary hex pair at any of 32 positions; any checked byte
+     - With the 64-digit scan stubbed to full non-NUL text, the real
+       decoder stores the pair's value in the right byte and leaves
+       the other bytes zero; the scan-stub relation remains open
+   * - ``attest_pcr_cstr_full``
+     - ``cstr()`` of :src:`rust/src/text.rs`
+     - Any 65-byte field with no NUL in its first 64 bytes and a NUL
+       at byte 64
+     - The real scan returns the first 64 bytes
+   * - ``attest_pcr_full_digest``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every 32-byte digest, with an independent case choice for each
+       of its 64 hex digits; any initial present-PCR mark
+     - With the full-text scan stub, the real decoder stores all 32
+       exact bytes at index zero and sets its mark; the scan-stub
+       relation remains open
+   * - ``attest_pcr_arbitrary_nonzero``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every 64-byte field with no NUL, including non-hex bytes
+     - With the full-text scan stub, the real decoder accepts exactly
+       the fields admitted by the independent Lean-cited digit model;
+       it sets the mark only on success and writes the modeled byte
+       at any selected position
+   * - ``attest_pcr_cstr_nul``
+     - ``cstr()`` of :src:`rust/src/text.rs`
+     - Any 65-byte field with a NUL at any position before byte 64
+     - The real scan returns a prefix shorter than 64 bytes
+   * - ``attest_pcr_arbitrary_nul``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Any 65-byte field with a NUL before byte 64; the scan stub may
+       return any prefix shorter than 64 bytes
+     - The real decoder rejects every short prefix without writing
+       the output or changing the mark; the scan-stub relation remains open
+   * - ``attest_pcr_bad_digit``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - A non-hex ``g`` at any of the 64 digit positions
+     - Refuses and leaves the present-PCR mark unchanged
+   * - ``attest_pcr_bad_length``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every length from 0 to 65 except 64, with zero digits
+     - Refuses and leaves the present-PCR mark unchanged
+   * - ``attest_pcrs``
+     - ``parse_pcrs()`` of :src:`rust/src/util/attest.rs`
+     - Every text up to 6 arbitrary bytes
+     - Accepts comma-separated decimal PCRs from 0 to 23 and returns
+       the corresponding bit mask
+   * - ``attest_name_digest_one_digit``
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+     - Each of 64 digest positions, one arbitrary byte among zeros;
+       name ``n``
+     - Decodes the digit at that position or rejects an invalid one
+   * - ``attest_name_digest_short_shape``
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+     - Names of 0 to 4 ``n`` bytes and 63 to 65 zero digits
+     - Requires a nonempty name and exactly 64 digest digits
+   * - ``attest_name_missing_equals``
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+     - Every byte string up to 6 bytes without ``=``
+     - Refuses a missing separator
+   * - ``attest_name_digest_all_shapes``
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+     - Arbitrary inputs of every length from 64 to 70 bytes; a stub
+       of ``decode()`` may write any 32 bytes, then succeed or fail
+     - Calls the decoder only for a nonempty name and a 64-byte suffix,
+       passing the exact slice; returns its bytes on success or
+       ``-EINVAL`` on error
+   * - ``attest_name_digest_eligible_equiv``
+     - The shared Kani-only separator predicate and the parser's
+       ``splitn`` shape
+     - Every 64- to 70-byte input
+     - The predicate is true exactly when the first ``=`` follows a
+       nonempty name and leaves 64 suffix bytes; both cases are reachable
+   * - ``attest_name_digest_verified_nibble``
+     - The real ``parse_name_digest()`` and ``decode()``, with the
+       separately verified ``nibble()`` contract
+     - Every 64- to 70-byte input, including absent or misplaced
+       ``=``; arbitrary digest bytes and output index
+     - Accepts exactly a nonempty name followed by ``=`` and 64 valid
+       hex digits, returns the original name slice and modeled digest
+       byte, or refuses with ``-EINVAL``. Covers reach success, short
+       input, empty name and invalid digest
+   * - ``attest_name_digest_len_64``
+     - ``parse_name_digest()`` and ``decode()`` of
+       :src:`rust/src/util/attest.rs` and :src:`rust/src/util/hex.rs`
+     - Every 64-byte input; proved nibble contract
+     - Rejects because no nonempty name can leave 64 digest bytes
+   * - ``attest_name_digest_len_65``
+     - The same parser and decoder
+     - Every 65-byte input; proved nibble contract
+     - Rejects because a 64-byte suffix leaves an empty name
+   * - ``attest_name_digest_len_66_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 66-byte real-decoder proof
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_66``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after one name byte, then 64 arbitrary bytes;
+       proved nibble contract
+     - Decodes an arbitrary result position exactly or rejects an
+       invalid digit with ``-EINVAL``
+   * - ``attest_name_digest_len_67_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 67-byte real-decoder proof
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_67``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after two name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_68_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 68-byte real-decoder proof
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_68``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after three name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_69_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 69-byte real-decoder proof
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_69``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after four name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_len_70_reachable``
+     - ``parse_name_digest()`` with an arbitrary decoder stub
+     - The same first-``=`` assumption as the 70-byte real-decoder proof
+     - An accepted all-zero digest, a decoder refusal and a bad first
+       digit are reachable; the parser passes the exact suffix
+   * - ``attest_name_digest_len_70``
+     - The real ``parse_name_digest()`` and ``decode()``
+     - First ``=`` after five name bytes, then 64 arbitrary bytes;
+       proved nibble contract
+     - The same exact result and error rule
+   * - ``attest_name_digest_name_255``
+     - ``parse_name_digest()`` of :src:`rust/src/util/attest.rs`
+       with an arbitrary decoder stub
+     - A 255-byte name with eight arbitrary leading bytes, a fixed
+       middle and 64 arbitrary digest bytes. The decoder stub may
+       return any 32 bytes or fail after the parser checks the length
+     - Accepts the full name only when the decoder succeeds. An early
+       or leading ``=`` is refused
+   * - ``attest_name_digest_name_256``
+     - The same real parser with the arbitrary decoder stub
+     - The same shape with a 256-byte name
+     - Accepts the longest allowed name when decoding succeeds and
+       rejects an early ``=`` or decoder failure
+   * - ``attest_name_digest_name_257``
+     - The same real parser with the arbitrary decoder stub
+     - The same shape with a 257-byte name
+     - Refuses an overlong name before decoding. A leading ``=``
+       leaves no name; another early ``=`` leaves a wrong-length tail
 
 These bounded checks do not prove file-system writes, TPM effects, or
 arbitrary-length inputs. The I/O, key-path and pin-name slice helpers
@@ -866,9 +933,12 @@ CBMC proofs
 
 Every CBMC proof shows that the code reads and writes nothing outside its
 objects and has no undefined arithmetic for the inputs it covers, besides
-the properties the table lists. "Every input" means every input of any
+the properties the tables list. "Every input" means every input of any
 length. A bound such as "up to 22 bytes" means every input of that length
 or shorter, and "lengths 0 to 6" every input of each of those lengths.
+
+Strings, hex, paths, and file I/O
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -1224,24 +1294,21 @@ reviewed Rust type or library guarantee makes the former C condition
 inapplicable. R28 also requires a Rust replacement for every remaining C
 harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 
+Strings, hex, paths, and file I/O
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 * Character search: the old ``span_until`` and case-insensitive
   search behavior at Rust call sites, and the former C span, prefix and
   token memory contracts.
 * Generic hex parsing: the decoder's oversized-length boundary
   cannot be represented by a slice within the Kani memory limit.
-* BPM OCI challenge: machine-check the joins from the scheme result
-  to the wrapper's parameter slice, from real field results to the
-  assembly step shape, and from wrapper steps to the real field parser.
-  Field semantics at caps other than ``CHALLENGE_CAPS`` and the tiny
-  2/3/1 caps, and final composition at the 17-byte NUL-free bound,
-  remain open.
-* Attestation: machine-check the direct 255- to 257-byte name and
-  real-decoder join, a single full-index/full-value PCR query, and the
-  event-log replay rule tied to the Rust implementation. The 64- to
-  70-byte parser and decoder are checked together above.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.
+
+Packages, archives, and Beefiles
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 * BPM TAR: the helper is checked for a symbolic 64-byte slice at each
   of the eight offsets production passes (0, 64, 128, 192, 256, 320,
   384, 448), plus the old C proof offset 116. These are helper results,
@@ -1310,3 +1377,21 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.
+
+Registry, index, and package state
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* BPM OCI challenge: machine-check the joins from the scheme result
+  to the wrapper's parameter slice, from real field results to the
+  assembly step shape, and from wrapper steps to the real field parser.
+  Field semantics at caps other than ``CHALLENGE_CAPS`` and the tiny
+  2/3/1 caps, and final composition at the 17-byte NUL-free bound,
+  remain open.
+
+Attestation, event logs, and TPM
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* Attestation: machine-check the direct 255- to 257-byte name and
+  real-decoder join, a single full-index/full-value PCR query, and the
+  event-log replay rule tied to the Rust implementation. The 64- to
+  70-byte parser and decoder are checked together above.
