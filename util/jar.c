@@ -192,46 +192,68 @@ static bool line_end(__u8 c)
 	return c == '\n' || c == '\r';
 }
 
-/*
- * Whether the main section, which the first empty line ends, has a
- * Premain-Class with a value.
- */
-static bool manifest_has_premain(const __u8 *m, size_t len)
+static size_t line_after(const __u8 *m, size_t len, size_t at)
 {
-	size_t attr = strlen(premain_attr), at = 0, end;
+	if (at < len && m[at] == '\r')
+		at++;
+	if (at < len && m[at] == '\n')
+		at++;
+	return at;
+}
+
+/*
+ * The value of the attribute attr, named with its colon, in the main
+ * section, which the first empty line ends: where it starts, past the
+ * spaces before it, and in *val_len what its line has of it. NULL when the
+ * section has no such attribute.
+ */
+static const __u8 *manifest_attr(const __u8 *m, size_t len, const char *attr, size_t *val_len)
+{
+	size_t attr_len = strlen(attr), at = 0, end;
 
 	while (at < len && !line_end(m[at])) {
 		for (end = at; end < len && !line_end(m[end]); end++)
 			;
-		if (end - at > attr &&
-		    same_ignoring_case(m + at, premain_attr, attr)) {
-			for (at += attr; at < end; at++) {
-				if (m[at] != ' ')
-					return true;
-			}
-			return false;
+		if (end - at > attr_len && same_ignoring_case(m + at, attr, attr_len)) {
+			for (at += attr_len; at < end && m[at] == ' '; at++)
+				;
+			*val_len = end - at;
+			return m + at;
 		}
-		at = end;
-		if (at < len && m[at] == '\r')
-			at++;
-		if (at < len && m[at] == '\n')
-			at++;
+		at = line_after(m, len, end);
 	}
-	return false;
+	return NULL;
+}
+
+/* The manifest's bytes, xmalloc'd with one more, *len of them. */
+static int jar_manifest(const __u8 *jar, size_t jar_len, __u8 **manifest, size_t *len)
+{
+	struct zip_entry e;
+	int ret;
+
+	ret = zip_find(jar, jar_len, manifest_name, &e);
+	if (!ret)
+		ret = zip_entry_read(jar, jar_len, &e, manifest);
+	if (!ret)
+		*len = e.len;
+	return ret;
+}
+
+static int jar_main_attr(const __u8 *jar, size_t len, const char *attr)
+{
+	size_t manifest_len, val_len;
+	__u8 *manifest;
+	int ret;
+
+	ret = jar_manifest(jar, len, &manifest, &manifest_len);
+	if (ret)
+		return ret;
+	ret = manifest_attr(manifest, manifest_len, attr, &val_len) && val_len ? 0 : -ENOENT;
+	xfree(manifest, manifest_len + 1);
+	return ret;
 }
 
 int jar_premain_class(const __u8 *jar, size_t len)
 {
-	struct zip_entry e;
-	__u8 *manifest;
-	int ret;
-
-	ret = zip_find(jar, len, manifest_name, &e);
-	if (!ret)
-		ret = zip_entry_read(jar, len, &e, &manifest);
-	if (ret)
-		return ret;
-	ret = manifest_has_premain(manifest, e.len) ? 0 : -ENOENT;
-	xfree(manifest, (size_t)e.len + 1);
-	return ret;
+	return jar_main_attr(jar, len, premain_attr);
 }
