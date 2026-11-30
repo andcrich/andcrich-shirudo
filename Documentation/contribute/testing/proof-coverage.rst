@@ -59,14 +59,19 @@ harness's stated bound. The harnesses live beside that code under
        value text, returning its PCR and the exact value slice
    * - ``attest_pcr_bad_index``
      - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every invalid 64-bit index
-     - Refuses and leaves the present-PCR mark unchanged
+     - Every invalid 64-bit index, with any value field
+     - Refuses before decoding and leaves the present-PCR mark unchanged
    * - ``attest_pcr_mark_and_isolation``
      - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
-     - Every valid index, a distinct slot and byte position, with a
-       successful decoder stub
-     - Sets the selected bit and byte; the other slot keeps its
-       sampled byte
+     - Every valid index, a distinct slot and byte position; the decoder
+       may return success or failure and write any 32 bytes
+     - Passes the selected slot to the decoder, changes only that slot,
+       and sets the mark only when decoding succeeds
+   * - ``attest_pcr_real_each_index``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every valid index, with a fixed 64-digit ``a`` value
+     - The real decoder writes 32 ``aa`` bytes to that slot and sets
+       only its mark; the C-string scan uses the checked full-text stub
    * - ``attest_pcr_value_bytes``
      - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
      - One arbitrary hex pair at any of 32 positions; any checked byte
@@ -75,15 +80,31 @@ harness's stated bound. The harnesses live beside that code under
        leaves the other bytes zero
    * - ``attest_pcr_cstr_full``
      - ``cstr()`` of :src:`rust/src/text.rs`
-     - Every 32-byte digest, with an independent case choice for each
-       of its 64 hex digits
-     - The real scan returns exactly the 64 digits
+     - Any 65-byte field with no NUL in its first 64 bytes and a NUL
+       at byte 64
+     - The real scan returns the first 64 bytes
    * - ``attest_pcr_full_digest``
      - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
      - Every 32-byte digest, with an independent case choice for each
-       of its 64 hex digits
-     - With the scan stubbed to the separately checked result, the
-       real decoder stores all 32 exact bytes at index zero
+       of its 64 hex digits; any initial present-PCR mark
+     - With the checked scan stub, the real decoder stores all 32 exact
+       bytes at index zero and sets its mark
+   * - ``attest_pcr_arbitrary_nonzero``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every 64-byte field with no NUL, including non-hex bytes
+     - The real decoder accepts exactly the fields admitted by the
+       independent Lean-cited digit model; it sets the mark only on
+       success and writes the modeled byte at any selected position
+   * - ``attest_pcr_cstr_nul``
+     - ``cstr()`` of :src:`rust/src/text.rs`
+     - Any 65-byte field with a NUL at any position before byte 64
+     - The real scan returns a prefix shorter than 64 bytes
+   * - ``attest_pcr_arbitrary_nul``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Any 65-byte field with a NUL before byte 64; the scan stub may
+       return any prefix shorter than 64 bytes
+     - The real decoder rejects the short prefix without writing the
+       output or changing the present-PCR mark
    * - ``attest_pcr_bad_digit``
      - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
      - A non-hex ``g`` at any of the 64 digit positions
@@ -792,16 +813,19 @@ The differences from the former C proofs are explicit:
   The new parser proofs do not model TPM or event-log operations; the
   Lean replay model still requires a bridge to production Rust.
 * The PCR value proofs split index selection from hex decoding to
-  stay within Kani's 6 GiB limit. ``attest_pcr_full_digest`` checks
-  all 32 digest bytes and all choices of uppercase or lowercase hex
-  letters at index zero. ``attest_pcr_cstr_full`` checks the real
-  C-string scan on the same input shape; the decoder proof uses its
-  result as a stub. ``attest_pcr_mark_and_isolation`` checks every
-  index and another slot, with a successful decoder stub. A single
-  query combining every index with all arbitrary digits remains open.
-  The refusal proofs check any invalid index, one non-hex character
-  at any digit position and every other length in the 65-byte field.
-  Generic hex proofs check other invalid characters at shorter bounds.
+  stay within Kani's 6 GiB limit. The real decoder checks every index
+  with a fixed valid value, and every arbitrary non-NUL 64-byte field
+  at index zero. A separate real C-string proof shows that any NUL in
+  the field yields a short prefix; the decoder then refuses any short
+  prefix without writing or setting the mark. The mark and isolation
+  proof checks every index with a decoder stub that can return either
+  result and any output bytes. That stub deliberately admits more
+  behavior than the real decoder; no verified contract links them yet.
+  The full digest proof checks all 32 output bytes and independent case
+  choices at index zero. A single query combining every index with
+  arbitrary bytes and the real C-string scan remains open. The older
+  bad-digit proof checks only ``g`` at each position, while the new
+  arbitrary-byte proofs include the other bytes, including NUL.
 * Pin path construction still has no full Kani harness. The pin path
   proofs cover slice construction, not allocation and file-system
   calls around it.

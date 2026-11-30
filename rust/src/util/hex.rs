@@ -85,6 +85,8 @@ pub(crate) fn decode_sha256_digest(digest: &[u8]) -> Result<[u8; 32], c_int> {
 #[cfg(kani)]
 #[path = "hex/kani.rs"]
 mod proofs;
+#[cfg(kani)]
+pub(crate) use proofs::model_value;
 #[cfg(test)]
 mod tests;
 

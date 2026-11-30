@@ -6,7 +6,7 @@ use super::{
     parse_pcrs, record_word, store_pcr_value,
 };
 use crate::errno::EINVAL;
-use crate::util::hex::decode;
+use crate::util::hex::{decode, model_value};
 use core::ffi::c_int;
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicUsize, Ordering};
 
@@ -39,8 +39,7 @@ fn attest_pcr_bad_index() {
     kani::assume(!(0..24).contains(&index));
     let mut have: u32 = kani::any();
     let had = have;
-    let mut value = [0u8; 65];
-    value[..64].fill(b'0');
+    let value: [u8; 65] = kani::any();
     let mut pcrs = [[0u8; 32]; 24];
 
     assert_eq!(
@@ -52,18 +51,32 @@ fn attest_pcr_bad_index() {
     kani::cover!(index >= 24);
 }
 
-// Model a successful decoder so the index and mark can vary without
-// unfolding hex parsing for every possible PCR slot.
-fn pcr_decode_success(_: &[u8], out: &mut [u8]) -> bool {
-    out.fill(0x5a);
-    true
+// Model any decoder result and output. A failed decode may have written
+// a prefix, so the sampled output byte is arbitrary even on failure.
+static PCR_DECODE_CALLS: AtomicUsize = AtomicUsize::new(0);
+static PCR_DECODE_OUT_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static PCR_DECODE_OK: AtomicBool = AtomicBool::new(false);
+static PCR_DECODE_AT: AtomicUsize = AtomicUsize::new(0);
+static PCR_DECODE_BYTE: AtomicU8 = AtomicU8::new(0);
+
+fn pcr_decode_any(_: &[u8], out: &mut [u8]) -> bool {
+    assert_eq!(PCR_DECODE_CALLS.fetch_add(1, Ordering::SeqCst), 0);
+    assert_eq!(out.len(), 32);
+    PCR_DECODE_OUT_PTR.store(out.as_mut_ptr(), Ordering::SeqCst);
+    let bytes: [u8; 32] = kani::any();
+    out.copy_from_slice(&bytes);
+    let at = PCR_DECODE_AT.load(Ordering::SeqCst);
+    PCR_DECODE_BYTE.store(bytes[at], Ordering::SeqCst);
+    let ok: bool = kani::any();
+    PCR_DECODE_OK.store(ok, Ordering::SeqCst);
+    ok
 }
 
-// An arbitrary other slot and byte keep their old value, while the
-// selected slot and mark change after decoding succeeds.
+// Check all valid indexes with either decoder result, including partial
+// output on failure. The selected output pointer must be pcrs[index].
 #[kani::proof]
 #[kani::unwind(36)]
-#[kani::stub(hex_into, pcr_decode_success)]
+#[kani::stub(hex_into, pcr_decode_any)]
 fn attest_pcr_mark_and_isolation() {
     let index: u8 = kani::any();
     let other: u8 = kani::any();
@@ -79,26 +92,26 @@ fn attest_pcr_mark_and_isolation() {
     value[..64].fill(b'0');
     let other_was: u8 = kani::any();
     pcrs[o][at] = other_was;
+    PCR_DECODE_CALLS.store(0, Ordering::SeqCst);
+    PCR_DECODE_OUT_PTR.store(core::ptr::null_mut(), Ordering::SeqCst);
+    PCR_DECODE_AT.store(at, Ordering::SeqCst);
 
+    let actual = store_pcr_value(i64::from(index), &value, &mut have, &mut pcrs);
+    assert_eq!(PCR_DECODE_CALLS.load(Ordering::SeqCst), 1);
     assert_eq!(
-        store_pcr_value(i64::from(index), &value, &mut have, &mut pcrs),
-        Ok(())
+        PCR_DECODE_OUT_PTR.load(Ordering::SeqCst),
+        pcrs[i].as_mut_ptr()
     );
-    assert_eq!(have, had | (1u32 << index));
-    assert_eq!(pcrs[i][at], 0x5a);
+    let ok = PCR_DECODE_OK.load(Ordering::SeqCst);
+    assert_eq!(actual, if ok { Ok(()) } else { Err(-EINVAL) });
+    assert_eq!(have, if ok { had | (1u32 << index) } else { had });
+    assert_eq!(pcrs[i][at], PCR_DECODE_BYTE.load(Ordering::SeqCst));
     assert_eq!(pcrs[o][at], other_was);
-    kani::cover!(index == 0);
-    kani::cover!(index == 23);
+    kani::cover!(ok && index == 0);
+    kani::cover!(!ok && index == 5 && had & (1u32 << index) == 0);
+    kani::cover!(ok && index == 23);
+    kani::cover!(!ok && index == 23);
     kani::cover!(other_was != 0);
-}
-
-fn pcr_digit_value(c: u8) -> u8 {
-    match c {
-        b'0'..=b'9' => c - b'0',
-        b'a'..=b'f' => c - b'a' + 10,
-        b'A'..=b'F' => c - b'A' + 10,
-        _ => unreachable!("the proof admits only hex digits"),
-    }
 }
 
 // The value proof uses this shorter view. Check it against the real
@@ -106,7 +119,42 @@ fn pcr_digit_value(c: u8) -> u8 {
 fn pcr_fixed_text(buf: &[u8]) -> &[u8] {
     assert_eq!(buf.len(), 65);
     assert_eq!(buf[64], 0);
+    assert!(
+        buf[..64]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|pair| pair[0] != 0 && pair[1] != 0)
+    );
     &buf[..64]
+}
+
+// Decode a real, fixed 64-digit digest at every valid index. This
+// separates slot selection from the arbitrary-digit decoder proof.
+#[kani::proof]
+#[kani::unwind(34)]
+#[kani::stub(cstr, pcr_fixed_text)]
+fn attest_pcr_real_each_index() {
+    let index: u8 = kani::any();
+    let other: u8 = kani::any();
+    kani::assume(index < 24 && other < 24 && other != index);
+    let i = usize::from(index);
+    let o = usize::from(other);
+    let mut value = [b'a'; 65];
+    value[64] = 0;
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(
+        store_pcr_value(i64::from(index), &value, &mut have, &mut pcrs),
+        Ok(())
+    );
+    assert_eq!(have, had | (1u32 << index));
+    assert_eq!(pcrs[i], [0xaa; 32]);
+    assert_eq!(pcrs[o], [0u8; 32]);
+    kani::cover!(index == 0);
+    kani::cover!(index == 23);
 }
 
 // Every byte position can hold an arbitrary valid pair of hex digits.
@@ -132,7 +180,7 @@ fn attest_pcr_value_bytes() {
 
     assert_eq!(store_pcr_value(0, &value, &mut have, &mut pcrs), Ok(()));
     let expected = if changed == checked {
-        (pcr_digit_value(high) << 4) | pcr_digit_value(low)
+        (model_value(high).unwrap_or(0) << 4) | model_value(low).unwrap_or(0)
     } else {
         0
     };
@@ -166,13 +214,13 @@ fn pcr_encoded_digest(expected: &[u8; 32], upper_bits: u64) -> [u8; 65] {
 #[kani::proof]
 #[kani::unwind(70)]
 fn attest_pcr_cstr_full() {
-    let expected: [u8; 32] = kani::any();
-    let upper_bits: u64 = kani::any();
-    let value = pcr_encoded_digest(&expected, upper_bits);
+    let mut value: [u8; 65] = kani::any();
+    value[64] = 0;
+    kani::assume(value[..64].iter().all(|&c| c != 0));
     let text = cstr(&value);
     assert_eq!(text.len(), 64);
     assert!(core::ptr::eq(text.as_ptr(), value.as_ptr()));
-    kani::cover!(expected[0] == 0xff && upper_bits & 1 != 0);
+    kani::cover!(value[0] == b'g');
 }
 
 #[kani::proof]
@@ -182,13 +230,94 @@ fn attest_pcr_full_digest() {
     let expected: [u8; 32] = kani::any();
     let upper_bits: u64 = kani::any();
     let value = pcr_encoded_digest(&expected, upper_bits);
-    let mut have = 0u32;
+    let mut have: u32 = kani::any();
+    let had = have;
     let mut pcrs = [[0u8; 32]; 24];
 
     assert_eq!(store_pcr_value(0, &value, &mut have, &mut pcrs), Ok(()));
     assert_eq!(pcrs[0], expected);
-    assert_eq!(have, 1);
+    assert_eq!(have, had | 1);
     kani::cover!(expected[0] == 0xff && upper_bits & 1 != 0);
+}
+
+// The 64 digits are all arbitrary non-NUL bytes. The independent hex
+// model determines whether the real decoder must accept or refuse them.
+#[kani::proof]
+#[kani::unwind(70)]
+#[kani::stub(cstr, pcr_fixed_text)]
+fn attest_pcr_arbitrary_nonzero() {
+    let mut value: [u8; 65] = kani::any();
+    value[64] = 0;
+    kani::assume(value[..64].iter().all(|&c| c != 0));
+    let checked: u8 = kani::any();
+    kani::assume(checked < 32);
+    let valid = value[..64].iter().all(|&c| model_value(c).is_some());
+    let mut have = 0u32;
+    let mut pcrs = [[0u8; 32]; 24];
+
+    let actual = store_pcr_value(0, &value, &mut have, &mut pcrs);
+    assert_eq!(actual.is_ok(), valid);
+    assert_eq!(have, if valid { 1 } else { 0 });
+    if valid {
+        let at = usize::from(checked);
+        let high = model_value(value[2 * at]).unwrap_or(0);
+        let low = model_value(value[2 * at + 1]).unwrap_or(0);
+        assert_eq!(pcrs[0][at], high * 16 + low);
+    }
+    kani::cover!(valid);
+    kani::cover!(!valid && value[0] == b'g');
+}
+
+// A NUL at any position makes the real C-string scan return fewer
+// than 64 bytes, even when all the other bytes are arbitrary.
+#[kani::proof]
+#[kani::unwind(70)]
+fn attest_pcr_cstr_nul() {
+    let at: u8 = kani::any();
+    kani::assume(at < 64);
+    let mut value: [u8; 65] = kani::any();
+    value[usize::from(at)] = 0;
+    value[64] = 0;
+
+    let text = cstr(&value);
+    assert!(text.len() < 64);
+    assert!(core::ptr::eq(text.as_ptr(), value.as_ptr()));
+    kani::cover!(at == 0);
+    kani::cover!(at == 63);
+}
+
+// The scan proof above makes every short prefix a sound over-approximation
+// of C-string text containing a NUL in the first 64 bytes.
+fn pcr_short_text(buf: &[u8]) -> &[u8] {
+    assert_eq!(buf.len(), 65);
+    assert_eq!(buf[64], 0);
+    let len: u8 = kani::any();
+    kani::assume(len < 64);
+    &buf[..usize::from(len)]
+}
+
+// A short C string makes the decoder reject before changing the output.
+#[kani::proof]
+#[kani::unwind(34)]
+#[kani::stub(cstr, pcr_short_text)]
+fn attest_pcr_arbitrary_nul() {
+    let at: u8 = kani::any();
+    kani::assume(at < 64);
+    let mut value: [u8; 65] = kani::any();
+    value[usize::from(at)] = 0;
+    value[64] = 0;
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(
+        store_pcr_value(0, &value, &mut have, &mut pcrs),
+        Err(-EINVAL)
+    );
+    assert_eq!(have, had);
+    assert_eq!(pcrs[0], [0u8; 32]);
+    kani::cover!(at == 0);
+    kani::cover!(at == 63);
 }
 
 #[kani::proof]

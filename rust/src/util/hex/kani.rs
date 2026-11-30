@@ -47,7 +47,7 @@ const fn digit_values() -> [u8; 256] {
 
 const DIGIT_VALUES: [u8; 256] = digit_values();
 
-pub(super) fn model_value(c: u8) -> Option<u8> {
+pub(crate) fn model_value(c: u8) -> Option<u8> {
     let value = DIGIT_VALUES[usize::from(c.to_ascii_lowercase())];
     (value != u8::MAX).then_some(value)
 }
