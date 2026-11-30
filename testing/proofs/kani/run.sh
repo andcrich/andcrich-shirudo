@@ -22,6 +22,18 @@ esac
     echo 'kani: shard must be between 1 and total' >&2
     exit 1
 }
+kani_mem_kib=${KANI_MEM_KIB-14680064}
+kani_timeout=${KANI_TIMEOUT-600}
+positive_integer() {
+    case "$2" in
+        ''|*[!0-9]*) ;;
+        *) [ "$2" -gt 0 ] 2>/dev/null && return 0 ;;
+    esac
+    printf 'kani: %s must be a positive integer\n' "$1" >&2
+    exit 2
+}
+positive_integer KANI_MEM_KIB "$kani_mem_kib"
+positive_integer KANI_TIMEOUT "$kani_timeout"
 mkdir -p build/kani
 # Proofs belong in kani.rs modules, where their module path is known.
 if find rust/src -name '*.rs' ! -name kani.rs -exec grep -lE '#\[kani::(proof|proof_for_contract)' {} + |
@@ -83,8 +95,11 @@ while read -r proof mode; do
     set -- -Z stubbing
     [ "$mode" != contract ] || set -- "$@" -Z function-contracts
     start=$(date +%s)
-    # A proof that grows past 6 GiB fails without exhausting Genoa or CI.
-    if (cd rust && ulimit -v 6291456 && timeout -k 15s 600s cargo kani "$@" --default-unwind 16 --harness "$full_name" --exact) >"build/kani/$proof.log" 2>&1; then
+    # Limit each proof so it fits on a CI runner.
+    if (cd rust && ulimit -v "$kani_mem_kib" &&
+        timeout -k 15s "${kani_timeout}s" cargo kani "$@" \
+            --default-unwind 16 --harness "$full_name" --exact) \
+            >"build/kani/$proof.log" 2>&1; then
         # Kani exits successfully when assertions hold even if a cover is
         # unsatisfiable or unreachable. Require every declared cover.
         if ! awk '

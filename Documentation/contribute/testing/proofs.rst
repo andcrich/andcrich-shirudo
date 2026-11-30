@@ -108,7 +108,9 @@ The ``Proofs`` workflow, :src:`.github/workflows/proofs.yml`, runs after
 every push to main, never on a pull request, so the run before you send
 a change is the only one it gets before it lands. Its ``Lean4`` job runs
 ``make proofs-lean4`` with the toolchain ``lean-toolchain`` names. The ``Kani`` job runs every
-listed Rust harness under a ten-minute, 6 GiB cap. Its
+listed Rust harness under a ten-minute, 14 GiB cap by default. Set
+``KANI_TIMEOUT`` in seconds and ``KANI_MEM_KIB`` in KiB to change the
+per-harness limits for a local run. Its
 ``CBMC`` job runs in eight shards: shard ``<k>`` takes every eighth proof
 of :src:`testing/proofs/cbmc/proofs.list` from the ``<k>``-th and runs
 each alone, under a cap of 6 GB and 60 minutes, so a proof you add has

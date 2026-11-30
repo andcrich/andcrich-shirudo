@@ -63,7 +63,7 @@ jobs:
   kani:
     name: Kani shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    # Seven proofs per shard at ten minutes each, plus install/build time.
+    # Four shards share the proof list; each job has three hours.
     timeout-minutes: 180
     strategy:
       fail-fast: false
