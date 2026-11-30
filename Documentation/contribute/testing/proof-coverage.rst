@@ -222,6 +222,15 @@ Strings, hex, paths, and file I/O
      - Pin-name slice helpers of :src:`rust/src/util/upatch.rs`
      - Names up to 4 bytes without a tilde
      - A name decodes back after encoding
+   * - ``upatch_policy_path_pattern``
+     - ``policy_path_valid()`` and ``policy_path_pattern()`` of
+       :src:`rust/src/util/upatch.rs`
+     - Every NUL-free path of up to 12 bytes that the policy path
+       validator accepts
+     - Returns the last component of the input exactly when the path
+       holds ``*`` or ``?``; otherwise returns none. Literal paths,
+       either wildcard alone, both together and nested paths are
+       reachable
    * - ``io_lines``
      - ``last_newline_end()`` of :src:`rust/src/util/io.rs`
      - Text up to 8 arbitrary bytes

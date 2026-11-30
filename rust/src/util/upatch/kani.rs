@@ -8,7 +8,7 @@ use super::{
     PROG_ENTRY, PROG_MAGIC, PROG_METADATA, PROG_VERSION, ProgSpec, ROLE_ATTACH, Specs,
     UPROBE_OFFSETS_MAX, UPROBE_PATH_MAX, UPROBE_TARGET, UPROBE_TARGETS, UprobeRecordLayout,
     kind_has_uprobe_target, kind_is_uprobe_single, name_from_pin_into, pin_name, pin_name_into,
-    uprobe_record_layout,
+    policy_path_pattern, policy_path_valid, uprobe_record_layout,
 };
 use crate::errno::EINVAL;
 
@@ -212,4 +212,52 @@ fn upatch_uprobe_record_one_contract() {
 #[kani::unwind(4)]
 fn upatch_uprobe_record_two_contract() {
     check_record_layout_contract::<226>();
+}
+
+// The upatch policy path rule is the last component when it holds a wildcard.
+#[kani::proof]
+fn upatch_policy_path_pattern() {
+    let bytes: [u8; 12] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(len <= 12);
+    let path = &bytes[..usize::from(len)];
+    kani::assume(!path.contains(&0));
+    if !policy_path_valid(path) {
+        return;
+    }
+
+    let mut last_slash = 0;
+    let mut slash_count = 0;
+    let mut has_star = false;
+    let mut has_question = false;
+    for (i, &byte) in path.iter().enumerate() {
+        if byte == b'/' {
+            last_slash = i;
+            slash_count += 1;
+        } else if byte == b'*' {
+            has_star = true;
+        } else if byte == b'?' {
+            has_question = true;
+        }
+    }
+
+    let actual = policy_path_pattern(path);
+    if has_star || has_question {
+        let expected = &path[last_slash + 1..];
+        match actual {
+            Some(pattern) => {
+                assert_eq!(pattern.len(), expected.len());
+                assert!(core::ptr::eq(pattern.as_ptr(), expected.as_ptr()));
+            }
+            None => assert!(false),
+        }
+    } else {
+        assert!(actual.is_none());
+    }
+
+    kani::cover!(!has_star && !has_question && actual.is_none());
+    kani::cover!(has_star && !has_question && actual.is_some());
+    kani::cover!(has_question && !has_star && actual.is_some());
+    kani::cover!(has_star && has_question && actual.is_some());
+    kani::cover!(slash_count >= 2 && (has_star || has_question) && actual.is_some());
 }

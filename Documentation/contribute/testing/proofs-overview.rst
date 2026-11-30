@@ -77,9 +77,10 @@ defines the valid UTF-8 sequences. Local function contracts define
 number parsing and range checks, text sanitizing, string and token
 operations, reversible hex and pin-name encodings, and bounded path
 construction. The :doc:`/reference/formats/beefile` defines ``*``
-and ``?`` for the last component of a policy path. The file I/O
-contract preserves complete lines and restores that boundary on
-modeled append failures.
+and ``?`` for the last component of a policy path. The upatch
+format requires the last component when it holds a wildcard.
+The file I/O contract preserves complete lines and restores
+that boundary on modeled append failures.
 
 The wildcard Kani harness evaluates that definition at each position
 of a pattern and a name, then compares it with the Rust matcher. Other

@@ -38,6 +38,7 @@ pin_name_decode
 pin_name_roundtrip
 upatch_uprobe_record_one_contract
 upatch_uprobe_record_two_contract
+upatch_policy_path_pattern
 io_lines
 io_append_text
 paths_key_file
