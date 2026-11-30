@@ -17,21 +17,22 @@ static void agent_path_is_its_jar(void)
 	EXPECT_EQ(java_agent_path("rasp", path, 8), -ENAMETOOLONG);
 }
 
+/* An agent whose archive could not be read is named without its property. */
 static void options_name_each_agent_in_order(void)
 {
 	static const char *const names[] = { "a", "b.c" };
+	static const char *const properties[] = { "shirudo.agent.a=00ff", NULL };
 	char out[256];
 	int len;
 
-	len = java_tool_options(names, 2, out, sizeof(out));
+	len = java_tool_options(names, properties, 2, out, sizeof(out));
 	EXPECT_STREQ(out, "JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }"
-		     "-javaagent:" JAVA_DIR
-		     "/a.jar -javaagent:" JAVA_DIR "/b.c.jar\"\n");
+		     "-javaagent:" JAVA_DIR "/a.jar=1:shirudo.agent.a=00ff"
+		     " -javaagent:" JAVA_DIR "/b.c.jar\"\n");
 	EXPECT_EQ(len, (int)strlen(out));
-	len = java_tool_options(names, 1, out, sizeof(out));
+	len = java_tool_options(names, properties, 1, out, sizeof(out));
 	EXPECT_STREQ(out, "JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }"
-		     "-javaagent:" JAVA_DIR
-		     "/a.jar\"\n");
+		     "-javaagent:" JAVA_DIR "/a.jar=1:shirudo.agent.a=00ff\"\n");
 	EXPECT_EQ(len, (int)strlen(out));
 }
 
@@ -39,13 +40,14 @@ static void options_name_each_agent_in_order(void)
 static void options_that_do_not_fit_are_refused(void)
 {
 	static const char *const names[] = { "a", "b" };
+	static const char *const properties[] = { "shirudo.agent.a=00", "shirudo.agent.b=01" };
 	char out[256];
 	int full;
 
-	full = java_tool_options(names, 2, out, sizeof(out));
+	full = java_tool_options(names, properties, 2, out, sizeof(out));
 	ASSERT_TRUE(full > 0);
-	EXPECT_EQ(java_tool_options(names, 2, out, (size_t)full), -E2BIG);
-	EXPECT_EQ(java_tool_options(names, 2, out, 4), -E2BIG);
+	EXPECT_EQ(java_tool_options(names, properties, 2, out, (size_t)full), -E2BIG);
+	EXPECT_EQ(java_tool_options(names, properties, 2, out, 4), -E2BIG);
 }
 
 static void agent_without_archive_is_not_loaded(void)

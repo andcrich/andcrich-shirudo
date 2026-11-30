@@ -131,7 +131,7 @@ test_expect_success 'the node pulls the tree and installs the agent' '
 
 test_expect_success 'a JVM a user manager starts refuses the crafted input by the guard' '
 	jvm &&
-	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$AGENT" "$W/jvm" &&
+	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$AGENT=1:shirudo\.agent\.$SHIELD=[0-9a-f]\{64\}" "$W/jvm" &&
 	grep -qx "badDecoder: refused by the guard" "$W/jvm" &&
 	grep -qx "status 0" "$W/jvm"
 '

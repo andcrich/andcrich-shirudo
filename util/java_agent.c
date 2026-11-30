@@ -16,7 +16,9 @@
 #include <shirudo/misc.h>
 #include <shirudo/string.h>
 
+#include "hex.h"
 #include "io.h"
+#include "jar.h"
 #include "java_agent.h"
 #include "malloc.h"
 #include "paths.h"
@@ -249,8 +251,19 @@ int java_agent_payload(const char *name,
 	return ret;
 }
 
-int java_tool_options(const char *const *names, size_t n, char *out,
-		      size_t cap)
+int java_agent_property(const char *name, const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],
+			char *buf, size_t cap)
+{
+	char hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
+
+	hex_encode(payload, UPATCH_PAYLOAD_HASH_LEN, hex);
+	if (strsprintf(buf, cap, JAVA_AGENT_PROPERTY "%s=%s", name, hex) < 0)
+		return -ENAMETOOLONG;
+	return 0;
+}
+
+int java_tool_options(const char *const *names, const char *const *properties, size_t n,
+		      char *out, size_t cap)
 {
 	size_t off = 0, i;
 	int w;
@@ -262,8 +275,14 @@ int java_tool_options(const char *const *names, size_t n, char *out,
 		return w;
 	off = (size_t)w;
 	for (i = 0; i < n; i++) {
-		w = strsprintf(out + off, cap - off, "%s-javaagent:%s/%s.jar",
-			       i ? " " : "", JAVA_DIR, names[i]);
+		w = strsprintf(out + off, cap - off, "%s-javaagent:%s/%s.jar", i ? " " : "",
+			       JAVA_DIR, names[i]);
+		if (w < 0)
+			return w;
+		off += (size_t)w;
+		if (!properties[i])
+			continue;
+		w = strsprintf(out + off, cap - off, "=%u:%s", JAR_AGENT_VERSION, properties[i]);
 		if (w < 0)
 			return w;
 		off += (size_t)w;
@@ -367,6 +386,8 @@ int java_agents_unbacked(int (*cb)(const char *name, void *ctx), void *ctx)
 
 struct java_agents {
 	char	**names;
+	/* Each agent's property, or NULL where its archive could not be read. */
+	char	**properties;
 	size_t	n;
 	size_t	cap;
 };
@@ -375,11 +396,28 @@ static void agents_free(struct java_agents *a)
 {
 	size_t i;
 
-	for (i = 0; i < a->n; i++)
+	for (i = 0; i < a->n; i++) {
 		xstrfree(a->names[i]);
+		xstrfree(a->properties[i]);
+	}
 	xfree(a->names, a->cap * sizeof(*a->names));
+	xfree(a->properties, a->cap * sizeof(*a->properties));
 	a->names = NULL;
+	a->properties = NULL;
 	a->n = 0;
+}
+
+static int agent_property(const char *name, const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],
+			  char **out)
+{
+	char property[JAVA_AGENT_PROPERTY_MAX];
+	int ret;
+
+	ret = java_agent_property(name, payload, property, sizeof(property));
+	if (ret)
+		return ret;
+	*out = xstrdup(property);
+	return *out ? 0 : -ENOMEM;
 }
 
 /*
@@ -398,8 +436,12 @@ static int agent_sync_one(struct java_agents *a, const char *file)
 	if (!name)
 		return -ENOMEM;
 	ret = upatch_name_valid(name) ? archived_java(name, &u) : 0;
-	if (ret == 1)
+	if (ret == 1) {
+		ret = agent_property(name, u.hdr.payload_sha256, &a->properties[a->n]);
 		upatch_close(&u);
+		if (!ret)
+			ret = 1;
+	}
 	if (ret) {
 		a->names[a->n++] = name;
 		return min(ret, 0);
@@ -420,6 +462,7 @@ static int agents_installed(struct java_agents *a, int *jar_err)
 	int n, i, err;
 
 	a->names = NULL;
+	a->properties = NULL;
 	a->cap = 0;
 	a->n = 0;
 	*jar_err = 0;
@@ -428,14 +471,18 @@ static int agents_installed(struct java_agents *a, int *jar_err)
 		return errno == ENOENT ? 0 : -errno;
 	a->cap = (size_t)n + 1;
 	a->names = xcalloc(a->cap, sizeof(*a->names));
+	a->properties = xcalloc(a->cap, sizeof(*a->properties));
 	for (i = 0; i < n; i++) {
-		err = a->names ? agent_sync_one(a, ents[i]->d_name) : -ENOMEM;
+		err = a->names && a->properties ? agent_sync_one(a, ents[i]->d_name) : -ENOMEM;
 		if (err && !*jar_err)
 			*jar_err = err;
 		libc_free(ents[i]);
 	}
 	libc_free(ents);
-	return a->names ? 0 : -ENOMEM;
+	if (a->names && a->properties)
+		return 0;
+	agents_free(a);
+	return -ENOMEM;
 }
 
 static bool options_current(const char *want, size_t len)
@@ -472,8 +519,8 @@ static int write_options(const struct java_agents *a)
 	buf = xmalloc(JAVA_OPTIONS_MAX);
 	if (!buf)
 		return -ENOMEM;
-	len = java_tool_options((const char *const *)a->names, a->n, buf,
-				JAVA_OPTIONS_MAX);
+	len = java_tool_options((const char *const *)a->names,
+				(const char *const *)a->properties, a->n, buf, JAVA_OPTIONS_MAX);
 	ret = min(len, 0);
 	if (!ret && !options_current(buf, (size_t)len)) {
 		ret = env_dir_prepare();

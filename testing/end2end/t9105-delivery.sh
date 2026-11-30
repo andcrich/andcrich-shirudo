@@ -28,6 +28,9 @@ PIN_CVE=/run/shirudo/bpffs/upatches/$CVE/link
 PROBE=${SHIRUDO_TEST_FIXTURES_DIR:-}/cve-2026-31431-splice-probe.py
 OUT=/mnt/shirudo-out/end2end
 JAR=/run/shirudo-java/e2e-java.jar
+# The options shirudo hands the agent, as a pattern: their version, the
+# agent's property and its payload.
+PROPERTY='1:shirudo\.agent\.e2e-java=[0-9a-f]\{64\}'
 JAVA_USER=shirudo-e2e-java
 [ -s "$E2E/ca.pem" ] && [ -s "$E2E/nonce" ] ||
 	test_skip_all "no registry and collector: run make -C testing end2end"
@@ -128,7 +131,7 @@ fi
 
 test_expect_success 'the sync installs the Java agent and names it in JAVA_TOOL_OPTIONS' '
 	[ "$(stat -c %a "$JAR")" = 644 ] &&
-	grep -qxF "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR\"" \
+	grep -qx "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR=$PROPERTY\"" \
 		/run/environment.d/shirudo.conf
 '
 
@@ -140,12 +143,12 @@ test_expect_success 'a JVM a user manager starts loads the agent from the sealed
 	systemctl start "user@$(id -u "$JAVA_USER").service" &&
 	as_java_user systemctl --user show-environment \
 		>"$OUT/java-user-environment" &&
-	grep -qx "JAVA_TOOL_OPTIONS=-javaagent:$JAR" "$OUT/java-user-environment" &&
+	grep -qx "JAVA_TOOL_OPTIONS=-javaagent:$JAR=$PROPERTY" "$OUT/java-user-environment" &&
 	java_unit &&
 	as_java_user systemctl --user daemon-reload &&
 	as_java_user systemctl --user start shirudo-e2e-java.service &&
 	cp "/home/$JAVA_USER/java-version.out" "$OUT/java-version.out" &&
-	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$JAR" \
+	grep -qx "Picked up JAVA_TOOL_OPTIONS: -javaagent:$JAR=$PROPERTY" \
 		"$OUT/java-version.out" &&
 	grep -qx "shirudo-e2e-agent: premain from $JAR" "$OUT/java-version.out"
 '

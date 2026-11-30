@@ -60,8 +60,9 @@ assert u and u[0][\"loaded\"] and u[0][\"payload_type\"] == \"java\", u
 "
 '
 
-test_expect_success 'JAVA_TOOL_OPTIONS names the agent' '
-	grep -qxF "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR\"" "$ENV_FILE" &&
+test_expect_success 'JAVA_TOOL_OPTIONS names the agent and hands it its property' '
+	payload=$("$SHIRUDO_BIN" upatch info "$LOAD" --json | report_field payload_sha256) &&
+	grep -qxF "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR=1:shirudo.agent.$NAME=$payload\"" "$ENV_FILE" &&
 	[ "$(stat -c %a "$ENV_FILE")" = 644 ] &&
 	[ "$(stat -c %a /run/environment.d)" = 755 ]
 '

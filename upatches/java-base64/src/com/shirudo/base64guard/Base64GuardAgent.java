@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 package com.shirudo.base64guard;
 
+import com.shirudo.agent.v1.Runner;
 import com.sun.tools.attach.VirtualMachine;
 import java.io.File;
 import java.lang.classfile.ClassFile;
@@ -29,6 +30,12 @@ import java.util.jar.JarFile;
  * AVX-512 tail-underflow input shape before the vulnerable stub writes out of
  * bounds. Uses only the public Class-File API (no third-party deps). Applies at
  * JVM start through -javaagent (premain) and by dynamic attach (agentmain).
+ *
+ * shirudo hands it the options "1:<property>=<payload>". Runner checks their
+ * version, runs the install and sets that system property once the guard is
+ * in, which tells shirudo that this JVM has the agent and from which upatch.
+ * Options of another version are refused: a JVM that starts with them starts
+ * without the guard, and an attach fails.
  */
 public final class Base64GuardAgent {
     private static final String TARGET = "java/util/Base64$Decoder";
@@ -65,12 +72,12 @@ public final class Base64GuardAgent {
 
     /** -javaagent entry: applies the guard as the JVM starts. */
     public static void premain(String args, Instrumentation instrumentation) throws Exception {
-        install(instrumentation);
+        Runner.premain("java-base64", args, () -> install(instrumentation));
     }
 
     /** Dynamic-attach entry: applies the guard to a running JVM. */
     public static void agentmain(String args, Instrumentation instrumentation) throws Exception {
-        install(instrumentation);
+        Runner.agentmain(args, () -> install(instrumentation));
     }
 
     private static synchronized void install(Instrumentation instrumentation) throws Exception {
