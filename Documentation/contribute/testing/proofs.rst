@@ -8,33 +8,13 @@
 Prove code with CBMC, Kani and Lean 4
 =====================================
 
-A test checks the inputs someone thought of, and a fuzz target the ones it
-happens to find. shirudo's proofs check all of them, in three ways that
-complement each other:
-
-- `CBMC <https://www.cprover.org/cbmc/>`_ proves properties of the C
-  itself. The proofs under :src:`testing/proofs/cbmc/` turn shirudo's C
-  and a harness into a formula and ask a SAT solver for an input that
-  breaks a property; when none exists, the property holds for every input
-  within the harness's bounds.
-- `Kani <https://model-checking.github.io/kani/>`_ checks the Rust
-  implementation against bounded input contracts. Its harnesses live
-  beside the code and are built only with ``cfg(kani)``.
-- `Lean 4 <https://lean-lang.org/>`_ proves properties of a model of an
-  algorithm. The proofs under :src:`testing/proofs/lean4/` state the
-  algorithm in Lean and prove it meets its specification for every input,
-  of any length, without a bound. Lean reads neither implementation. A
-  Kani or CBMC comparison proof can link the model to production code
-  within its stated bound.
-
-A bounded proof checks the production function for all inputs inside
-its stated bound. CBMC checks C memory access and arithmetic. Kani checks
-Rust panics and the assertions in its harness, including checks around
-unsafe code where a harness reaches it. The harness states the expected
-behavior, such as the exact values a parser accepts and returns. A
-modelled file, TPM or network call proves only the model; integration
-tests cover the real boundary. :doc:`proof-coverage` gives each input
-bound and records where a model is used.
+:doc:`proofs-overview` explains what CBMC, Kani and Lean 4 prove,
+where their specifications come from and how validation is recorded.
+The steps below show how to run the proofs and add a harness or model
+when code changes. A bounded harness calls production code with
+symbolic inputs and asserts its expected behavior. A Lean model states
+an algorithm or protocol and proves its properties for every input
+under its assumptions.
 
 Before you begin
 ----------------

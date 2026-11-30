@@ -5,17 +5,44 @@ description: Runs, writes and debugs shirudo proofs: CBMC for bounded C properti
 
 # Proofs
 
-`Documentation/contribute/testing/proofs.rst` explains the commands, and
-`Documentation/contribute/testing/proof-coverage.rst` lists each proof,
-its bound and the source files without one. When code a proof covers
-changes, update the proof in the same commit and run it. A new source
-file gets a proof or an entry under "Files without a proof"; the docs
-check rejects a file listed in both places or neither.
+`Documentation/contribute/testing/proofs.rst` is the how-to, and
+`Documentation/contribute/testing/proof-coverage.rst` lists each proof's
+property, bound and assumptions and what no proof covers yet. Update
+"How the proofs connect" when a Kani or CBMC interface check it names
+changes. The Lean tables' "Follows the code" column names bounded
+comparisons and the steps checked by review.
+
+`Documentation/contribute/testing/proofs-overview.rst` lists Proof
+coverage before the how-to. Its "Specifications" groups match the
+Kani, retained CBMC and Lean subsection names and order. Use the same
+headings where a corresponding proof group exists. Give the headings
+explicit labels and use Sphinx `:ref:` links in both directions between
+each specification and its coverage tables, and between matching Kani,
+CBMC and Lean tables.
+
+Name the source of each group's properties: a standard or system
+interface, a shirudo format or protocol requirement, or a local
+contract, including any stated in a harness assertion. Keep one
+sentence per group on how those rules become Kani or CBMC assertions,
+or Lean definitions and theorems. Keep per-proof properties, bounds and
+assumptions in Proof coverage. Distinguish model assumptions from
+requirements. Update the overview when a group's scope, sources or
+formal properties change. A change to a specification invalidates its
+recorded human validation.
+
+When code a proof covers changes, update the harness or Lean model in
+the same commit and run it. Kani harnesses live beside Rust code under
+`#[cfg(kani)]`; `git grep -n '<function>' rust/src` finds callers and
+proofs. The two retained C harnesses live in `testing/proofs/cbmc/`.
+A new source file gets a proof or an entry under "Files without a
+proof"; the docs check rejects a file listed in both places or
+neither. Update the coverage row and the overview when a group's
+scope, source or formal property changes.
 
 ## Choose the prover
 
-CBMC checks the remaining C within a bound. Kani checks production Rust
-within a bound. Lean 4 proves a model of an algorithm for every input,
+CBMC checks the unbuilt C pin-name header within a bound. Kani checks
+production Rust within a bound. Lean 4 proves a model of an algorithm for every input,
 without reading either implementation. Link a model to Rust with a Kani
 comparison proof, or to C with a CBMC comparison proof, where practical.
 The coverage page states when correspondence is checked by review alone.

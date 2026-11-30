@@ -12,7 +12,9 @@ This page lists the CBMC proofs under :src:`testing/proofs/cbmc/`, the
 Kani proofs beside their Rust code, and the Lean 4 proofs under
 :src:`testing/proofs/lean4/`, what each one proves and
 for which inputs, the source files no proof reads and the parsers no
-proof covers yet. :doc:`proofs` explains how to run and write them. CI
+proof covers yet. The :ref:`Specifications <existing-proof-specifications>`
+section explains where the properties come from. :doc:`proofs`
+explains how to run and write them. CI
 runs every proof after a push to main but the CBMC proofs
 :src:`testing/proofs/cbmc/ci-skip.list` names, which take hours each:
 only a run a developer starts checks those.
@@ -50,7 +52,9 @@ harness's stated bound. The harnesses live beside that code under
 Strings, hex, paths, and file I/O
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-strings>` :ref:`→ CBMC proof coverage <cbmc-coverage-strings>` :ref:`→ Lean 4 proof coverage <lean-coverage-strings>`
 
 .. list-table::
    :header-rows: 1
@@ -231,7 +235,9 @@ See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
 Packages, archives, and Beefiles
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Lean 4 proof coverage <lean-coverage-packages>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-packages>` :ref:`→ Lean 4 proof coverage <lean-coverage-packages>`
 
 .. list-table::
    :header-rows: 1
@@ -532,8 +538,14 @@ See :ref:`Lean 4 proof coverage <lean-coverage-packages>`.
      - Refuses all eight with ``-EEXIST`` and counts none; both the
        name and child cases are reachable
 
+.. _kani-coverage-registry:
+
 Registry, index, and package state
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-registry>`
 
 .. list-table::
    :header-rows: 1
@@ -607,7 +619,9 @@ Registry, index, and package state
 Package tree
 ~~~~~~~~~~~~
 
-See :ref:`Lean 4 proof coverage <lean-coverage-package-tree>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-package-tree>` :ref:`→ Lean 4 proof coverage <lean-coverage-package-tree>`
 
 .. list-table::
    :header-rows: 1
@@ -630,7 +644,9 @@ See :ref:`Lean 4 proof coverage <lean-coverage-package-tree>`.
 Attestation, event logs, and TPM
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Lean 4 proof coverage <lean-coverage-attestation>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-attestation>` :ref:`→ Lean 4 proof coverage <lean-coverage-attestation>`
 
 .. list-table::
    :header-rows: 1
@@ -958,7 +974,9 @@ or shorter, and "lengths 0 to 6" every input of each of those lengths.
 Strings, hex, paths, and file I/O
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-strings>` :ref:`→ Kani proof coverage <kani-coverage-strings>` :ref:`→ Lean 4 proof coverage <lean-coverage-strings>`
 
 .. list-table::
    :header-rows: 1
@@ -979,6 +997,8 @@ See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
      - Up to 8 bytes, buffers up to 18
      - The result and the string of the Lean model ``Shirudo.PinName``
 
+.. _lean-proof-coverage:
+
 Lean 4 proofs
 -------------
 
@@ -990,9 +1010,9 @@ the model follows production code.
 Strings, hex, paths, and file I/O
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Kani proof coverage <kani-coverage-strings>`.
+.. rst-class:: section-link
 
-See :ref:`CBMC proof coverage <cbmc-coverage-strings>`.
+:ref:`→ specifications <specifications-strings>` :ref:`→ Kani proof coverage <kani-coverage-strings>` :ref:`→ CBMC proof coverage <cbmc-coverage-strings>`
 
 .. list-table::
    :header-rows: 1
@@ -1041,6 +1061,10 @@ See :ref:`CBMC proof coverage <cbmc-coverage-strings>`.
 JSON
 ~~~~
 
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-json>`
+
 .. list-table::
    :header-rows: 1
    :widths: 22 30 26 22
@@ -1070,7 +1094,9 @@ JSON
 Packages, archives, and Beefiles
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Kani proof coverage <kani-coverage-packages>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-packages>` :ref:`→ Kani proof coverage <kani-coverage-packages>`
 
 .. list-table::
    :header-rows: 1
@@ -1122,7 +1148,9 @@ See :ref:`Kani proof coverage <kani-coverage-packages>`.
 Package tree
 ~~~~~~~~~~~~
 
-See :ref:`Kani proof coverage <kani-coverage-package-tree>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-package-tree>` :ref:`→ Kani proof coverage <kani-coverage-package-tree>`
 
 .. list-table::
    :header-rows: 1
@@ -1201,7 +1229,9 @@ See :ref:`Kani proof coverage <kani-coverage-package-tree>`.
 Attestation, event logs, and TPM
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`Kani proof coverage <kani-coverage-attestation>`.
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-attestation>` :ref:`→ Kani proof coverage <kani-coverage-attestation>`
 
 .. list-table::
    :header-rows: 1
@@ -1299,6 +1329,10 @@ See :ref:`Kani proof coverage <kani-coverage-attestation>`.
 Config activation and system inputs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-config>`
+
 .. list-table::
    :header-rows: 1
    :widths: 22 30 26 22
@@ -1337,6 +1371,10 @@ Config activation and system inputs
 
 Upatch format, metadata, and writers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-upatch>`
 
 .. list-table::
    :header-rows: 1
