@@ -636,7 +636,9 @@ and everything it signs, :src:`testing/vm/build-bundle-payload.sh` does
 in the build container: Ubuntu 26.04, the release the VMs run, with its
 OpenSSL 3.5, the static archives its ``libcrypto.a`` names, which
 :src:`.github/scripts/install-static-libcrypto-deps.sh` installs as it
-does in CI, and clang 23, so that it needs nothing of the host's
+does in CI, clang 23, and the JDK that compiles the Java agent of
+:src:`testing/fixtures/java-agent` with the class of
+:src:`upatches/java-agent`, so that it needs nothing of the host's
 toolchain and what it puts into a guest links against the guest's
 libraries. The image builds from :src:`testing/container/Containerfile` on
 first use, with network access, and is tagged ``shirudo-build:<hash>``

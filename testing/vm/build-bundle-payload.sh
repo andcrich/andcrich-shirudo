@@ -57,7 +57,9 @@ FIXTURE_WORK="$2"
 for dependency in \
 	"make:make:make" "cc:gcc:gcc" "python3:python3:python3" \
 	"openssl:openssl:openssl" "veritysetup:cryptsetup-bin:cryptsetup" \
-	"mkfs.ext4:e2fsprogs:e2fsprogs"; do
+	"mkfs.ext4:e2fsprogs:e2fsprogs" \
+	"javac:openjdk-25-jdk-headless:java-25-openjdk-devel" \
+	"jar:openjdk-25-jdk-headless:java-25-openjdk-devel"; do
 	IFS=: read -r command_name deb_package rpm_package <<<"$dependency"
 	require_command "$command_name" "$deb_package" "$rpm_package"
 done
@@ -687,7 +689,30 @@ PY
 }
 
 # The java-watch upatch of upatches/java-watch and its unload, and a Java
-# upatch of an agent that does nothing, whose jar is also a JVM to watch.
+# upatch of an agent that sets its property and does nothing else, whose
+# jar is also a JVM to watch.
+# idle_agent_jar JAR RELEASE: the agent of testing/fixtures/java-agent with
+# the class that runs every agent, as that release of it.
+idle_agent_jar()
+{
+	local jar="$1" release="$2"
+	local work="$FIXTURE_WORK/idle-agent"
+
+	if [[ ! -d "$work/classes" ]]; then
+		mkdir -p "$work/classes"
+		javac --release 11 -d "$work/classes" \
+			"$REPO_ROOT"/testing/fixtures/java-agent/shirudo/test/*.java \
+			"$REPO_ROOT"/upatches/java-agent/src/com/shirudo/agent/v1/*.java
+	fi
+	printf '%s\n' 'Premain-Class: shirudo.test.Idle' \
+		'Agent-Class: shirudo.test.Idle' \
+		'Shirudo-Agent-Version: 1' >"$work/manifest"
+	mkdir -p "$work/$release"
+	printf '%s\n' "$release" >"$work/$release/release"
+	jar --create --file "$jar" --manifest "$work/manifest" \
+		-C "$work/classes" . -C "$work/$release" release
+}
+
 build_java_watch_fixture()
 {
 	local builder="$REPO_ROOT/tools/shirudo-build/shirudo-build"
@@ -710,7 +735,7 @@ build_java_watch_fixture()
 		-o "$out/java-watch.unload.upatch" \
 		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
 
-	python3 -I "$REPO_ROOT/testing/fixtures/idle-agent.py" "$out/idle-agent.jar"
+	idle_agent_jar "$out/idle-agent.jar" 1
 	"$builder" "$out/idle-agent.jar" -o "$out/$agent.upatch" --name "$agent" \
 		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
 	payload="$("$REPO_ROOT/shirudo" upatch info "$out/$agent.upatch" --json |
