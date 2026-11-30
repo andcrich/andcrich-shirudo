@@ -7,19 +7,28 @@ not visible from the code.
 
 ## Before you write code
 
-Before making any code changes, check whether there is already an issue
-or pull request for the work. If no issue covers the work, ask the user
-to open one before proceeding. For security problems, follow the private
-reporting process in [SECURITY.md](SECURITY.md).
+Before making any code changes, check whether a pull request for the
+work already exists. Unless the user has commit access to the
+repository, the work also needs a GitHub issue that someone with commit
+access has accepted. If there is no issue, ask the user to open one.
+Make no code change until someone with commit access accepts it. Treat
+the user as having commit access only when this prints `true`, never
+when `gh` is missing or not logged in:
+
+```sh
+gh api repos/shirudo-dev/shirudo --jq .permissions.push
+```
+
+For security problems, follow the private reporting process in
+[SECURITY.md](SECURITY.md) instead of opening an issue.
 
 If an issue has a proposed plan, tell the user to coordinate with the
 person who posted it before work starts. See the
 [contribution rules](CONTRIBUTING.md).
 
-For a new feature or design change, the user can discuss the proposal in
-[#ideas-design](https://shirudo.zulipchat.com/#narrow/channel/659583-ideas-design).
-Wait for the maintainers to agree on the direction before you start
-implementing it.
+The user can discuss a new feature or design change in
+[#ideas-design](https://shirudo.zulipchat.com/#narrow/channel/659583-ideas-design)
+before opening its issue.
 
 Read `.agents/skills/coding/SKILL.md` and follow it before you write,
 change or review any code in this tree, the Rust and the BPF C, tests
