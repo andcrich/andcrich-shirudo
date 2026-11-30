@@ -427,13 +427,16 @@ annotate() {
 	fi
 }
 
-# Two BPF forms checkpatch does not know. A pointer into an arena carries
+# Three BPF forms checkpatch does not know. A pointer into an arena carries
 # the __arena address space, which checkpatch takes for an identifier and
-# the * after it for a multiplication; it becomes __user, an annotation
-# checkpatch parses. A BPF program names a kernel symbol or a kconfig value
-# with an extern __ksym or __kconfig declaration, which AVOID_EXTERNS
-# flags; such a declaration loses its extern, so the check stays on for
-# every other extern.
+# the * after it for a multiplication; it becomes __iomem, an annotation
+# checkpatch parses, and one as long, so that the lines continued under an
+# open parenthesis stay aligned with it. A BPF program names a kernel symbol
+# or a kconfig value with an extern __ksym or __kconfig declaration, which
+# AVOID_EXTERNS flags; such a declaration loses its extern, so the check
+# stays on for every other extern. And checkpatch takes the (void) before a
+# __ksym for a cast with a space after it; the __ksym becomes __cold, an
+# attribute it knows and as long.
 bpf_idioms() {
 	perl -ne '
 	sub flush {
@@ -455,7 +458,10 @@ bpf_idioms() {
 		flush() if /;\s*$/;
 		next;
 	}
-	s/\b__arena\b/__user/g if /^[-+ ]/ && !/^(?:\+\+\+|---) /;
+	if (/^[-+ ]/ && !/^(?:\+\+\+|---) /) {
+		s/\b__arena\b/__iomem/g;
+		s/\(void\) __ksym\b/(void) __cold/g;
+	}
 	print;
 	END { flush() if $in }
 	'
