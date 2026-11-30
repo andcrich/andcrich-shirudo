@@ -45,8 +45,12 @@ harness's stated bound. The harnesses live beside that code under
 ``#[cfg(kani)]``. The project runs them with ``make -C testing kani``;
 :src:`testing/proofs/kani/proofs.list` names each one.
 
+.. _kani-coverage-strings:
+
 Strings, hex, paths, and file I/O
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
 
 .. list-table::
    :header-rows: 1
@@ -222,8 +226,12 @@ Strings, hex, paths, and file I/O
      - Joins the parts with at most one slash when capacity is exact;
        otherwise refuses without changing the output
 
+.. _kani-coverage-packages:
+
 Packages, archives, and Beefiles
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Lean 4 proof coverage <lean-coverage-packages>`.
 
 .. list-table::
    :header-rows: 1
@@ -594,8 +602,12 @@ Registry, index, and package state
      - The same stub outcomes through the public entry
      - Passes ``CHALLENGE_CAPS`` to every field step
 
+.. _kani-coverage-package-tree:
+
 Package tree
 ~~~~~~~~~~~~
+
+See :ref:`Lean 4 proof coverage <lean-coverage-package-tree>`.
 
 .. list-table::
    :header-rows: 1
@@ -613,8 +625,12 @@ Package tree
      - Returns the first matching pair or none, including duplicate
        keys and distinct keys whose first hash slot collides
 
+.. _kani-coverage-attestation:
+
 Attestation, event logs, and TPM
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Lean 4 proof coverage <lean-coverage-attestation>`.
 
 .. list-table::
    :header-rows: 1
@@ -937,8 +953,12 @@ the properties the tables list. "Every input" means every input of any
 length. A bound such as "up to 22 bytes" means every input of that length
 or shorter, and "lengths 0 to 6" every input of each of those lengths.
 
+.. _cbmc-coverage-strings:
+
 Strings, hex, paths, and file I/O
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Lean 4 proof coverage <lean-coverage-strings>`.
 
 .. list-table::
    :header-rows: 1
@@ -965,6 +985,15 @@ Lean 4 proofs
 Each proof holds for every input of the model; the last column says how
 the model follows production code.
 
+.. _lean-coverage-strings:
+
+Strings, hex, paths, and file I/O
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Kani proof coverage <kani-coverage-strings>`.
+
+See :ref:`CBMC proof coverage <cbmc-coverage-strings>`.
+
 .. list-table::
    :header-rows: 1
    :widths: 22 30 26 22
@@ -980,6 +1009,208 @@ the model follows production code.
      - ``max`` fits a ``__u64``
      - Kani comparison ``string_number_model`` covers inputs up to
        4 bytes
+   * - ``Shirudo.PinName``, ``upatch_bpffs_name()`` and
+       ``upatch_name_from_bpffs()`` of :src:`util/paths.h`
+     - ``decode_encode``: a name without ``~`` decodes back from its
+       encoding; ``dot_not_mem_encode``: an encoding holds no dot;
+       ``encode_injective``: no two names without ``~`` share a pin;
+       ``encode_decode``, ``tilde_not_mem_decode``: a pin name without a
+       dot that decodes is the encoding of a name without ``~``;
+       ``bpffsName_ok``, ``nameFromBpffs_ok``, ``pin_round_trip``: the
+       same through the buffers, ``-ENAMETOOLONG`` exactly where the C
+       refuses
+     - A C string is shorter than 2^63 bytes
+     - Kani ``pin_name_encode``, ``pin_name_decode`` and
+       ``pin_name_roundtrip`` compare the Rust slice helpers within
+       their stated bounds. CBMC ``paths-bpffs-name-model`` still
+       checks :src:`util/paths.h`, which no build includes.
+   * - ``Shirudo.Hex``, :src:`rust/src/util/hex.rs`
+     - ``decode_encode``, ``length_encode``, ``encode_lower``: an encoding
+       is lowercase hex twice its length that decodes back;
+       ``decode_spec``: ``decode()`` takes exactly ``2 * n`` hex
+       digits of either case, and its bytes encode back to them in
+       lowercase; ``decodeMax_spec``: ``decode_max()`` takes exactly
+       the even runs of at most ``2 * cap``; ``encode_injective``
+     - A string is shorter than ``SIZE_MAX``
+     - Kani comparisons ``hex_roundtrip``, ``hex_decode``,
+       ``hex_decode_max`` and ``hex_encode_model`` cover their
+       stated bounds; the C model went with ``util/hex.c``
+
+.. _lean-coverage-json:
+
+JSON
+~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
+   * - ``Shirudo.JsonString``, the strict ``put_string()`` that
+       ``json_str()`` calls and ``Cursor::string()`` of
+       :src:`rust/src/util/json/`
+     - ``read_write``: the reader returns exactly every string the writer
+       takes and stops at its closing quote; ``write_isSome``: the writer
+       takes exactly well-formed UTF-8 without NUL; ``write_string``: it
+       writes one ECMA-404 string in well-formed UTF-8, with no control
+       byte and no ``"`` or ``\`` outside an escape; ``readString_wf``:
+       whatever the reader returns, from any input, is well-formed UTF-8
+       without NUL
+     - The emitter has room; for ``read_write``, the string fits
+       ``JSON_MAX_STRING_BYTES`` and the buffer; well-formed UTF-8 is
+       Table 3-7, which the Rust core checks
+     - None since the port to Rust; the CBMC models went with
+       ``util/json.c``
+
+.. _lean-coverage-packages:
+
+Packages, archives, and Beefiles
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Kani proof coverage <kani-coverage-packages>`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
+   * - ``Shirudo.SemVer``, ``semver::compare()`` of
+       :src:`rust/src/util/bpm_package/`
+     - ``compareStrings_refl``, ``compareStrings_swap``,
+       ``compareStrings_trans``: a total order on strings of every
+       length; ``compareStrings_eq_iff``, ``compareStrings_invalid``,
+       ``compareStrings_valid``: equal exactly for the same version up to
+       build metadata, and for strings that are not SemVer for the same
+       bytes; ``numCmp_value`` and the other rules of SemVer 2.0.0
+       precedence
+     - None; numeric identifiers compare by value only without a leading
+       zero, which ``semverParse_wellFormed`` shows the parser ensures
+     - None since the port to Rust; the CBMC model went with
+       ``util/bpm_package.c``
+   * - ``Shirudo.ArchivePath``, ``archive_rel_ok()``,
+       ``package_member_name_ok()`` and the member checks of
+       ``extract()`` of :src:`rust/src/util/bpm_package/`
+     - ``relOk_iff``, ``relOk_plain``: the check takes exactly the relative
+       paths of plain components, with or without a final ``/``;
+       ``relOk_contained``: every name it takes, resolved below any
+       directory, leads strictly below it, as does each directory on the
+       way; ``memberNameOk_iff``: a member matches only as one plain
+       component, ``/`` and the member; ``extract_contained``: every
+       member extracted is a regular file or a directory strictly below
+       ``dest``, or ``dest`` itself
+     - Resolution as the kernel walks a path, ``.`` staying, ``..`` going
+       up and an empty component refused; the extraction's limits on
+       count, size and path length are left out
+     - Kani compares ``archive_rel_ok()`` with a byte-position model
+       for names of 0 to 10 bytes and checks the member suffix rule
+       for names of 0 to 10 bytes and members of 0 to 3 bytes.
+       ``package_member_name_ok()`` composes those two checks and
+       ``archive_rel_ok(member)`` in that order; the composition
+       remains review-only. Direct combined proofs exceeded the 6 GiB
+       Kani limit. Extraction containment also rests on review; the
+       CBMC model of the two checks went with ``util/bpm_package.c``
+       in the port to Rust
+
+.. _lean-coverage-package-tree:
+
+Package tree
+~~~~~~~~~~~~
+
+See :ref:`Kani proof coverage <kani-coverage-package-tree>`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
+   * - ``Shirudo.TreeSync``, ``sync()`` and ``recover_pending()`` of
+       :src:`rust/src/builtin/bpm/tree.rs`
+     - ``generation_mono``, ``lastSeq_mono``, ``log_grows``: between any two
+       points of any history of syncs of signed publications, stops after
+       any write and reboots, the generation, the cursor and the tree
+       eventlog never go back; ``manifest_fixed``: at an equal generation
+       only the recorded manifest; ``older_refused``,
+       ``accepted_older_refused``: a publication older than one accepted
+       writes nothing; ``log_increasing``, ``measured_increasing``: each
+       operation applied at most once, in increasing order, in the tree
+       eventlog and in this boot's records; ``recover_pending``,
+       ``measured_kept``, ``recover_settles``: after a stop between
+       ``pending.json`` and the commit, recovery appends the operation once,
+       exactly when it was measured or appended, and otherwise leaves the
+       cursor below it; nothing measured is lost; ``state_is_fold``,
+       ``replay_not_bad``: the state is the fold of the tree eventlog but
+       between an append and its commit; ``applied_signed``,
+       ``applied_consistent``: an applied operation is one of a signed
+       publication of the tree, and that of every one when the signer never
+       gives a number two operations; ``outcomes_cover``,
+       ``outcomes_fixed``, ``lastSeq_le_head``: the outcomes record has a
+       line for every operation from 1 to the cursor, in order, no line
+       at or below the cursor ever changes, and the cursor never passes
+       the head of the recorded publication. All of these hold across
+       segment boundaries, as a publication of any base is a sync;
+       ``walk_same_ops``: the segments of a walk, each recorded before
+       its operations, apply the operations of the tree taken as one
+       publication, in its order, with the same ``pending.json``,
+       register, tree eventlog and outcomes writes, and end at the same
+       cursor and projection root
+     - A sync that walks is one sync per segment: it leaves out only the
+       state each segment but the last writes at its end, which the next
+       segment's record overwrites with the same cursor and root, and
+       its cut keeps every line; the base and prefix checks are left out
+       of the model, as they only refuse more. A manifest digest names
+       one publication; the hash is injective on
+       (root, digest) and never 64 zeros; only sync writes the tree files,
+       each write whole, one sync at a time; the unlink of ``pending.json``
+       succeeds; an extend and its eventlog record are one write
+     - Review, ``TreePublication::parse()`` included; the CBMC harnesses
+       ``bpm-tree-follows`` of ``tree_publication_follows()`` and
+       ``bpm-tree-sync-model`` of the writes of a sync of up to two
+       operations went with ``util/bpm_tree.c`` in the port to Rust
+   * - ``Shirudo.TreeOverlap``, :src:`rust/src/util/bpm_tree_overlap.rs`
+       against ``selector_matches()`` of
+       :src:`rust/src/util/bpm_tree_state.rs`
+     - ``disjoint_sound``: no node matches two selectors that
+       ``selectors_disjoint()`` calls disjoint; ``covers_sound``: a
+       selector that ``selector_covers()`` says covers another matches
+       every node the other matches; ``addLive_false``: an add that
+       ``add_live()`` says is no longer live is followed by a delete of
+       the same upatch that matches every node the add matches;
+       ``prefixes_meet_iff``: two release prefixes take a common release
+       exactly when one takes the other read as a release;
+       ``disjoint_comm``, ``covers_refl``: the order of two selectors
+       does not matter, and a selector covers itself
+     - One node for both selectors: its release, machine, build ID,
+       config values and labels are the same for the two matches, and
+       ``/proc/config.gz`` and ``/boot/config-<release>`` give an option
+       the same value; a match that returns an error is no answer
+     - Review; the CBMC harnesses of the publisher's checks and the
+       node's match went with ``util/bpm_tree_overlap.c`` and
+       ``util/bpm_tree_state.c`` in the port to Rust
+
+.. _lean-coverage-attestation:
+
+Attestation, event logs, and TPM
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See :ref:`Kani proof coverage <kani-coverage-attestation>`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
    * - ``Shirudo.Chain``, the register of :src:`rust/src/util/chain.rs`
      - ``register_injective``, ``register_tagged_injective``: equal
        registers come from the same events, tagged the same, in the same
@@ -1062,83 +1293,20 @@ the model follows production code.
        ``Shirudo.Events`` takes it for ``verify_history``
      - Review; the bounded CBMC bridge went with the C implementation in
        the port to Rust
-   * - ``Shirudo.SemVer``, ``semver::compare()`` of
-       :src:`rust/src/util/bpm_package/`
-     - ``compareStrings_refl``, ``compareStrings_swap``,
-       ``compareStrings_trans``: a total order on strings of every
-       length; ``compareStrings_eq_iff``, ``compareStrings_invalid``,
-       ``compareStrings_valid``: equal exactly for the same version up to
-       build metadata, and for strings that are not SemVer for the same
-       bytes; ``numCmp_value`` and the other rules of SemVer 2.0.0
-       precedence
-     - None; numeric identifiers compare by value only without a leading
-       zero, which ``semverParse_wellFormed`` shows the parser ensures
-     - None since the port to Rust; the CBMC model went with
-       ``util/bpm_package.c``
-   * - ``Shirudo.PinName``, ``upatch_bpffs_name()`` and
-       ``upatch_name_from_bpffs()`` of :src:`util/paths.h`
-     - ``decode_encode``: a name without ``~`` decodes back from its
-       encoding; ``dot_not_mem_encode``: an encoding holds no dot;
-       ``encode_injective``: no two names without ``~`` share a pin;
-       ``encode_decode``, ``tilde_not_mem_decode``: a pin name without a
-       dot that decodes is the encoding of a name without ``~``;
-       ``bpffsName_ok``, ``nameFromBpffs_ok``, ``pin_round_trip``: the
-       same through the buffers, ``-ENAMETOOLONG`` exactly where the C
-       refuses
-     - A C string is shorter than 2^63 bytes
-     - Kani ``pin_name_encode``, ``pin_name_decode`` and
-       ``pin_name_roundtrip`` compare the Rust slice helpers within
-       their stated bounds. CBMC ``paths-bpffs-name-model`` still
-       checks :src:`util/paths.h`, which no build includes.
-   * - ``Shirudo.ArchivePath``, ``archive_rel_ok()``,
-       ``package_member_name_ok()`` and the member checks of
-       ``extract()`` of :src:`rust/src/util/bpm_package/`
-     - ``relOk_iff``, ``relOk_plain``: the check takes exactly the relative
-       paths of plain components, with or without a final ``/``;
-       ``relOk_contained``: every name it takes, resolved below any
-       directory, leads strictly below it, as does each directory on the
-       way; ``memberNameOk_iff``: a member matches only as one plain
-       component, ``/`` and the member; ``extract_contained``: every
-       member extracted is a regular file or a directory strictly below
-       ``dest``, or ``dest`` itself
-     - Resolution as the kernel walks a path, ``.`` staying, ``..`` going
-       up and an empty component refused; the extraction's limits on
-       count, size and path length are left out
-     - Kani compares ``archive_rel_ok()`` with a byte-position model
-       for names of 0 to 10 bytes and checks the member suffix rule
-       for names of 0 to 10 bytes and members of 0 to 3 bytes.
-       ``package_member_name_ok()`` composes those two checks and
-       ``archive_rel_ok(member)`` in that order; the composition
-       remains review-only. Direct combined proofs exceeded the 6 GiB
-       Kani limit. Extraction containment also rests on review; the
-       CBMC model of the two checks went with ``util/bpm_package.c``
-       in the port to Rust
-   * - ``Shirudo.Hex``, :src:`rust/src/util/hex.rs`
-     - ``decode_encode``, ``length_encode``, ``encode_lower``: an encoding
-       is lowercase hex twice its length that decodes back;
-       ``decode_spec``: ``decode()`` takes exactly ``2 * n`` hex
-       digits of either case, and its bytes encode back to them in
-       lowercase; ``decodeMax_spec``: ``decode_max()`` takes exactly
-       the even runs of at most ``2 * cap``; ``encode_injective``
-     - A string is shorter than ``SIZE_MAX``
-     - Kani comparisons ``hex_roundtrip``, ``hex_decode``,
-       ``hex_decode_max`` and ``hex_encode_model`` cover their
-       stated bounds; the C model went with ``util/hex.c``
-   * - ``Shirudo.JsonString``, the strict ``put_string()`` that
-       ``json_str()`` calls and ``Cursor::string()`` of
-       :src:`rust/src/util/json/`
-     - ``read_write``: the reader returns exactly every string the writer
-       takes and stops at its closing quote; ``write_isSome``: the writer
-       takes exactly well-formed UTF-8 without NUL; ``write_string``: it
-       writes one ECMA-404 string in well-formed UTF-8, with no control
-       byte and no ``"`` or ``\`` outside an escape; ``readString_wf``:
-       whatever the reader returns, from any input, is well-formed UTF-8
-       without NUL
-     - The emitter has room; for ``read_write``, the string fits
-       ``JSON_MAX_STRING_BYTES`` and the buffer; well-formed UTF-8 is
-       Table 3-7, which the Rust core checks
-     - None since the port to Rust; the CBMC models went with
-       ``util/json.c``
+
+.. _lean-coverage-config:
+
+Config activation and system inputs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
    * - ``Shirudo.ConfigActivation``, the config activation of
        :src:`rust/src/util/config_update.rs` as ``image update``,
        ``status`` and ``init`` drive it
@@ -1164,6 +1332,20 @@ the model follows production code.
      - Review; the CBMC harness ``config-update-follows`` of
        ``event_follows()`` and ``same_event()`` went with
        ``util/config_update.c`` in the port to Rust
+
+.. _lean-coverage-upatch:
+
+Upatch format, metadata, and writers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 30 26 22
+
+   * - Model
+     - Theorems
+     - Assumptions
+     - Follows the code
    * - ``Shirudo.UpatchLoad``, the load, unload and purge of
        :src:`rust/src/builtin/upatch/ops.rs`, the gate of :src:`rust/src/util/image_runtime.rs` and
        the boot restore of :src:`rust/src/builtin/init/restore.rs`
@@ -1191,69 +1373,6 @@ the model follows production code.
      - Review; the CBMC harness ``measured-fold-model`` of
        ``measured_event()`` and ``measured_holds()`` went with
        ``util/measured.c`` in the port to Rust
-   * - ``Shirudo.TreeSync``, ``sync()`` and ``recover_pending()`` of
-       :src:`rust/src/builtin/bpm/tree.rs`
-     - ``generation_mono``, ``lastSeq_mono``, ``log_grows``: between any two
-       points of any history of syncs of signed publications, stops after
-       any write and reboots, the generation, the cursor and the tree
-       eventlog never go back; ``manifest_fixed``: at an equal generation
-       only the recorded manifest; ``older_refused``,
-       ``accepted_older_refused``: a publication older than one accepted
-       writes nothing; ``log_increasing``, ``measured_increasing``: each
-       operation applied at most once, in increasing order, in the tree
-       eventlog and in this boot's records; ``recover_pending``,
-       ``measured_kept``, ``recover_settles``: after a stop between
-       ``pending.json`` and the commit, recovery appends the operation once,
-       exactly when it was measured or appended, and otherwise leaves the
-       cursor below it; nothing measured is lost; ``state_is_fold``,
-       ``replay_not_bad``: the state is the fold of the tree eventlog but
-       between an append and its commit; ``applied_signed``,
-       ``applied_consistent``: an applied operation is one of a signed
-       publication of the tree, and that of every one when the signer never
-       gives a number two operations; ``outcomes_cover``,
-       ``outcomes_fixed``, ``lastSeq_le_head``: the outcomes record has a
-       line for every operation from 1 to the cursor, in order, no line
-       at or below the cursor ever changes, and the cursor never passes
-       the head of the recorded publication. All of these hold across
-       segment boundaries, as a publication of any base is a sync;
-       ``walk_same_ops``: the segments of a walk, each recorded before
-       its operations, apply the operations of the tree taken as one
-       publication, in its order, with the same ``pending.json``,
-       register, tree eventlog and outcomes writes, and end at the same
-       cursor and projection root
-     - A sync that walks is one sync per segment: it leaves out only the
-       state each segment but the last writes at its end, which the next
-       segment's record overwrites with the same cursor and root, and
-       its cut keeps every line; the base and prefix checks are left out
-       of the model, as they only refuse more. A manifest digest names
-       one publication; the hash is injective on
-       (root, digest) and never 64 zeros; only sync writes the tree files,
-       each write whole, one sync at a time; the unlink of ``pending.json``
-       succeeds; an extend and its eventlog record are one write
-     - Review, ``TreePublication::parse()`` included; the CBMC harnesses
-       ``bpm-tree-follows`` of ``tree_publication_follows()`` and
-       ``bpm-tree-sync-model`` of the writes of a sync of up to two
-       operations went with ``util/bpm_tree.c`` in the port to Rust
-   * - ``Shirudo.TreeOverlap``, :src:`rust/src/util/bpm_tree_overlap.rs`
-       against ``selector_matches()`` of
-       :src:`rust/src/util/bpm_tree_state.rs`
-     - ``disjoint_sound``: no node matches two selectors that
-       ``selectors_disjoint()`` calls disjoint; ``covers_sound``: a
-       selector that ``selector_covers()`` says covers another matches
-       every node the other matches; ``addLive_false``: an add that
-       ``add_live()`` says is no longer live is followed by a delete of
-       the same upatch that matches every node the add matches;
-       ``prefixes_meet_iff``: two release prefixes take a common release
-       exactly when one takes the other read as a release;
-       ``disjoint_comm``, ``covers_refl``: the order of two selectors
-       does not matter, and a selector covers itself
-     - One node for both selectors: its release, machine, build ID,
-       config values and labels are the same for the two matches, and
-       ``/proc/config.gz`` and ``/boot/config-<release>`` give an option
-       the same value; a match that returns an error is no answer
-     - Review; the CBMC harnesses of the publisher's checks and the
-       node's match went with ``util/bpm_tree_overlap.c`` and
-       ``util/bpm_tree_state.c`` in the port to Rust
 
 Not covered yet
 ---------------

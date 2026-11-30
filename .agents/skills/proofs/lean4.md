@@ -11,7 +11,7 @@
 4. Link the model to production Rust with a Kani comparison proof, or
    to the remaining C with a CBMC comparison proof, where practical.
    Otherwise the coverage page records correspondence by review.
-5. Add its row to the "Lean 4 proofs" table of
+5. Add its row to the relevant subsystem table under "Lean 4 proofs" in
    `Documentation/contribute/testing/proof-coverage.rst`: the module
    and the code it models, the theorems, the assumptions each rests on,
    and how it follows that code.

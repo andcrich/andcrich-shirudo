@@ -14,7 +14,8 @@ unwind bound. `proof-coverage.rst` states the property and input bound.
 3. Run `make proofs-cbmc PROOFS=<name>`. For a failure, use
    `testing/proofs/cbmc/run.sh -v <name>` to read the input and trace.
 4. Break the property deliberately, check that the proof fails, then
-   restore the code. Update the coverage row with any changed bound.
+   restore the code. Update its row in the matching subsystem table
+   under "CBMC proofs" with any changed bound.
 
 CBMC checks memory accesses and arithmetic as well as the harness's
 claims. A fixed bound is part of the claim: an unwinding assertion that
