@@ -54,13 +54,17 @@ fn attest_pcr_bad_index() {
 // Model any decoder result and output. A failed decode may have written
 // a prefix, so the sampled output byte is arbitrary even on failure.
 static PCR_DECODE_CALLS: AtomicUsize = AtomicUsize::new(0);
+static PCR_DECODE_INPUT_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static PCR_DECODE_INPUT_LEN: AtomicUsize = AtomicUsize::new(0);
 static PCR_DECODE_OUT_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 static PCR_DECODE_OK: AtomicBool = AtomicBool::new(false);
 static PCR_DECODE_AT: AtomicUsize = AtomicUsize::new(0);
 static PCR_DECODE_BYTE: AtomicU8 = AtomicU8::new(0);
 
-fn pcr_decode_any(_: &[u8], out: &mut [u8]) -> bool {
+fn pcr_decode_any(hex: &[u8], out: &mut [u8]) -> bool {
     assert_eq!(PCR_DECODE_CALLS.fetch_add(1, Ordering::SeqCst), 0);
+    PCR_DECODE_INPUT_PTR.store(hex.as_ptr().cast_mut(), Ordering::SeqCst);
+    PCR_DECODE_INPUT_LEN.store(hex.len(), Ordering::SeqCst);
     assert_eq!(out.len(), 32);
     PCR_DECODE_OUT_PTR.store(out.as_mut_ptr(), Ordering::SeqCst);
     let bytes: [u8; 32] = kani::any();
@@ -93,11 +97,18 @@ fn attest_pcr_mark_and_isolation() {
     let other_was: u8 = kani::any();
     pcrs[o][at] = other_was;
     PCR_DECODE_CALLS.store(0, Ordering::SeqCst);
+    PCR_DECODE_INPUT_PTR.store(core::ptr::null_mut(), Ordering::SeqCst);
+    PCR_DECODE_INPUT_LEN.store(0, Ordering::SeqCst);
     PCR_DECODE_OUT_PTR.store(core::ptr::null_mut(), Ordering::SeqCst);
     PCR_DECODE_AT.store(at, Ordering::SeqCst);
 
     let actual = store_pcr_value(i64::from(index), &value, &mut have, &mut pcrs);
     assert_eq!(PCR_DECODE_CALLS.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        PCR_DECODE_INPUT_PTR.load(Ordering::SeqCst),
+        value.as_ptr().cast_mut()
+    );
+    assert_eq!(PCR_DECODE_INPUT_LEN.load(Ordering::SeqCst), value.len());
     assert_eq!(
         PCR_DECODE_OUT_PTR.load(Ordering::SeqCst),
         pcrs[i].as_mut_ptr()
@@ -286,11 +297,18 @@ fn attest_pcr_cstr_nul() {
     kani::cover!(at == 63);
 }
 
-// The scan proof above makes every short prefix a sound over-approximation
-// of C-string text containing a NUL in the first 64 bytes.
+// The real scan is checked separately for this input shape. The join
+// between that proof and this over-approximating stub remains open.
 fn pcr_short_text(buf: &[u8]) -> &[u8] {
     assert_eq!(buf.len(), 65);
     assert_eq!(buf[64], 0);
+    assert!(
+        buf[..64]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|pair| pair[0] == 0 || pair[1] == 0)
+    );
     let len: u8 = kani::any();
     kani::assume(len < 64);
     &buf[..usize::from(len)]
