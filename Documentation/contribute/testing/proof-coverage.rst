@@ -64,6 +64,13 @@ Strings, hex, paths, and file I/O
      - Code
      - Inputs
      - Properties
+   * - ``string_glob``
+     - ``name_glob_match()`` of :src:`rust/src/text.rs`
+     - NUL-free patterns and arbitrary counted names, each 0 to 5 bytes
+     - Matches an independent wildcard definition: a literal byte for
+       itself, ``?`` for one byte, and ``*`` for any run. The directory
+       entries ``.`` and ``..`` never match. Six covers reach literal
+       matches, mismatches, both wildcard forms, and dot refusal
    * - ``string_suffix``
      - ``name_has_suffix()`` of :src:`rust/src/text.rs`
      - Names up to 6 bytes, suffixes up to 3

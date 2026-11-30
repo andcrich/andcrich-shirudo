@@ -2,10 +2,60 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    contains, digits, find, name_has_suffix, parse_s64, parse_u64, parse_x64, sanitize, strscpy,
-    utf8_width,
+    contains, digits, find, name_glob_match, name_has_suffix, parse_s64, parse_u64, parse_x64,
+    sanitize, strscpy, utf8_width,
 };
 use crate::errno::{E2BIG, EINVAL, ERANGE};
+
+// A wildcard definition filled from the ends. A literal consumes its
+// own byte, ? consumes one byte, and * consumes none or one followed
+// by the same pattern position. This is independent of the matcher.
+fn defined_glob_match(pattern: &[u8], name: &[u8]) -> bool {
+    let mut rest = [[false; 6]; 6];
+    for i in 0..=name.len() {
+        rest[pattern.len()][i] = i == name.len();
+    }
+    for p in (0..pattern.len()).rev() {
+        for i in (0..=name.len()).rev() {
+            rest[p][i] = if pattern[p] == b'*' {
+                rest[p + 1][i] || (i < name.len() && rest[p][i + 1])
+            } else {
+                i < name.len()
+                    && rest[p + 1][i + 1]
+                    && (pattern[p] == b'?' || pattern[p] == name[i])
+            };
+        }
+    }
+    rest[0][0]
+}
+
+#[kani::proof]
+#[kani::unwind(17)]
+fn string_glob() {
+    let pattern: [u8; 5] = kani::any();
+    let name: [u8; 5] = kani::any();
+    let pattern_len: usize = kani::any();
+    let name_len: usize = kani::any();
+    kani::assume(pattern_len <= pattern.len());
+    kani::assume(name_len <= name.len());
+    for i in 0..pattern.len() {
+        if i < pattern_len {
+            kani::assume(pattern[i] != 0);
+        }
+    }
+    let pattern = &pattern[..pattern_len];
+    let name = &name[..name_len];
+    let dots = matches!(name, b"." | b"..");
+    let expected = !dots && defined_glob_match(pattern, name);
+    let actual = name_glob_match(pattern, name);
+    assert_eq!(actual, expected);
+    kani::cover!(actual && !pattern.contains(&b'*') && !pattern.contains(&b'?'));
+    kani::cover!(!actual && !dots);
+    kani::cover!(actual && pattern.contains(&b'?'));
+    kani::cover!(actual && pattern.contains(&b'*') && name.is_empty());
+    kani::cover!(actual && pattern.contains(&b'*') && !name.is_empty());
+    kani::cover!(dots && !actual);
+}
 
 // Main's string-suffix harness covered names of at most six bytes and
 // suffixes of at most three. A suffix needs a nonempty stem.

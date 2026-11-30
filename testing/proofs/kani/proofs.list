@@ -1,4 +1,5 @@
 # Optional timeout=SECONDS overrides KANI_TIMEOUT for that proof.
+string_glob
 string_suffix
 string_copy
 string_utf8
