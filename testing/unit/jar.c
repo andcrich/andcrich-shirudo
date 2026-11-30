@@ -4,6 +4,9 @@
 #include <errno.h>
 #include <string.h>
 
+#include <shirudo/misc.h>
+#include <shirudo/string.h>
+
 #include "util/jar.h"
 #include "unit.h"
 
@@ -212,6 +215,102 @@ static void damaged_directory_is_refused(void)
 	}
 }
 
+#define ZIP_NAME	"META-INF/MANIFEST.MF"
+#define ZIP_NAME_LEN	(sizeof(ZIP_NAME) - 1)
+#define ZIP_LOCAL_LEN	30
+#define ZIP_ENTRY_LEN	46
+#define ZIP_END_LEN	22
+
+static void put_le16(__u8 *p, __u16 v)
+{
+	p[0] = (__u8)v;
+	p[1] = (__u8)(v >> 8);
+}
+
+static void put_le32(__u8 *p, __u32 v)
+{
+	put_le16(p, (__u16)v);
+	put_le16(p + 2, (__u16)(v >> 16));
+}
+
+/* A jar of the manifest alone, stored: its length. */
+static size_t jar_of(const char *manifest, __u8 *jar, size_t cap)
+{
+	__u32 len = (__u32)strlen(manifest), dir = ZIP_LOCAL_LEN + ZIP_NAME_LEN + len;
+	__u8 *entry = jar + dir, *end = entry + ZIP_ENTRY_LEN + ZIP_NAME_LEN;
+
+	ASSERT_TRUE(dir + ZIP_ENTRY_LEN + ZIP_NAME_LEN + ZIP_END_LEN <= cap);
+	memset(jar, 0, cap);
+	put_le32(jar, 0x04034b50);
+	put_le32(jar + 18, len);
+	put_le32(jar + 22, len);
+	put_le16(jar + 26, ZIP_NAME_LEN);
+	memcpy(jar + ZIP_LOCAL_LEN, ZIP_NAME, ZIP_NAME_LEN);
+	memcpy(jar + ZIP_LOCAL_LEN + ZIP_NAME_LEN, manifest, len);
+	put_le32(entry, 0x02014b50);
+	put_le32(entry + 20, len);
+	put_le32(entry + 24, len);
+	put_le16(entry + 28, ZIP_NAME_LEN);
+	memcpy(entry + ZIP_ENTRY_LEN, ZIP_NAME, ZIP_NAME_LEN);
+	put_le32(end, 0x06054b50);
+	put_le16(end + 8, 1);
+	put_le16(end + 10, 1);
+	put_le32(end + 12, ZIP_ENTRY_LEN + ZIP_NAME_LEN);
+	put_le32(end + 16, dir);
+	return (size_t)(end - jar) + ZIP_END_LEN;
+}
+
+#define AGENT		"Premain-Class: a.A\r\n"
+#define VERSIONED	AGENT "Shirudo-Agent-Version: %s\r\n\r\n"
+
+static int version_of(const char *manifest, __u32 *version)
+{
+	__u8 jar[512];
+
+	return jar_agent_version(jar, jar_of(manifest, jar, sizeof(jar)), version);
+}
+
+static void agent_jar_gives_its_version(void)
+{
+	__u32 version = 0;
+
+	ASSERT_EQ(version_of(AGENT "Shirudo-Agent-Version: 1\r\n\r\n", &version), 0);
+	EXPECT_EQ(version, 1);
+	ASSERT_EQ(version_of("shirudo-agent-version:  27 \r\nPREMAIN-CLASS: a.A\r\n", &version), 0);
+	EXPECT_EQ(version, 27);
+	ASSERT_EQ(version_of(AGENT "Shirudo-Agent-Version: 4294967295", &version), 0);
+	EXPECT_EQ(version, 4294967295u);
+}
+
+static void jar_that_names_no_version_has_none(void)
+{
+	__u32 version = 7;
+
+	EXPECT_EQ(version_of(AGENT "\r\n", &version), -ENOENT);
+	EXPECT_EQ(version_of(AGENT "\r\nName: a\r\nShirudo-Agent-Version: 1\r\n", &version),
+		  -ENOENT);
+	EXPECT_EQ(jar_agent_version(no_manifest, sizeof(no_manifest), &version), -ENOENT);
+	EXPECT_EQ(version, 7);
+}
+
+/* A JVM joins a continuation line to the value: "1" and " 0" are 10 to it. */
+static void version_that_is_no_number_from_one_up_is_refused(void)
+{
+	static const char *const values[] = {
+		"", "0", "01", "x", "1x", "-1", "+1", "1.0", "1 2", "4294967296",
+		"99999999999999999999", "1\r\n 0",
+	};
+	char manifest[256];
+	__u32 version = 7;
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(values); i++) {
+		ASSERT_TRUE(strsprintf(manifest, sizeof(manifest), VERSIONED, values[i]) > 0);
+		EXPECT_EQ(version_of(manifest, &version), -EBADMSG);
+	}
+	EXPECT_EQ(version, 7);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(agent_jar_is_accepted_stored_or_deflated),
 	UNIT_CASE(jar_without_premain_is_no_agent),
@@ -219,6 +318,9 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(file_that_is_no_zip_is_refused),
 	UNIT_CASE(truncated_jar_is_never_an_agent),
 	UNIT_CASE(damaged_directory_is_refused),
+	UNIT_CASE(agent_jar_gives_its_version),
+	UNIT_CASE(jar_that_names_no_version_has_none),
+	UNIT_CASE(version_that_is_no_number_from_one_up_is_refused),
 	{}
 };
 
