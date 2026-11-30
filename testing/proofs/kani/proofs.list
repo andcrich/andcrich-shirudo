@@ -30,6 +30,7 @@ hex_encode_alloc
 hex_decode
 hex_decode_max
 hex_encode_model
+hex_is_lower
 pin_name_one
 pin_name_encode
 pin_name_decode

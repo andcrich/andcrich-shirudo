@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 Authors of shirudo
 
-use super::{decode, decode_max, decode_pair, decode_sha256_digest, encode, encode_into, nibble};
+use super::{
+    decode, decode_max, decode_pair, decode_sha256_digest, encode, encode_into, is_lower_hex,
+    nibble,
+};
 use crate::util::attest::{name_digest_eligible, parse_name_digest};
 
 // Shirudo.Hex.encodeByte in Hex.lean uses the high and low nibbles;
@@ -140,6 +143,27 @@ fn hex_decode_max() {
             assert_eq!(byte, 0xa5);
         }
     }
+}
+
+// Main's hex_is_lower() contract: every byte in the selected run is a
+// digit of the lowercase table in Shirudo.Hex, including an empty run.
+// The table model and case check are independent of the production ranges.
+#[kani::proof]
+fn hex_is_lower() {
+    let bytes: [u8; 8] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= bytes.len());
+
+    let actual = is_lower_hex(&bytes[..len]);
+    let expected = bytes[..len]
+        .iter()
+        .all(|&byte| model_value(byte).is_some() && !byte.is_ascii_uppercase());
+    assert_eq!(actual, expected);
+
+    kani::cover!(len == 0 && actual);
+    kani::cover!(len == 8 && bytes == *b"01234567" && actual);
+    kani::cover!(len == 8 && bytes == *b"0123456g" && !actual);
+    kani::cover!(len == 1 && bytes[0] == b'A' && !actual);
 }
 
 #[kani::proof]

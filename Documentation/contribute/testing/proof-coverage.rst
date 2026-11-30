@@ -158,6 +158,12 @@ Strings, hex, paths, and file I/O
      - Up to 8 arbitrary bytes
      - Writes the lowercase high and low nibbles from
        ``Shirudo.Hex.encodeByte``
+   * - ``hex_is_lower``
+     - ``is_lower_hex()`` of :src:`rust/src/util/hex.rs`
+     - Every selected length from 0 to 8 arbitrary bytes
+     - Accepts exactly when every byte in the slice is a lowercase
+       hexadecimal digit, including the empty slice; ignores bytes
+       outside the slice
    * - ``hex_digest_one_digit``
      - ``decode_sha256_digest()`` of :src:`rust/src/util/hex.rs`
      - Each of 64 positions, one arbitrary byte among zero digits
