@@ -124,7 +124,10 @@ Version 1 is what this page describes: the agent's class is the jar's
 ``Premain-Class``, it takes these options and sets the property. The
 number is decimal, from 1 up, on one line. ``shirudo build`` signs only
 version 1 and refuses a jar that names another or none, so that a later
-form of an agent's jar can be told from this one.
+form of an agent's jar can be told from this one. A target refuses to
+load, verify or restore a Java upatch whose jar names another version
+than the one it takes, as ``parser_rejected``, and takes a jar signed
+before there was a version, which names none, as version 1.
 
 What reaches a JVM
 ------------------

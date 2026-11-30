@@ -148,6 +148,9 @@ Categories
          unsafe or unsigned name, ``payload_sha256`` mismatch, or
          unsigned attach metadata: no errno.
        - Invalid attach metadata: the errno of its check.
+       - A Java upatch whose jar names a ``Shirudo-Agent-Version`` other
+         than the one this shirudo takes: ``ENOTSUP``; one that is no
+         number: ``EBADMSG``.
        - In ``target_verify``, a uprobe offset beyond the target file or
          another target the checks refuse: ``ERANGE``, ``EINVAL`` or
          ``E2BIG``.

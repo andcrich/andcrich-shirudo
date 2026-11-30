@@ -81,7 +81,8 @@ A Java upatch (see :doc:`/upatches/write/java-agents`) takes these steps
 in place of loading, running and attaching a loader: ``load`` checks its
 signature over the signed data against the certificates of the
 runtime that the ``.bpf`` keyring holds (``java_verify`` phase,
-``signature_rejected``), and its signed name, type and payload digest
+``signature_rejected``), its signed name, type and payload digest, and
+that its jar names no ``Shirudo-Agent-Version`` other than ``1``
 (``parser_rejected``), then writes its jar
 to ``/run/shirudo-java/<name>.jar`` (``java_install`` phase). It
 archives and extends as above, with the ``java_load`` event, then
