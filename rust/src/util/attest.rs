@@ -761,15 +761,25 @@ fn emit_text_or_null(e: &mut JsonEmit, key: &[u8], text: &Option<Vec<u8>>) {
 
 /// What the array of PCRs calls with each: its value, under its index.
 fn on_pcr(p: &mut Parse) -> Result<(), c_int> {
-    let index = usize::try_from(p.pcr_index)
+    store_pcr_value(p.pcr_index, &p.pcr_value_hex, &mut p.pcr_have, &mut p.pcrs)
+}
+
+/// Check one evidence value before marking its PCR as present.
+fn store_pcr_value(
+    pcr_index: i64,
+    value_hex: &[u8],
+    pcr_have: &mut u32,
+    pcrs: &mut [[u8; 32]; 24],
+) -> Result<(), c_int> {
+    let index = usize::try_from(pcr_index)
         .ok()
-        .filter(|&i| i < p.pcrs.len())
+        .filter(|&i| i < pcrs.len())
         .ok_or(-EINVAL)?;
 
-    if !hex_into(&p.pcr_value_hex, &mut p.pcrs[index]) {
+    if !hex_into(value_hex, &mut pcrs[index]) {
         return Err(-EINVAL);
     }
-    p.pcr_have |= 1u32 << index;
+    *pcr_have |= 1u32 << index;
     Ok(())
 }
 

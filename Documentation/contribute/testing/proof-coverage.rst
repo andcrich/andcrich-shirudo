@@ -57,6 +57,41 @@ harness's stated bound. The harnesses live beside that code under
      - All byte strings up to 6 bytes
      - Accepts a decimal PCR from 0 to 23, then an equals sign and any
        value text, returning its PCR and the exact value slice
+   * - ``attest_pcr_bad_index``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every invalid 64-bit index
+     - Refuses and leaves the present-PCR mark unchanged
+   * - ``attest_pcr_mark_and_isolation``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every valid index, a distinct slot and byte position, with a
+       successful decoder stub
+     - Sets the selected bit and byte; the other slot keeps its
+       sampled byte
+   * - ``attest_pcr_value_bytes``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - One arbitrary hex pair at any of 32 positions; any checked byte
+     - With the 64-digit scan stubbed to its separately checked result,
+       the real decoder stores the pair's value in the right byte and
+       leaves the other bytes zero
+   * - ``attest_pcr_cstr_full``
+     - ``cstr()`` of :src:`rust/src/text.rs`
+     - Every 32-byte digest, with an independent case choice for each
+       of its 64 hex digits
+     - The real scan returns exactly the 64 digits
+   * - ``attest_pcr_full_digest``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every 32-byte digest, with an independent case choice for each
+       of its 64 hex digits
+     - With the scan stubbed to the separately checked result, the
+       real decoder stores all 32 exact bytes at index zero
+   * - ``attest_pcr_bad_digit``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - A non-hex ``g`` at any of the 64 digit positions
+     - Refuses and leaves the present-PCR mark unchanged
+   * - ``attest_pcr_bad_length``
+     - ``store_pcr_value()`` of :src:`rust/src/util/attest.rs`
+     - Every length from 0 to 65 except 64, with zero digits
+     - Refuses and leaves the present-PCR mark unchanged
    * - ``string_number_model``
      - ``parse_u64()`` and ``parse_x64()`` of :src:`rust/src/text.rs`
      - Up to 4 bytes, any maximum and either base
@@ -756,10 +791,20 @@ The differences from the former C proofs are explicit:
 * The attestation replay proof modeled records and the register state.
   The new parser proofs do not model TPM or event-log operations; the
   Lean replay model still requires a bridge to production Rust.
-* The complete 64-digit ``on_pcr`` value and pin path construction have
-  no equivalent Kani harness. The short PCR parser proofs do not read
-  a full value. The pin path proofs cover slice construction, not the
-  allocation and file-system calls around it.
+* The PCR value proofs split index selection from hex decoding to
+  stay within Kani's 6 GiB limit. ``attest_pcr_full_digest`` checks
+  all 32 digest bytes and all choices of uppercase or lowercase hex
+  letters at index zero. ``attest_pcr_cstr_full`` checks the real
+  C-string scan on the same input shape; the decoder proof uses its
+  result as a stub. ``attest_pcr_mark_and_isolation`` checks every
+  index and another slot, with a successful decoder stub. A single
+  query combining every index with all arbitrary digits remains open.
+  The refusal proofs check any invalid index, one non-hex character
+  at any digit position and every other length in the 65-byte field.
+  Generic hex proofs check other invalid characters at shorter bounds.
+* Pin path construction still has no full Kani harness. The pin path
+  proofs cover slice construction, not allocation and file-system
+  calls around it.
 
 The Rust port uses slices and standard methods instead of the old C
 span, prefix and token helpers, so those C-only memory contracts have
@@ -1142,9 +1187,9 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
   2/3/1 caps, and final composition at the 17-byte NUL-free bound,
   remain open.
 * Attestation: machine-check the direct 255- to 257-byte name and
-  real-decoder join; complete PCR values and the event-log replay rule
-  tied to the Rust implementation. The 64- to 70-byte proof uses the
-  exhaustive separator cases described above.
+  real-decoder join, a single full-index/full-value PCR query, and the
+  event-log replay rule tied to the Rust implementation. The 64- to
+  70-byte proof uses the exhaustive separator cases described above.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.

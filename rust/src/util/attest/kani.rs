@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    UPATCH_NAME_MAX, name_digest_eligible, parse_name_digest, parse_pcr_value, parse_pcrs,
-    record_word,
+    UPATCH_NAME_MAX, cstr, hex_into, name_digest_eligible, parse_name_digest, parse_pcr_value,
+    parse_pcrs, record_word, store_pcr_value,
 };
 use crate::errno::EINVAL;
 use crate::util::hex::decode;
@@ -30,6 +30,209 @@ fn attest_pcr_value() {
         Err(-EINVAL)
     };
     assert_eq!(parse_pcr_value(&bytes[..len]), expected);
+}
+
+// The report stores one value only after both its index and digest pass.
+#[kani::proof]
+fn attest_pcr_bad_index() {
+    let index: i64 = kani::any();
+    kani::assume(!(0..24).contains(&index));
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut value = [0u8; 65];
+    value[..64].fill(b'0');
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(
+        store_pcr_value(index, &value, &mut have, &mut pcrs),
+        Err(-EINVAL)
+    );
+    assert_eq!(have, had);
+    kani::cover!(index < 0);
+    kani::cover!(index >= 24);
+}
+
+// Model a successful decoder so the index and mark can vary without
+// unfolding hex parsing for every possible PCR slot.
+fn pcr_decode_success(_: &[u8], out: &mut [u8]) -> bool {
+    out.fill(0x5a);
+    true
+}
+
+// An arbitrary other slot and byte keep their old value, while the
+// selected slot and mark change after decoding succeeds.
+#[kani::proof]
+#[kani::unwind(36)]
+#[kani::stub(hex_into, pcr_decode_success)]
+fn attest_pcr_mark_and_isolation() {
+    let index: u8 = kani::any();
+    let other: u8 = kani::any();
+    let byte: u8 = kani::any();
+    kani::assume(index < 24 && other < 24 && other != index && byte < 32);
+    let i = usize::from(index);
+    let o = usize::from(other);
+    let at = usize::from(byte);
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut pcrs = [[0u8; 32]; 24];
+    let mut value = [0u8; 65];
+    value[..64].fill(b'0');
+    let other_was: u8 = kani::any();
+    pcrs[o][at] = other_was;
+
+    assert_eq!(
+        store_pcr_value(i64::from(index), &value, &mut have, &mut pcrs),
+        Ok(())
+    );
+    assert_eq!(have, had | (1u32 << index));
+    assert_eq!(pcrs[i][at], 0x5a);
+    assert_eq!(pcrs[o][at], other_was);
+    kani::cover!(index == 0);
+    kani::cover!(index == 23);
+    kani::cover!(other_was != 0);
+}
+
+fn pcr_digit_value(c: u8) -> u8 {
+    match c {
+        b'0'..=b'9' => c - b'0',
+        b'a'..=b'f' => c - b'a' + 10,
+        b'A'..=b'F' => c - b'A' + 10,
+        _ => unreachable!("the proof admits only hex digits"),
+    }
+}
+
+// The value proof uses this shorter view. Check it against the real
+// C-string scan separately for the same 65-byte input shape.
+fn pcr_fixed_text(buf: &[u8]) -> &[u8] {
+    assert_eq!(buf.len(), 65);
+    assert_eq!(buf[64], 0);
+    &buf[..64]
+}
+
+// Every byte position can hold an arbitrary valid pair of hex digits.
+// An independent byte position also checks that other output bytes stay zero.
+#[kani::proof]
+#[kani::unwind(34)]
+#[kani::stub(cstr, pcr_fixed_text)]
+fn attest_pcr_value_bytes() {
+    let changed: u8 = kani::any();
+    let checked: u8 = kani::any();
+    let high: u8 = kani::any();
+    let low: u8 = kani::any();
+    kani::assume(changed < 32 && checked < 32);
+    kani::assume(high.is_ascii_hexdigit() && low.is_ascii_hexdigit());
+    let changed = usize::from(changed);
+    let checked = usize::from(checked);
+    let mut value = [0u8; 65];
+    value[..64].fill(b'0');
+    value[2 * changed] = high;
+    value[2 * changed + 1] = low;
+    let mut have = 0u32;
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(store_pcr_value(0, &value, &mut have, &mut pcrs), Ok(()));
+    let expected = if changed == checked {
+        (pcr_digit_value(high) << 4) | pcr_digit_value(low)
+    } else {
+        0
+    };
+    assert_eq!(pcrs[0][checked], expected);
+    assert_eq!(have, 1);
+    kani::cover!(changed == checked);
+    kani::cover!(changed != checked);
+}
+
+// Every source byte and the case of each hex letter are arbitrary.
+fn pcr_encoded_digest(expected: &[u8; 32], upper_bits: u64) -> [u8; 65] {
+    let digits = *b"0123456789abcdef";
+    let mut value = [0u8; 65];
+    for (i, &byte) in expected.iter().enumerate() {
+        let high = digits[usize::from(byte >> 4)];
+        let low = digits[usize::from(byte & 0x0f)];
+        value[2 * i] = if (upper_bits >> (2 * i)) & 1 != 0 {
+            high.to_ascii_uppercase()
+        } else {
+            high
+        };
+        value[2 * i + 1] = if (upper_bits >> (2 * i + 1)) & 1 != 0 {
+            low.to_ascii_uppercase()
+        } else {
+            low
+        };
+    }
+    value
+}
+
+#[kani::proof]
+#[kani::unwind(70)]
+fn attest_pcr_cstr_full() {
+    let expected: [u8; 32] = kani::any();
+    let upper_bits: u64 = kani::any();
+    let value = pcr_encoded_digest(&expected, upper_bits);
+    let text = cstr(&value);
+    assert_eq!(text.len(), 64);
+    assert!(core::ptr::eq(text.as_ptr(), value.as_ptr()));
+    kani::cover!(expected[0] == 0xff && upper_bits & 1 != 0);
+}
+
+#[kani::proof]
+#[kani::unwind(34)]
+#[kani::stub(cstr, pcr_fixed_text)]
+fn attest_pcr_full_digest() {
+    let expected: [u8; 32] = kani::any();
+    let upper_bits: u64 = kani::any();
+    let value = pcr_encoded_digest(&expected, upper_bits);
+    let mut have = 0u32;
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(store_pcr_value(0, &value, &mut have, &mut pcrs), Ok(()));
+    assert_eq!(pcrs[0], expected);
+    assert_eq!(have, 1);
+    kani::cover!(expected[0] == 0xff && upper_bits & 1 != 0);
+}
+
+#[kani::proof]
+#[kani::unwind(70)]
+fn attest_pcr_bad_digit() {
+    let at: u8 = kani::any();
+    kani::assume(at < 64);
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut value = [0u8; 65];
+    value[..64].fill(b'0');
+    value[usize::from(at)] = b'g';
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(
+        store_pcr_value(0, &value, &mut have, &mut pcrs),
+        Err(-EINVAL)
+    );
+    assert_eq!(have, had);
+    kani::cover!(at == 0);
+    kani::cover!(at == 63);
+}
+
+#[kani::proof]
+#[kani::unwind(70)]
+fn attest_pcr_bad_length() {
+    let len: u8 = kani::any();
+    kani::assume(len <= 65 && len != 64);
+    let mut have: u32 = kani::any();
+    let had = have;
+    let mut value = [b'0'; 65];
+    if len < 65 {
+        value[usize::from(len)] = 0;
+    }
+    let mut pcrs = [[0u8; 32]; 24];
+
+    assert_eq!(
+        store_pcr_value(0, &value, &mut have, &mut pcrs),
+        Err(-EINVAL)
+    );
+    assert_eq!(have, had);
+    kani::cover!(len == 0);
+    kani::cover!(len == 63);
+    kani::cover!(len == 65);
 }
 
 #[kani::proof]

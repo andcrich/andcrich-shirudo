@@ -12,6 +12,13 @@ string_s64_22
 string_s64_value_22
 string_number_model
 attest_pcr_value
+attest_pcr_bad_index
+attest_pcr_mark_and_isolation
+attest_pcr_value_bytes
+attest_pcr_cstr_full
+attest_pcr_full_digest
+attest_pcr_bad_digit
+attest_pcr_bad_length
 attest_fields
 hex_roundtrip
 hex_encode_alloc
