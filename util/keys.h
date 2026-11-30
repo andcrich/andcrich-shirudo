@@ -41,7 +41,8 @@ struct trusted_cert {
  * that directory's certificates. A set holds ML-DSA-87 keys alone: each
  * loader below refuses the whole set, with -EKEYREJECTED after the
  * message of keys_require_mldsa87(), when cert.der or a certificate
- * under trusted/ holds another key.
+ * under trusted/ holds another key. They return that error for nothing
+ * else: the pre-flight check cert_algorithm tells the refusal by it.
  */
 struct trusted_set {
 	struct trusted_cert	certs[KEYS_MAX];

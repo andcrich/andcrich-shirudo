@@ -1336,8 +1336,9 @@ holds. A trusted set takes only ML-DSA-87 certificates, the runtime
 image's certificate and every vouched signer, the smaller ML-DSA
 parameter sets refused like RSA: ``init`` refuses a set with any other
 certificate before it enrolls one, and ``shirudo image update`` a config
-that vouches for one. The pre-flight check ``cert_algorithm`` reads the
-initrd's ``/etc/shirudo/keys``, which is not that set.
+that vouches for one. The pre-flight check ``cert_algorithm`` fails for
+one in the initrd's ``/etc/shirudo/keys``, a copy of the operator's
+certificates that ``init`` does not enroll.
 
 .. rst-class:: facts
 

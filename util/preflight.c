@@ -24,7 +24,6 @@
 
 #include "config.h"
 #include "initrd.h"
-#include "crypto.h"
 #include "io.h"
 #include "kernel_abi.h"
 #include "kernel_prereq.h"
@@ -272,59 +271,23 @@ static void check_cert(struct preflight_result *r)
 }
 
 /*
- * shirudo's trust anchor is ML-DSA-87 only: a classical certificate on
- * disk is refused before any kernel state is touched, so a fleet cannot
- * drift back to RSA by provisioning the wrong cert.der.
+ * The loader names a certificate whose key is not ML-DSA-87 and refuses
+ * its set with -EKEYREJECTED, which it returns for nothing else.
  */
-/*
- * The certificates init would enrol: cert.der and the trusted set
- * beside it. A set that cannot be read is reported by cert_on_disk;
- * the checks below skip rather than fail twice.
- */
-static int preflight_keys(struct trusted_set *set)
-{
-	return keys_load(get_keys_dir(), KEYS_REVOKED_DIR,
-			 true, set);
-}
-
-static void check_cert_algorithm(struct preflight_result *r)
+static void check_cert_algorithm(struct preflight_result *r, int loaded)
 {
 	struct preflight_check *c =
 		next_slot(r, PRE_CERT_ALGORITHM, "cert_algorithm");
-	struct trusted_set set;
-	size_t i;
 
-	if (preflight_keys(&set)) {
-		pass(c);
-		strscpy_literal(c->detail, "skipped (cert unreadable)");
+	if (loaded == -EKEYREJECTED) {
+		fail(r, c,
+		     "a certificate under %s is not ML-DSA-87 (re-key with `shirudo genkey`)",
+		     get_keys_dir());
 		return;
 	}
-	for (i = 0; i < set.n; i++) {
-		struct cert cert = {};
-
-		if (keys_cert_read(&set.certs[i], &cert)) {
-			fail(r, c, "%s: cannot parse", set.certs[i].path);
-			return;
-		}
-		if (!cert_is_mldsa87(&cert)) {
-			char name[64];
-			int ret;
-
-			ret = cert_key_algorithm(&cert, name, sizeof(name));
-			cert_free(&cert);
-			if (ret)
-				fail(r, c,
-				     "%s: cannot determine public-key algorithm",
-				     set.certs[i].path);
-			else
-				fail(r, c,
-				     "%s is %s; shirudo accepts only ML-DSA-87 certificates (re-key with shirudo genkey)",
-				     set.certs[i].path, name);
-			return;
-		}
-		cert_free(&cert);
-	}
 	pass(c);
+	if (loaded)
+		strscpy_literal(c->detail, "skipped (cert unreadable)");
 }
 
 /*
@@ -337,27 +300,27 @@ static void check_cert_algorithm(struct preflight_result *r)
  * private to this thread and discarded with it, so no durable kernel
  * state is touched; it is cleared right away regardless.
  */
-static void check_cert_kernel_algo(struct preflight_result *r)
+static void check_cert_kernel_algo(struct preflight_result *r,
+				   const struct trusted_set *set)
 {
 	struct preflight_check *c =
 		next_slot(r, PRE_CERT_KERNEL_ALGO, "cert_kernel_support");
-	struct trusted_set set;
 	size_t i;
 
-	if (preflight_keys(&set)) {
+	if (!set) {
 		pass(c);
 		strscpy_literal(c->detail, "skipped (cert unreadable)");
 		return;
 	}
-	for (i = 0; i < set.n; i++) {
+	for (i = 0; i < set->n; i++) {
 		const __u8 *der = NULL;
 		size_t der_sz = 0;
 		int ret, err;
 		long key;
 
-		ret = keys_cert_der(&set.certs[i], &der, &der_sz);
+		ret = keys_cert_der(&set->certs[i], &der, &der_sz);
 		if (ret) {
-			fail(r, c, "%s: %s", set.certs[i].path, strerror(-ret));
+			fail(r, c, "%s: %s", set->certs[i].path, strerror(-ret));
 			return;
 		}
 		key = syscall(__NR_add_key, "asymmetric", "", der, der_sz,
@@ -370,14 +333,33 @@ static void check_cert_kernel_algo(struct preflight_result *r)
 		if (err == ENOENT || err == ENOPKG)
 			fail(r, c,
 			     "kernel cannot verify the public-key algorithm of %s (ML-DSA certs need CONFIG_CRYPTO_MLDSA=y and CONFIG_CRYPTO_SHA512=y)",
-			     set.certs[i].path);
+			     set->certs[i].path);
 		else
 			fail(r, c, "kernel rejected %s: %s "
-			     "(add_key asymmetric)", set.certs[i].path,
+			     "(add_key asymmetric)", set->certs[i].path,
 			     strerror(err));
 		return;
 	}
 	pass(c);
+}
+
+/*
+ * The certificates beside the binary, cert.der and the trusted set: in
+ * the initrd the copy shirudo-gen-initrd installed, which init does not
+ * enroll. Its set is the runtime image's, which no pre-flight can read:
+ * the image is mounted only once init changes kernel state.
+ */
+static void check_trusted_set(struct preflight_result *r)
+{
+	const struct trusted_set *have = NULL;
+	struct trusted_set set;
+	int ret;
+
+	ret = keys_load(get_keys_dir(), KEYS_REVOKED_DIR, true, &set);
+	if (!ret)
+		have = &set;
+	check_cert_algorithm(r, ret);
+	check_cert_kernel_algo(r, have);
 }
 
 static void check_keyring(struct preflight_result *r)
@@ -463,8 +445,7 @@ void preflight_run(struct preflight_result *out)
 	check_lsm_hooks(out);
 	check_kernel_options(out);
 	check_cert(out);
-	check_cert_algorithm(out);
-	check_cert_kernel_algo(out);
+	check_trusted_set(out);
 	check_keyring(out);
 	check_embedded_loader(out);
 	check_tpm(out);

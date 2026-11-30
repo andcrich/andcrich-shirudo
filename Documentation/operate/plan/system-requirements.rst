@@ -390,7 +390,8 @@ Pre-flight checks
      - The primary certificate exists, is a regular file and is not
        empty.
    * - ``cert_algorithm``
-     - Every trusted certificate is ML-DSA-87.
+     - The primary certificate and every certificate under ``trusted/``
+       beside it are ML-DSA-87, with or without a vouch.
    * - ``cert_kernel_support``
      - The kernel accepts every trusted certificate as an
        ``asymmetric`` key, probed in the thread keyring.
