@@ -666,7 +666,8 @@ import zipfile
 
 with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("META-INF/MANIFEST.MF",
-               "Manifest-Version: 1.0\nPremain-Class: shirudo.test.Agent\n\n")
+               "Manifest-Version: 1.0\nPremain-Class: shirudo.test.Agent\n"
+               "Shirudo-Agent-Version: 1\n\n")
     z.writestr("shirudo/test/Agent.class", b"\xca\xfe\xba\xbe")
 PY
 	cp "$jar" "$out.jar"

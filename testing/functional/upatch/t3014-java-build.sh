@@ -32,7 +32,8 @@ import zipfile
 
 with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("META-INF/MANIFEST.MF",
-               "Manifest-Version: 1.0\nPremain-Class: t3014.Agent\n\n")
+               "Manifest-Version: 1.0\nPremain-Class: t3014.Agent\n"
+               "Shirudo-Agent-Version: 1\n\n")
     z.writestr("t3014/Agent.class", b"\xca\xfe\xba\xbe")
 PY
 

@@ -2465,6 +2465,25 @@ out:
 	return err;
 }
 
+static int check_agent_version(const char *path, const __u8 *buf, size_t len)
+{
+	__u32 version;
+	int err;
+
+	err = jar_agent_version(buf, len, &version);
+	if (err == -ENOENT || err == -EBADMSG) {
+		pr_err("%s names no Shirudo-Agent-Version that is a number from 1 up in its manifest; this build signs version %u",
+		       path, JAR_AGENT_VERSION);
+		return err;
+	}
+	if (!err && version != JAR_AGENT_VERSION) {
+		pr_err("%s is of Shirudo-Agent-Version %u, this build signs version %u",
+		       path, version, JAR_AGENT_VERSION);
+		return -EINVAL;
+	}
+	return err;
+}
+
 /*
  * Refused here, where the operator sees it: on the target a jar a JVM
  * does not take as an agent stops every JVM the options reach.
@@ -2483,7 +2502,7 @@ static int check_agent_jar(const char *path, const __u8 *buf, size_t len)
 		pr_err("%s: the manifest is too large", path);
 	else if (err)
 		pr_err("%s is not a jar", path);
-	return err;
+	return err ? err : check_agent_version(path, buf, len);
 }
 
 int build_package_java_load(const char *jar_path, const char *out_path,

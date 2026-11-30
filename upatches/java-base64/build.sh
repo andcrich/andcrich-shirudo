@@ -41,6 +41,7 @@ Premain-Class: com.shirudo.base64guard.Base64GuardAgent
 Agent-Class: com.shirudo.base64guard.Base64GuardAgent
 Main-Class: com.shirudo.base64guard.Base64GuardAgent
 Can-Retransform-Classes: true
+Shirudo-Agent-Version: 1
 MF
 jar cfm java-base64.jar target/MANIFEST.MF -C target/stage .
 

@@ -95,8 +95,11 @@ Building a Java upatch
 A ``.jar`` input is signed as it is, with no compiler. The helper refuses
 a file that is no zip archive, and a jar whose manifest names no
 ``Premain-Class``: a JVM given such a jar as ``-javaagent`` does not
-start. It also refuses a zip64 archive and a manifest that is neither
-stored nor deflated. The jar and its signature must fit the 16 MiB a
+start. It refuses a jar whose manifest does not say
+``Shirudo-Agent-Version: 1``, the version of what shirudo and an agent
+expect of each other that this ``build`` signs
+(:ref:`java-agents-property`). It also refuses a zip64 archive and a
+manifest that is neither stored nor deflated. The jar and its signature must fit the 16 MiB a
 ``.upatch`` may have. The
 artifact carries no loader: its data holds the signed name, the payload
 type and the jar, and the detached CMS signature covers that data alone

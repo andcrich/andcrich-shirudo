@@ -26,9 +26,9 @@ publishes it through a tree as it does a BPF upatch. The container
 carries no loader: its signed data holds the name, the payload type and
 the jar (:doc:`/reference/formats/upatch-format`).
 
-The jar must name a ``Premain-Class`` in its manifest, and with its
-signature fit the 16 MiB a ``.upatch`` may have; ``build`` refuses one
-that does not.
+The jar must name a ``Premain-Class`` in its manifest and say
+``Shirudo-Agent-Version: 1`` there, and with its signature fit the
+16 MiB a ``.upatch`` may have; ``build`` refuses one that does not.
 
 On the target
 -------------
@@ -113,6 +113,18 @@ class from the first of them it loads, for every agent. Its package
 carries the version for that reason.
 
 shirudo passes nothing else, and a upatch has no options of its own.
+
+The jar's manifest names the agent version too, in its main section:
+
+.. code-block:: text
+
+   Shirudo-Agent-Version: 1
+
+Version 1 is what this page describes: the agent's class is the jar's
+``Premain-Class``, it takes these options and sets the property. The
+number is decimal, from 1 up, on one line. ``shirudo build`` signs only
+version 1 and refuses a jar that names another or none, so that a later
+form of an agent's jar can be told from this one.
 
 What reaches a JVM
 ------------------

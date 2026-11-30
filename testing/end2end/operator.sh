@@ -33,7 +33,7 @@ publish_java() {
 	javac --release 11 -d "$java/classes" \
 		"$REPO/testing/end2end/java-agent/Agent.java" \
 		"$REPO"/upatches/java-agent/src/com/shirudo/agent/v1/*.java
-	printf 'Premain-Class: shirudo.e2e.Agent\n' >"$java/manifest"
+	printf 'Premain-Class: shirudo.e2e.Agent\nShirudo-Agent-Version: 1\n' >"$java/manifest"
 	jar --create --file "$W/pkg/e2e-java/e2e-java.jar" \
 		--manifest "$java/manifest" -C "$java/classes" .
 	cat >"$W/pkg/e2e-java/Beefile" <<-'EOF'
