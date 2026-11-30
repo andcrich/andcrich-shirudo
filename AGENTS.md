@@ -7,6 +7,20 @@ not visible from the code.
 
 ## Before you write code
 
+Before making any code changes, check whether there is already an issue
+or pull request for the work. If no issue covers the work, ask the user
+to open one before proceeding. For security problems, follow the private
+reporting process in [SECURITY.md](SECURITY.md).
+
+If an issue has a proposed plan, tell the user to coordinate with the
+person who posted it before work starts. See the
+[contribution rules](CONTRIBUTING.md).
+
+For a new feature or design change, the user can discuss the proposal in
+[#ideas-design](https://shirudo.zulipchat.com/#narrow/channel/659583-ideas-design).
+Wait for the maintainers to agree on the direction before you start
+implementing it.
+
 Read `.agents/skills/coding/SKILL.md` and follow it before you write,
 change or review any code in this tree, the Rust and the BPF C, tests
 and tools alike, with the reference files it links. It is how
