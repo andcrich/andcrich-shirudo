@@ -227,10 +227,7 @@ fn read_root(prefix: &[u8], root: &mut [u8; 32]) -> c_int {
     if ret != 0 {
         return ret;
     }
-    if !text
-        .iter()
-        .all(|&c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-    {
+    if !hex::is_lower_hex(&text) {
         return -EINVAL;
     }
     hex::decode(&text, root).map_or_else(|e| e, |()| 0)

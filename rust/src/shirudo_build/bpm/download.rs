@@ -11,13 +11,14 @@ use super::{archive, build::cstring, error, last_err, path};
 use crate::errno::{EINVAL, EKEYREJECTED, ENOENT};
 use crate::text::cstr;
 use crate::util::bpm_oci::{Client, MANIFEST_MEDIA, digest_matches, manifest_layers, sha256_hex};
+use crate::util::hex::is_lower_hex;
 
 const PACKAGE_MEDIA: &CStr = c"application/vnd.shirudo.bpm.package.v1+gzip";
 
 pub(super) fn digest_ok(digest: &[u8]) -> bool {
-    digest.strip_prefix(b"sha256:").is_some_and(|hex| {
-        hex.len() == 64 && hex.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
-    })
+    digest
+        .strip_prefix(b"sha256:")
+        .is_some_and(|hex| hex.len() == 64 && is_lower_hex(hex))
 }
 
 /// A private temporary file removed when the command is done with it.

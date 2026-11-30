@@ -22,6 +22,7 @@ use crate::sys::libc::{F_SETFD, O_NOFOLLOW, O_NONBLOCK, fcntl, pread};
 use crate::util::config_image::{self, ConfigImageOpen};
 use crate::util::crypto_openssl::{cert_key_algorithm, cms_signed_by, verify_detached};
 use crate::util::help::{Help, HelpSection, is_help, print_help};
+use crate::util::hex::is_lower_hex;
 use crate::util::io;
 use crate::util::options::{EXIT_USAGE, OPT_ARG, OPT_DONE, OPT_END, OptParser, OptSpec};
 
@@ -206,7 +207,7 @@ fn read_root(input: &CStr) -> Result<[u8; 64], c_int> {
             io::errno_of(&e)
         }
     })?;
-    if root.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')) {
+    if is_lower_hex(&root) {
         Ok(root)
     } else {
         Err(-EINVAL)

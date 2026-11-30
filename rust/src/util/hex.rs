@@ -11,6 +11,12 @@ use crate::errno::EINVAL;
 
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 
+/// Whether every byte is a lowercase hexadecimal digit, including an empty run.
+pub(crate) fn is_lower_hex(text: &[u8]) -> bool {
+    text.iter()
+        .all(|&byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// The lowercase hex of `bytes`.
 pub(crate) fn encode(bytes: &[u8]) -> Vec<u8> {
     let len = bytes.len().saturating_mul(2);

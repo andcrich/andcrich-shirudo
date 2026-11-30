@@ -12,6 +12,7 @@ use crate::text::cstr;
 use crate::util::bpm_tree::TreeState;
 use crate::util::conditions::{CONDITIONS_MAX, Condition};
 use crate::util::crypto_openssl::base64_encode;
+use crate::util::hex;
 use crate::util::integrity::INTEGRITY_MAX;
 use crate::util::json::JsonEmit;
 use crate::util::tamper::TAMPER_MAX;
@@ -144,9 +145,7 @@ pub(crate) fn cond(conds: &[Condition]) -> u16 {
 }
 
 fn is_hash(s: Option<&[u8]>) -> bool {
-    s.is_some_and(|s| {
-        s.len() == HASH_HEX_LEN && s.iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
-    })
+    s.is_some_and(|s| s.len() == HASH_HEX_LEN && hex::is_lower_hex(s))
 }
 
 fn is_absent(s: Option<&[u8]>) -> bool {
