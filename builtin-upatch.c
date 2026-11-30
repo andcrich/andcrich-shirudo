@@ -48,6 +48,7 @@
 #include "util/format.h"
 #include "util/help.h"
 #include "util/io.h"
+#include "util/jar.h"
 #include "util/java_agent.h"
 #include "util/json.h"
 #include "util/kernel_abi.h"
@@ -2836,6 +2837,32 @@ static int java_verify(const struct upatch *u, const char *label,
 }
 
 /*
+ * build signs a jar of the version it knows, so one of another version is
+ * of a later build and is not the plain agent this shirudo would install
+ * it as. A jar that names no version was signed before there was one.
+ */
+static int java_version_taken(const struct upatch *u, const char *label, struct op_report *rep)
+{
+	__u32 len, version;
+	const void *jar;
+	int ret;
+
+	jar = upatch_signed_jar(u, &len);
+	ret = jar_agent_version(jar, len, &version);
+	if (ret == -ENOENT || (!ret && version == JAR_AGENT_VERSION))
+		return 0;
+	if (ret)
+		pr_err("upatch: %s: the Shirudo-Agent-Version of the jar cannot be read (%s)",
+		       label, strerror(-ret));
+	else
+		pr_err("upatch: %s: the jar is of Shirudo-Agent-Version %u, this shirudo takes version %u",
+		       label, version, JAR_AGENT_VERSION);
+	rep_fail(rep, "java_verify", "parser_rejected", ret ? -ret : ENOTSUP,
+		 "Java agent version not taken");
+	return 1;
+}
+
+/*
  * A Java upatch has no loader for the kernel to verify: its signature
  * is checked here, against the keys the .bpf keyring holds, and a load
  * installs its jar, sealed, from the bytes checked.
@@ -2864,6 +2891,8 @@ static int java_apply(const struct upatch *u, const char *label,
 		return 1;
 	}
 	if (java_verify(u, label, rep))
+		return 1;
+	if (!upatch_is_unload(u) && java_version_taken(u, label, rep))
 		return 1;
 	if (verify_only)
 		return 0;
