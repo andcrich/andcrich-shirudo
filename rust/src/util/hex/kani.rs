@@ -328,3 +328,44 @@ fn attest_name_digest_len_69() {
 fn attest_name_digest_len_70() {
     check_attest_name_digest_length::<70>();
 }
+
+// Check the whole 64- to 70-byte attestation parser against the verified
+// digit contract, including every possible first separator position.
+#[kani::proof]
+#[kani::stub_verified(nibble)]
+#[kani::unwind(72)]
+fn attest_name_digest_verified_nibble() {
+    let raw: [u8; 70] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume((64..=70).contains(&len));
+    let spec = &raw[..usize::from(len)];
+
+    let name_len = spec.len().saturating_sub(65);
+    let shape_ok = spec.len() >= 66 && !spec[..name_len].contains(&b'=') && spec[name_len] == b'=';
+    let valid = shape_ok
+        && spec[name_len + 1..]
+            .iter()
+            .all(|&digit| model_value(digit).is_some());
+
+    let actual = parse_name_digest(spec);
+    assert_eq!(actual.is_ok(), valid);
+    kani::cover!(valid);
+    kani::cover!(spec.len() == 64);
+    kani::cover!(spec.len() == 65 && spec[0] == b'=');
+    kani::cover!(shape_ok && !valid);
+    if valid {
+        let Ok((name, digest)) = actual else {
+            panic!("valid name and digest were refused");
+        };
+        assert!(core::ptr::eq(name, &spec[..name_len]));
+        let index: u8 = kani::any();
+        kani::assume(index < 32);
+        let i = usize::from(index);
+        assert!(
+            pair_model(spec[name_len + 1 + 2 * i], spec[name_len + 2 + 2 * i])
+                .is_some_and(|byte| digest[i] == byte)
+        );
+    } else {
+        assert!(matches!(actual, Err(error) if error == -crate::errno::EINVAL));
+    }
+}

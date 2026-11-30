@@ -300,6 +300,15 @@ harness's stated bound. The harnesses live beside that code under
      - Every 64- to 70-byte input
      - The predicate is true exactly when the first ``=`` follows a
        nonempty name and leaves 64 suffix bytes; both cases are reachable
+   * - ``attest_name_digest_verified_nibble``
+     - The real ``parse_name_digest()`` and ``decode()``, with the
+       separately verified ``nibble()`` contract
+     - Every 64- to 70-byte input, including absent or misplaced
+       ``=``; arbitrary digest bytes and output index
+     - Accepts exactly a nonempty name followed by ``=`` and 64 valid
+       hex digits, returns the original name slice and modeled digest
+       byte, or refuses with ``-EINVAL``. Covers reach success, short
+       input, empty name and invalid digest
    * - ``attest_name_digest_len_64``
      - ``parse_name_digest()`` and ``decode()`` of
        :src:`rust/src/util/attest.rs` and :src:`rust/src/util/hex.rs`
@@ -790,11 +799,11 @@ The differences from the former C proofs are explicit:
   arbitrary decoder stub. Its covers show that an accepted all-zero
   digest, a decoder refusal and a bad first digit are reachable. The
   verified nibble contract is a prerequisite for the real-decoder
-  proofs. The equivalence and all-shapes proofs establish both sides
-  of the shared separator predicate on the real parser. Together
-  these harnesses cover every 64- to 70-byte input. A single query combining arbitrary
-  separator positions with the real decoder exceeded Kani's 6 GiB
-  limit.
+  proofs. ``attest_name_digest_verified_nibble`` now runs the real
+  parser and decoder together on every 64- to 70-byte input, including
+  every first separator position. It checks acceptance, exact error,
+  name slice and a symbolic digest byte. The earlier split proofs
+  check the same cases independently.
 
   Three more proofs check 255-, 256- and 257-byte names with eight
   arbitrary leading bytes, a fixed middle and 64 arbitrary digest
@@ -1222,7 +1231,7 @@ harness in :src:`testing/proofs/cbmc/proofs.list`; that migration is open.
 * Attestation: machine-check the direct 255- to 257-byte name and
   real-decoder join, a single full-index/full-value PCR query, and the
   event-log replay rule tied to the Rust implementation. The 64- to
-  70-byte proof uses the exhaustive separator cases described above.
+  70-byte parser and decoder are checked together above.
 * I/O and paths: the full append transaction with stat, write, sync and
   rollback failures; pin path allocation and file operations; and the
   two kept C bpffs-name proofs, which still target an unused C header.
