@@ -129,6 +129,37 @@ with zipfile.ZipFile(sys.argv[1], \"w\", zipfile.ZIP_DEFLATED) as z:
 	test ! -e "$WORK/lib.upatch"
 '
 
+# agent_jar <jar> <manifest line>...: a jar that names a Premain-Class
+agent_jar() {
+	python3 -I -c "
+import sys, zipfile
+lines = [\"Manifest-Version: 1.0\", \"Premain-Class: a.A\"] + sys.argv[2:]
+with zipfile.ZipFile(sys.argv[1], \"w\") as z:
+    z.writestr(\"META-INF/MANIFEST.MF\", \"\\n\".join(lines) + \"\\n\\n\")
+" "$@"
+}
+
+test_expect_success 'a jar without a version that is a number is refused' '
+	agent_jar "$WORK/v0.jar" &&
+	! "$SHB" "$WORK/v0.jar" --key "$WORK/k.pem" --cert "$WORK/c.der" \
+		-o "$WORK/v0.upatch" 2>"$WORK/v0.err" &&
+	grep -q "names no Shirudo-Agent-Version" "$WORK/v0.err" &&
+	test ! -e "$WORK/v0.upatch" &&
+	agent_jar "$WORK/vx.jar" "Shirudo-Agent-Version: one" &&
+	! "$SHB" "$WORK/vx.jar" --key "$WORK/k.pem" --cert "$WORK/c.der" \
+		-o "$WORK/vx.upatch" 2>"$WORK/vx.err" &&
+	grep -q "names no Shirudo-Agent-Version" "$WORK/vx.err" &&
+	test ! -e "$WORK/vx.upatch"
+'
+
+test_expect_success 'a jar of a later version is refused' '
+	agent_jar "$WORK/v2.jar" "Shirudo-Agent-Version: 2" &&
+	! "$SHB" "$WORK/v2.jar" --key "$WORK/k.pem" --cert "$WORK/c.der" \
+		-o "$WORK/v2.upatch" 2>"$WORK/v2.err" &&
+	grep -q "is of Shirudo-Agent-Version 2, this build signs version 1" "$WORK/v2.err" &&
+	test ! -e "$WORK/v2.upatch"
+'
+
 test_expect_success 'a header relabelled BPF is refused' '
 	python3 -I - "$WORK/agent.upatch" "$WORK/bpf.upatch" <<-PY &&
 	import struct, sys

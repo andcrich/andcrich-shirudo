@@ -253,8 +253,10 @@ signed config image.
    * - ``t3014-java-build``
      - A jar signs into a Java load whose signature covers its data, and
        an unload directive of it, by ``build`` and by ``bpm build``; a file
-       that is no jar, a jar without a ``Premain-Class``, ``--java``
-       alone, rodata on a Java upatch and a header relabelled BPF are
+       that is no jar, a jar without a ``Premain-Class``, a jar
+       without a ``Shirudo-Agent-Version`` that is a number or with a
+       later one than ``build`` signs, ``--java`` alone, rodata on a
+       Java upatch and a header relabelled BPF are
        refused
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
