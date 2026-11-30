@@ -1092,8 +1092,12 @@ and ``xdp``, and
 :src:`include/shirudo/overflow.h`. ``jar`` covers the
 ``shirudo-build`` checks of a Java agent's jar in
 :src:`util/jar.c`: stored and deflated manifests, a
-missing or empty ``Premain-Class``, one outside the main section, and
-every truncation and byte flip of a jar. ``quote_check`` covers the rows of
+missing or empty ``Premain-Class``, one outside the main section, every
+truncation and byte flip of a jar, and the ``Shirudo-Agent-Version`` of
+a jar: read whatever the case of its name, none for a jar that names it
+nowhere or outside the main section, and refused when it is empty,
+continued on a second line or no number from 1 to 2\ :sup:`32` - 1.
+``quote_check`` covers the rows of
 ``shirudo-quote-check`` in :src:`tools/quote-check/row.c`, on quotes a
 software P-256 key signs: every reject reason, the signer's qualified
 name, the empty PCR selection and the base64 of each field. The other
