@@ -65,7 +65,8 @@ def main():
     manifest = ("Manifest-Version: 1.0\n"
                 "Premain-Class: shirudo.test.Idle\n"
                 "Agent-Class: shirudo.test.Idle\n"
-                "Main-Class: shirudo.test.Idle\n\n")
+                "Main-Class: shirudo.test.Idle\n"
+                "Shirudo-Agent-Version: 1\n\n")
     with zipfile.ZipFile(sys.argv[1], "w") as z:
         z.writestr("META-INF/MANIFEST.MF", manifest)
         z.writestr(CLASS + ".class", idle_class())

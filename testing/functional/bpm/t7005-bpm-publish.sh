@@ -552,7 +552,7 @@ test_expect_success 'tree append takes a Java upatch beside the XDP upatches' '
 	python3 -I -c "
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], \"w\") as z:
-    z.writestr(\"META-INF/MANIFEST.MF\", \"Manifest-Version: 1.0\\nPremain-Class: A\\n\")
+    z.writestr(\"META-INF/MANIFEST.MF\", \"Manifest-Version: 1.0\\nPremain-Class: A\\nShirudo-Agent-Version: 1\\n\")
 " "$WORK/t7005ja/t7005ja.jar" &&
 	printf "[package]\nname = \"t7005ja\"\n\n[[upatches]]\nsource = \"t7005ja.jar\"\ntype = \"java\"\n\n[upatches.tree]\nid = \"t7005ja\"\n" \
 		>"$WORK/t7005ja/Beefile" &&
