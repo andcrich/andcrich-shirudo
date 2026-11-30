@@ -81,6 +81,28 @@ Run the proofs
    check: the input that breaks it and the steps that lead there. Lean
    prints the theorem and the goal it could not close.
 
+4. See whether some input reaches each assertion of a harness:
+
+   .. code-block:: console
+
+      $ testing/proofs/cbmc/run.sh -r paths-bpffs-name
+
+   An assertion that no input reaches holds whatever the code does, as
+   when a harness runs only at a length at which the code refuses every
+   input. ``-r`` proves nothing: it has CBMC look for an input that
+   reaches each assertion the harness files state, and prints
+   ``UNREACHED`` with the file, the line, the function and the assertion
+   for one that has none. It leaves out an assertion whose condition is
+   ``false``, which says that nothing gets there, and the ones
+   :src:`testing/proofs/cbmc/unreached.list` names, each with why; an
+   entry of that list that is reached after all fails the run too. A
+   proof you name brings along every proof that compiles one of its
+   harness files, as an assertion of such a file counts as reached when
+   one of them reaches it. ``proofs: <n> assertions reached, <m>
+   unreachable as stated`` ends a run that found none. Without a name
+   ``-r`` runs every retained CBMC proof; CI does not run it. Kani
+   cover checks already fail when their goal is not reached.
+
 Run the proofs as CI does
 -------------------------
 
@@ -166,7 +188,8 @@ Write a CBMC proof
 
 4. Check that the proof can fail: break the code it proves, for instance
    a loop that reads one byte too many, run it and see it fail, then
-   restore the code.
+   restore the code. Then run it with ``-r``, as above: some input has
+   to reach each of its assertions, at one of the lengths it runs at.
 
 5. Add a row to :doc:`proof-coverage`, and take a file the harness is
    the first to read off that page's list of files without a proof.

@@ -1,8 +1,9 @@
 # CBMC proofs
 
-The two C harnesses left in `testing/proofs/cbmc/` cover the pin-name
-functions still implemented in C. `proofs.list` gives each harness its
-unwind bound. `proof-coverage.rst` states the property and input bound.
+The two C harnesses left in `testing/proofs/cbmc/` cover pin names in
+an unbuilt C header retained for comparison with the Rust port.
+`proofs.list` gives each harness its unwind bound.
+`proof-coverage.rst` states the property and input bound.
 
 ## Change a harness
 
@@ -16,11 +17,16 @@ unwind bound. `proof-coverage.rst` states the property and input bound.
 4. Break the property deliberately, check that the proof fails, then
    restore the code. Update its row in the matching subsystem table
    under "CBMC proofs" with any changed bound.
+5. Run `testing/proofs/cbmc/run.sh -r <name>` to check that some
+   input reaches each assertion. Give an unreachable claim a reachable
+   bound or precondition; if it is intentionally unreachable, state why
+   in `testing/proofs/cbmc/unreached.list`. The runner also checks
+   related harnesses that compile the same files.
 
 CBMC checks memory accesses and arithmetic as well as the harness's
 claims. A fixed bound is part of the claim: an unwinding assertion that
-fails means the proof does not hold at that bound. Keep the harness on
-production C. A copied test helper would prove only itself.
+fails means the proof does not hold at that bound. Keep these retained
+harnesses on the C header they check. They do not prove the Rust port.
 
 ## When a proof is slow or fails
 

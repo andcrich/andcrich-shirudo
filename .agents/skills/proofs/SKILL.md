@@ -57,6 +57,7 @@ The coverage page states when correspondence is checked by review alone.
 make proofs                                      # CBMC, Kani and Lean 4
 make -C testing kani KANI_PROOFS=string_suffix   # one Rust proof
 make proofs-cbmc PROOFS=paths-bpffs-name         # one C proof
+testing/proofs/cbmc/run.sh -r paths-bpffs-name  # assertion reachability
 make proofs-cbmc CHANGED=origin/main..HEAD       # changed C
 make proofs-lean4                                # algorithm models
 ```
@@ -72,6 +73,15 @@ overrides the time limit for that proof in local and CI runs. The CBMC
 runner has its own memory and time limits. A proof that exceeds its
 limit needs a smaller, behavior-preserving helper or a tighter harness,
 with the original input bound retained.
+
+`run.sh -r` proves nothing. It has CBMC look for an input that reaches
+each assertion the harness files state and fails on one that none
+reaches, which holds whatever the code does. It leaves out an assertion
+of `false` and the ones `testing/proofs/cbmc/unreached.list` names with
+why, and it runs with a proof every other one that compiles the same
+harness files. Run it on a proof you add or change; CI does not, and
+without a name it checks both retained C proofs. Kani's cover
+checks already fail when their goal is not reached.
 
 A real bug is fixed in a commit of its own, with the proof that found it
 or a unit test, and the proof commit follows.

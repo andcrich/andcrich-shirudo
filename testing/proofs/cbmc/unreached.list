@@ -1,0 +1,5 @@
+# The assertions of the harnesses that no input reaches, other than
+# those whose condition is false: the file, the function and the
+# assertion as CBMC prints them, then why, separated by tabs.
+# run.sh -r fails on an assertion out of reach that is not here, and on
+# an entry that is reached after all or names no assertion.

@@ -74,6 +74,9 @@ CBMC proof a fact box names, and each one the audit leans on:
 - it reaches the code: with `--cover location` CBMC marks every block
   no input of the harness gets to as `FAILED`, among them whatever an
   assumption cut off;
+- some input reaches each of its assertions: `testing/proofs/cbmc/run.sh
+  -r <proof>` fails on one that none does, which holds whatever the
+  code does;
 - its assertions state what the row and the callers need, for every
   field, branch and return code the function has now (`git log -p
   <the harness's last commit>.. -- <file>`);
