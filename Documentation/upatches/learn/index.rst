@@ -6,8 +6,8 @@ Learn
 =====
 
 What a upatch is and how it reaches a target, one upatch taken from a
-real kernel fix to a published package, and the example packages in the
-tree.
+real kernel fix to a published package, the example packages in the
+tree, and how Java upatches and ``java-watch`` work.
 
 .. toctree::
    :titlesonly:
@@ -15,3 +15,4 @@ tree.
    concepts
    kernel-fix-tutorial
    examples
+   java-upatches

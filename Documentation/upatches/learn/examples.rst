@@ -222,7 +222,8 @@ executes another program, so every read returns the whole list and
 takes nothing away. A slot's sequence word carries its state and a
 generation, and the serializer reads it as a seqlock reader.
 ``t3121-java-watch`` loads it with real JVMs
-(:doc:`/contribute/testing/test-coverage`).
+(:doc:`/contribute/testing/test-coverage`). :doc:`java-upatches` says
+how its list and a Java upatch's agents fit together.
 
 .. include:: ../../../upatches/java-watch/README.md
    :parser: myst_parser.sphinx_
