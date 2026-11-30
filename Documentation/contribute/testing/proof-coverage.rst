@@ -1511,6 +1511,18 @@ the kernel configuration the tree selectors read, the tree log, the
 evidence document beyond its PCRs, the config update record, the site
 configuration file and the config image's settings and tree.
 
+The trusted-set loaders in :src:`rust/src/util/keys.rs` also have no
+proof: ``load_set()``, ``load_image_at()`` and ``load_image_root()``
+select certificates from a keys directory or config image;
+``scan_trusted()``, ``scan_trusted_at()`` and ``admit_vouched()``
+collect and admit the vouched certificates; ``TrustedSet::holds()``
+and ``TrustedSet::add()`` check and change membership; and
+``TrustedSet::digest()`` and ``anchor_digest()`` form the set's
+digest. Unit tests cover examples, but no Kani proof checks these
+rules over a bounded range. Nor is there a proof of ``read_root()``
+in :src:`rust/src/util/config_image.rs`, which reads the 64 lowercase
+hex digits of a config image's root file.
+
 Open R28 gaps
 -------------
 
