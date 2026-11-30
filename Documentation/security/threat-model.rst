@@ -1668,7 +1668,7 @@ is measured or trusted, and none of it fails the load.
    the jar
 :Counters: ``SealWrite``, ``SealUnlink``, ``SealRename``, ``SealSetattr``,
    ``SealXattr`` for the jar; none for a refused load
-:Tests: ``t3014``, ``t3114``
+:Tests: ``t3014``, ``t3114``, ``t3122``
 :Proofs: ``upatch-header``, ``upatch-signed-sections``, ``chain-events``,
    ``Shirudo.Events``, ``java-attach-reply``, ``java-attach-property``,
    ``java-attach-proc``

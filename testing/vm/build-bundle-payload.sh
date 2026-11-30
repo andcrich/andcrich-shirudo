@@ -743,6 +743,18 @@ build_java_watch_fixture()
 	"$builder" --unload "$agent" --java --payload-sha256 "$payload" \
 		-o "$out/$agent.unload.upatch" \
 		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
+
+	# The agent under the same name with another payload, as a later
+	# release of it is.
+	idle_agent_jar "$FIXTURE_WORK/idle-agent-next.jar" 2
+	"$builder" "$FIXTURE_WORK/idle-agent-next.jar" -o "$out/$agent-next.upatch" \
+		--name "$agent" \
+		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
+	payload="$("$REPO_ROOT/shirudo" upatch info "$out/$agent-next.upatch" --json |
+		python3 -c 'import json,sys; print(json.load(sys.stdin)["payload_sha256"])')"
+	"$builder" --unload "$agent" --java --payload-sha256 "$payload" \
+		-o "$out/$agent-next.unload.upatch" \
+		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
 }
 
 build_obs_fixture()
