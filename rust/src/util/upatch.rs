@@ -1031,6 +1031,60 @@ fn attach_spec(spec: &mut ProgSpec, e: &[u8], xdp_classes: &mut u32) -> Result<(
     Ok((uprobe, false))
 }
 
+struct UprobeRecordLayout {
+    prog_idx: usize,
+    path_len: usize,
+    build_id_len: usize,
+    nr_offsets: u32,
+    end: usize,
+}
+
+/// The validated fields and end of one UPUT record, without allocating
+/// or changing a program spec.
+fn uprobe_record_layout(
+    m: &[u8],
+    mut cursor: usize,
+    specs: &[ProgSpec],
+) -> Result<UprobeRecordLayout, c_int> {
+    let end = m.len();
+    if end - cursor < UPROBE_TARGET {
+        return Err(-EINVAL);
+    }
+    let record = &m[cursor..cursor + UPROBE_TARGET];
+    cursor += UPROBE_TARGET;
+    let prog_idx = le32(record, 0) as usize;
+    let path_len = le32(record, 4);
+    let build_id_len = le32(record, 8);
+    let nr_offsets = le32(record, 12);
+    let Some(spec) = specs.get(prog_idx) else {
+        return Err(-EINVAL);
+    };
+    if !kind_has_uprobe_target(spec.kind)
+        || !spec.uprobe_path.is_empty()
+        || path_len == 0
+        || path_len >= UPROBE_PATH_MAX
+        || build_id_len == 0
+        || build_id_len as usize > BUILD_ID_MAX
+        || nr_offsets == 0
+        || nr_offsets > UPROBE_OFFSETS_MAX
+        || (kind_is_uprobe_single(spec.kind) && nr_offsets != 1)
+    {
+        return Err(-EINVAL);
+    }
+    let (path_len, build_id_len) = (path_len as usize, build_id_len as usize);
+    let payload_len = path_len + build_id_len + nr_offsets as usize * size_of::<u64>();
+    if end - cursor < payload_len || m[cursor] != b'/' || has_nul(&m[cursor..][..path_len]) {
+        return Err(-EINVAL);
+    }
+    Ok(UprobeRecordLayout {
+        prog_idx,
+        path_len,
+        build_id_len,
+        nr_offsets,
+        end: cursor + payload_len,
+    })
+}
+
 /// The UPUT block at `cursor` of `m`: a target for each of the
 /// `nr_uprobes` programs that attach to a binary, one offset for a single
 /// probe, onto their specs. The block's end, or -errno.
@@ -1056,35 +1110,11 @@ fn uprobe_targets(
         return Err(-EINVAL);
     }
     for _ in 0..nr_targets {
-        if end - cursor < UPROBE_TARGET {
-            return Err(-EINVAL);
-        }
-        let record = &m[cursor..cursor + UPROBE_TARGET];
+        let layout = uprobe_record_layout(m, cursor, specs)?;
         cursor += UPROBE_TARGET;
-        let prog_idx = le32(record, 0) as usize;
-        let path_len = le32(record, 4);
-        let build_id_len = le32(record, 8);
-        let nr_offsets = le32(record, 12);
-        let Some(spec) = specs.get_mut(prog_idx) else {
-            return Err(-EINVAL);
-        };
-        if !kind_has_uprobe_target(spec.kind)
-            || !spec.uprobe_path.is_empty()
-            || path_len == 0
-            || path_len >= UPROBE_PATH_MAX
-            || build_id_len == 0
-            || build_id_len as usize > BUILD_ID_MAX
-            || nr_offsets == 0
-            || nr_offsets > UPROBE_OFFSETS_MAX
-            || (kind_is_uprobe_single(spec.kind) && nr_offsets != 1)
-        {
-            return Err(-EINVAL);
-        }
-        let (path_len, build_id_len) = (path_len as usize, build_id_len as usize);
-        let payload_len = path_len + build_id_len + nr_offsets as usize * size_of::<u64>();
-        if end - cursor < payload_len || m[cursor] != b'/' || has_nul(&m[cursor..][..path_len]) {
-            return Err(-EINVAL);
-        }
+        let spec = &mut specs[layout.prog_idx];
+        let (path_len, build_id_len, nr_offsets) =
+            (layout.path_len, layout.build_id_len, layout.nr_offsets);
         spec.uprobe_path
             .try_reserve_exact(path_len + 1)
             .map_err(|_| -ENOMEM)?;
@@ -1108,6 +1138,8 @@ fn uprobe_targets(
                 return Err(-EINVAL);
             }
         }
+        debug_assert_eq!(cursor, layout.end);
+        cursor = layout.end;
     }
     if specs
         .iter()

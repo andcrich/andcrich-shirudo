@@ -79,6 +79,45 @@ fn uprobe_targets_keep_their_bytes_after_metadata_is_dropped() {
     assert_eq!(&spec.build_id[..4], &[1, 2, 3, 4]);
 }
 
+fn one_uprobe_metadata(kind: u32, offsets: &[u64], declared_count: u32) -> Vec<u8> {
+    let mut attach = entry(kind, 0);
+    attach[16] = b'f';
+    let mut md = metadata(0, &[attach]);
+    for word in [UPROBE_TARGET_MAGIC, UPROBE_TARGET_VERSION, 1, 0] {
+        md.extend_from_slice(&word.to_le_bytes());
+    }
+    for word in [0, 1, 1, declared_count] {
+        md.extend_from_slice(&word.to_le_bytes());
+    }
+    md.extend_from_slice(b"/B");
+    for offset in offsets {
+        md.extend_from_slice(&offset.to_le_bytes());
+    }
+    md
+}
+
+#[test]
+fn uprobe_record_count_must_fill_the_table() {
+    for (kind, offsets, count, accepted) in [
+        (ATTACH_UPROBE, &[1u64][..], 1, true),
+        (ATTACH_UPROBE_MULTI, &[1u64][..], 2, false),
+        (ATTACH_UPROBE_MULTI, &[1u64, 2][..], 2, true),
+        (ATTACH_UPROBE_MULTI, &[1u64, 2][..], 1, false),
+        (ATTACH_UPROBE, &[1u64, 2][..], 2, false),
+        (ATTACH_UPROBE_MULTI, &[1u64, 1][..], 2, false),
+    ] {
+        let md = one_uprobe_metadata(kind, offsets, count);
+        let parsed = Specs::parse(&md, 0, 1);
+        assert_eq!(parsed.is_ok(), accepted, "kind {kind}, count {count}");
+        if let Ok(specs) = parsed {
+            let spec = &specs.as_slice()[0];
+            assert_eq!(spec.uprobe_path, b"/\0");
+            assert_eq!(spec.build_id[0], b'B');
+            assert_eq!(spec.uprobe_offsets, offsets);
+        }
+    }
+}
+
 /// Metadata of one kprobe multi program and its UPKS name block.
 fn one_kprobe_multi(kind: u32, names: &[u8], nr_syms: u32) -> Vec<u8> {
     let words = |values: &[u32]| {

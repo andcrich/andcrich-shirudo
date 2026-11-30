@@ -1079,6 +1079,10 @@ The unit tests beside the Rust modules cover 33 modules in
 :src:`rust/src/text.rs` and the quote checks in
 :src:`rust/src/quote_check.rs`.
 
+The ``upatch`` unit suite checks that a one- or two-offset UPUT record
+fills its metadata table, and refuses a mismatched count or unsorted
+offsets.
+
 The tests in :src:`rust/src/builtin/bpm/install/tests.rs` check extraction,
 load and unload order, rollback, cleanup, invalid names, symbolic links and
 bind mounts. The archive tests in :src:`rust/src/util/bpm_package/tests.rs`
