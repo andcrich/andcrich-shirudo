@@ -8,16 +8,19 @@ bound. A harness belongs beside the code it checks in a module gated by
 
 1. State the behavior independently of the implementation. Read the
    corresponding C proof when porting one and keep its input bound or
-   increase it. A comparison with a Lean model derives its reference
-   from the Lean definition, cited in a comment.
+   increase it. Name the main C function and its ported commit in the
+   harness comment, so a reviewer can compare contracts. A comparison
+   with a Lean model derives its reference from the Lean definition,
+   cited in a comment.
 2. Mark the harness `#[kani::proof]`, use `kani::any()` for symbolic
    input and `kani::assume()` only for real preconditions. Assertions
    state the contract. Do not duplicate production logic as the oracle.
 3. Add its name to `testing/proofs/kani/proofs.list` and its property,
    bound and source file to `proof-coverage.rst`.
 4. Run `make -C testing kani KANI_PROOFS=<name>`. Read
-   `build/kani/<name>.log` after a failure. Deliberately break the
-   property and confirm the harness detects it before restoring code.
+   `build/kani/<name>.log` after a failure. Break one rule at a time
+   from its coverage row and confirm the harness detects each change
+   before restoring code. A cover check must reach its goal.
 5. Run all Kani harnesses and the normal build and lint gates before
    handing back a batch.
 

@@ -100,10 +100,11 @@ change to `proof.h`, `run.sh` or `proofs.list`. A proof that fails, or that pass
 and no longer states what the changed code does, is brought back in
 step in the series, with its row in
 `Documentation/contribute/testing/proof-coverage.rst`; so is a Lean 4
-model that the page links to the changed C by review, which no run
-checks: read it against the change. A proof out of step with the code
-is a security bug, as the `security-audit` skill has it; the `proofs`
-skill says how to fix one.
+model that the page links to changed Rust or retained C by review,
+which no run checks: read it against the change (`git grep -n
+'<function>()' testing/proofs/lean4` finds it). A proof out of step
+with the code is a security bug, as the `security-audit` skill has it;
+the `proofs` skill says how to fix one.
 
 The clang and TSan legs of the `Sanitizers` workflow and its `afl-fuzz`
 job also run only after a push to main, so the clang and TSan runs

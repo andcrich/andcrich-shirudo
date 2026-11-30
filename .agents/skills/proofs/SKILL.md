@@ -34,6 +34,10 @@ When code a proof covers changes, update the harness or Lean model in
 the same commit and run it. Kani harnesses live beside Rust code under
 `#[cfg(kani)]`; `git grep -n '<function>' rust/src` finds callers and
 proofs. The two retained C harnesses live in `testing/proofs/cbmc/`.
+Search `git grep -n '<function>()' testing/proofs/lean4` for a Lean
+model that follows a changed function by review. Each module's header
+names the current Rust or retained C functions it follows; for a Rust
+port, it also names the C functions on main at the ported commit.
 A new source file gets a proof or an entry under "Files without a
 proof"; the docs check rejects a file listed in both places or
 neither. Update the coverage row and the overview when a group's

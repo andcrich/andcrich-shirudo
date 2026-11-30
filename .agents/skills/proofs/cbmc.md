@@ -14,9 +14,11 @@ an unbuilt C header retained for comparison with the Rust port.
    each claim. Include `proof.h` and the C file under test.
 3. Run `make proofs-cbmc PROOFS=<name>`. For a failure, use
    `testing/proofs/cbmc/run.sh -v <name>` to read the input and trace.
-4. Break the property deliberately, check that the proof fails, then
-   restore the code. Update its row in the matching subsystem table
-   under "CBMC proofs" with any changed bound.
+4. Break the property deliberately, one change at a time for each
+   rule its coverage row claims: a bound, comparison or result. Check
+   that the proof fails, then restore the code. If it still passes,
+   the harness may not state that rule; record the reason. Update the
+   matching "CBMC proofs" row with any changed bound.
 5. Run `testing/proofs/cbmc/run.sh -r <name>` to check that some
    input reaches each assertion. Give an unreachable claim a reachable
    bound or precondition; if it is intentionally unreachable, state why
@@ -29,6 +31,11 @@ fails means the proof does not hold at that bound. Keep these retained
 harnesses on the C header they check. They do not prove the Rust port.
 
 ## When a proof is slow or fails
+
+A harness that includes a C file does not prove every function in it.
+`goto-instrument --reachable-call-graph <harness.goto>` lists the
+functions a built harness can reach. Place a function with no reachable
+harness under "Not covered yet" in the coverage page.
 
 A symbolic length makes every access to an array costly. Run separate
 fixed lengths when they cover the same set of inputs. Give each loop an
