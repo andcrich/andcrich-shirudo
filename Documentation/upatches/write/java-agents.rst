@@ -261,6 +261,8 @@ The ``java-watch`` package of :src:`upatches/java-watch` lists the
 JVMs that run on a node and, for each, the jars of ``/run/shirudo-java``
 it opened, so that the JVMs these options did not reach show up in the
 map export (see :doc:`/upatches/learn/examples`).
+:doc:`/upatches/learn/java-upatches` follows an agent from its jar into
+the JVMs and says how the two fit together.
 
 An agent does what Java code in the JVM can do: it is a mitigation
 inside the application, not a boundary the kernel enforces. A BPF upatch
