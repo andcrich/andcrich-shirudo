@@ -3,10 +3,12 @@
  * Copyright (c) 2026 Authors of shirudo
  *
  * The manifest of a jar, read from its zip central directory, and the
- * Premain-Class attribute a Java agent needs in it.
+ * Premain-Class attribute that makes it a Java agent, with the version of
+ * what shirudo and the agent expect of each other.
  */
 
 #include <errno.h>
+#include <stdint.h>
 #include <string.h>
 #include <zlib.h>
 
@@ -30,6 +32,7 @@
 
 static const char manifest_name[] = "META-INF/MANIFEST.MF";
 static const char premain_attr[] = "Premain-Class:";
+static const char version_attr[] = "Shirudo-Agent-Version:";
 
 struct zip_entry {
 	__u16	method;
@@ -225,6 +228,31 @@ static const __u8 *manifest_attr(const __u8 *m, size_t len, const char *attr, si
 	return NULL;
 }
 
+/*
+ * A line that starts with a space continues the value before it, which a
+ * JVM then reads as another number than the one on the attribute's line.
+ */
+static int manifest_agent_version(const __u8 *m, size_t len, __u32 *version)
+{
+	const __u8 *val;
+	size_t val_len, next;
+	__u64 n;
+
+	val = manifest_attr(m, len, version_attr, &val_len);
+	if (!val)
+		return -ENOENT;
+	next = line_after(m, len, (size_t)(val - m) + val_len);
+	if (next < len && m[next] == ' ')
+		return -EBADMSG;
+	while (val_len && val[val_len - 1] == ' ')
+		val_len--;
+	if (!val_len || val[0] == '0' ||
+	    parse_u64((const char *)val, val_len, UINT32_MAX, &n))
+		return -EBADMSG;
+	*version = (__u32)n;
+	return 0;
+}
+
 /* The manifest's bytes, xmalloc'd with one more, *len of them. */
 static int jar_manifest(const __u8 *jar, size_t jar_len, __u8 **manifest, size_t *len)
 {
@@ -256,4 +284,18 @@ static int jar_main_attr(const __u8 *jar, size_t len, const char *attr)
 int jar_premain_class(const __u8 *jar, size_t len)
 {
 	return jar_main_attr(jar, len, premain_attr);
+}
+
+int jar_agent_version(const __u8 *jar, size_t len, __u32 *version)
+{
+	size_t manifest_len;
+	__u8 *manifest;
+	int ret;
+
+	ret = jar_manifest(jar, len, &manifest, &manifest_len);
+	if (ret)
+		return ret;
+	ret = manifest_agent_version(manifest, manifest_len, version);
+	xfree(manifest, manifest_len + 1);
+	return ret;
 }
