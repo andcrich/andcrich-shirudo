@@ -67,9 +67,25 @@ static void text_that_is_no_utf8_is_written(void)
 	report_free(&r);
 }
 
+/* Only the load of a Java upatch that asked the running JVMs has the counts. */
+static void java_load_reports_the_jvms_it_asked(void)
+{
+	struct op_report r = { .ok = true, .op = "upatch_load", .phase = "done", .name = "a" };
+	size_t cap;
+	char *doc;
+
+	r.java_attach_counts = (struct java_attach_counts){ .attached = 2, .unreached = 1 };
+	r.java_attach = &r.java_attach_counts;
+	ASSERT_EQ(report_encode(&r, "7.4.0", &doc, &cap), 0);
+	EXPECT_TRUE(str_contains(doc, "\"tpm\":null,\"java_attach\":{\"attached\":2,"
+				 "\"present\":0,\"unreached\":1}}"));
+	xfree(doc, cap);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(a_refusal_is_one_document),
 	UNIT_CASE(text_that_is_no_utf8_is_written),
+	UNIT_CASE(java_load_reports_the_jvms_it_asked),
 	{}
 };
 
