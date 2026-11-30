@@ -9,6 +9,7 @@
 #ifndef SHIRUDO_UTIL_JAVA_AGENT_H
 #define SHIRUDO_UTIL_JAVA_AGENT_H
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -75,13 +76,27 @@ int java_agents_each_loaded(int (*cb)(const char *name,
  */
 int java_agents_unbacked(int (*cb)(const char *name, void *ctx), void *ctx);
 
+/* The system property an agent of the Java upatch <name> sets in its JVM. */
+#define JAVA_AGENT_PROPERTY	"shirudo.agent."
+#define JAVA_AGENT_PROPERTY_MAX	\
+	(sizeof(JAVA_AGENT_PROPERTY) + NAME_MAX + 1 + 2 * UPATCH_PAYLOAD_HASH_LEN)
+
+/*
+ * "shirudo.agent.<name>=<payload in hex>" in buf: what an agent of the
+ * Java upatch name is handed as its options, after JAR_AGENT_VERSION, and
+ * the property it sets with them once it runs in a JVM. 0, or -ENAMETOOLONG.
+ */
+int java_agent_property(const char *name, const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],
+			char *buf, size_t cap) __must_check;
+
 /*
  * The JAVA_TOOL_OPTIONS line of an environment.d file for the n agents,
- * each a -javaagent of its jar, in the order given, NUL-terminated in
- * out. The length, or -E2BIG when it does not fit.
+ * each a -javaagent of its jar with "<JAR_AGENT_VERSION>:" and properties[i]
+ * as its options, or with none where that is NULL, in the order given,
+ * NUL-terminated in out. The length, or -E2BIG when it does not fit.
  */
-int java_tool_options(const char *const *names, size_t n, char *out,
-		      size_t cap) __must_check;
+int java_tool_options(const char *const *names, const char *const *properties, size_t n,
+		      char *out, size_t cap) __must_check;
 
 /*
  * The jars and the options brought in line with the archive: a jar whose

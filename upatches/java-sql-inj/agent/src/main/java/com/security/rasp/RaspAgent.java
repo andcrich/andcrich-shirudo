@@ -3,6 +3,7 @@
 
 package com.security.rasp;
 
+import com.shirudo.agent.v1.Runner;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.matcher.ElementMatchers;
@@ -11,7 +12,18 @@ import java.sql.Statement;
 
 public class RaspAgent {
 
-    public static void premain(String agentArgs, Instrumentation inst) {
+    /*
+     * shirudo hands the agent the options "1:<property>=<payload>". Runner
+     * checks their version, runs the install and sets that system property
+     * once the shield is in, which tells shirudo that this JVM has it and
+     * from which upatch. A JVM that starts with options of another version
+     * starts without the shield.
+     */
+    public static void premain(String agentArgs, Instrumentation inst) throws Exception {
+        Runner.premain("java-sql-inj", agentArgs, () -> install(inst));
+    }
+
+    private static void install(Instrumentation inst) {
         System.out.println("[RASP Agent] Initializing SQL Injection Shield...");
 
         new AgentBuilder.Default()

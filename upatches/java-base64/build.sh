@@ -25,12 +25,15 @@ start=$PWD
 
 cd "$pkg"
 rm -rf target
-mkdir -p target/classes target/stage/com/shirudo/base64guard
-javac --release 24 -d target/classes src/com/shirudo/base64guard/*.java
+mkdir -p target/classes target/stage/com/shirudo/base64guard target/stage/com/shirudo/agent
+# The class that runs every agent from its entry points is compiled into the jar.
+javac --release 24 -d target/classes src/com/shirudo/base64guard/*.java \
+	../java-agent/src/com/shirudo/agent/v1/*.java
 # GuardCheck rides alone in a nested jar for the bootstrap loader.
 jar cf target/guard-check.jar -C target/classes com/shirudo/base64guard/GuardCheck.class
 cp target/classes/com/shirudo/base64guard/Base64GuardAgent*.class \
 	target/stage/com/shirudo/base64guard/
+cp -r target/classes/com/shirudo/agent/v1 target/stage/com/shirudo/agent/
 cp target/guard-check.jar target/stage/com/shirudo/base64guard/guard-check.jar
 cat > target/MANIFEST.MF <<'MF'
 Manifest-Version: 1.0

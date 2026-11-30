@@ -254,7 +254,7 @@ Guard the JVM
    .. code-block:: console
 
       target# sh /workspace/shirudo/testing/end2end/guarded-jvm.sh /workspace/shirudo/upatches/test/badDecoder.jar
-      Picked up JAVA_TOOL_OPTIONS: -javaagent:/run/shirudo-java/java-base64.jar
+      Picked up JAVA_TOOL_OPTIONS: -javaagent:/run/shirudo-java/java-base64.jar=1:shirudo.agent.java-base64=fea9e483dd384ec7..
       OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
       Base64 guard installed on java.util.Base64$Decoder.decode0
       Base64 guard rejected candidate: length=66, padding=1, remainder=2, alphabet=standard

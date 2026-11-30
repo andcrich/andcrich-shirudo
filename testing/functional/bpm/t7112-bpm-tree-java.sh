@@ -72,7 +72,7 @@ test_expect_success 'an add installs the jar and names it in the options' '
 	[ "$(report_field applied <"$WORK/added.json")" = 1 ] &&
 	[ "$(report_field last_seq <"$WORK/added.json")" = 23 ] &&
 	cmp "$JAR" "$FIXTURES/$NAME.jar" &&
-	grep -qxF "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR\"" "$ENV_FILE" &&
+	grep -qx "JAVA_TOOL_OPTIONS=\"\${JAVA_TOOL_OPTIONS:+\$JAVA_TOOL_OPTIONS }-javaagent:$JAR=1:shirudo\.agent\.$NAME=[0-9a-f]\{64\}\"" "$ENV_FILE" &&
 	has_event java_load
 '
 
