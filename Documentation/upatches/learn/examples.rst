@@ -15,6 +15,12 @@ detectors exported from a mitigation campaign and one CVE mitigation,
 each a package of its own, and ``app-sandbox``, which enforces with
 policy labels and generated ``.rodata``.
 
+Beyond the packages in this tree, third-party projects publish
+registries of upatches, which the `community page
+<https://shirudo.dev/community.html>`__ lists. The shirudo-dev community
+has not reviewed or vouched for them: review each package before you
+sign and publish it with your own key.
+
 kernel-obs
 ----------
 
