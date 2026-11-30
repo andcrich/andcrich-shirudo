@@ -26,6 +26,13 @@
  *   tpm_error, not_initialized, xdp_multibuf_unsupported,
  *   xdp_driver_refused, xdp_device_occupied, unknown.
  */
+/* The JVMs running at the load of a Java upatch, by what became of them. */
+struct java_attach_counts {
+	size_t	attached;	/* took the agent now */
+	size_t	present;	/* had it already */
+	size_t	unreached;	/* run without it */
+};
+
 struct op_report {
 	bool		ok;
 	const char	*op;		/* "upatch_load" / "upatch_unload" */
@@ -40,6 +47,9 @@ struct op_report {
 	char		payload_hex[65];
 	bool		tpm_present;
 	char		chain_after[65];
+	/* NULL unless the load asked the running JVMs to take the agent. */
+	struct java_attach_counts	*java_attach;
+	struct java_attach_counts	java_attach_counts;
 };
 
 int report_emit(const char *path, const struct op_report *r);

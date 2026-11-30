@@ -91,6 +91,13 @@ int report_encode(const struct op_report *r, const char *kernel_release,
 	} else {
 		json_kv_null(&e, "tpm");
 	}
+	if (r->java_attach) {
+		json_obj_open_key(&e, "java_attach");
+		json_kv_u64(&e, "attached", r->java_attach->attached);
+		json_kv_u64(&e, "present", r->java_attach->present);
+		json_kv_u64(&e, "unreached", r->java_attach->unreached);
+		json_obj_close(&e);
+	}
 	json_obj_close(&e);
 
 	if (e.err) {
