@@ -1149,11 +1149,16 @@ build/unit/jar: tools/shirudo-build/jar.o
 
 UNIT_COVERAGE_CFLAGS = $(if $(filter --coverage,$(CFLAGS)),-DUNIT_GCOV)
 
+# MemorySanitizer has no interceptor for scandirat(), which the code
+# calls as scandirat64(): unit.c wraps it.
+UNIT_MSAN_CFLAGS = $(if $(SANITIZE_MEMORY),-DUNIT_MSAN \
+		   -Wl$(comma)--wrap=scandirat64)
+
 build/unit/%: testing/unit/%.c testing/unit/unit.c testing/unit/unit.h \
-		$(UNIT_LIB) $(LIBBPF_A)
+		testing/unit/unit_msan.h $(UNIT_LIB) $(LIBBPF_A)
 	@printf '  CC      $@\n'
-	$(Q)$(CC) $(CFLAGS) $(UNIT_COVERAGE_CFLAGS) $(LDFLAGS) -Itesting/unit \
-		-o $@ $< testing/unit/unit.c \
+	$(Q)$(CC) $(CFLAGS) $(UNIT_COVERAGE_CFLAGS) $(UNIT_MSAN_CFLAGS) \
+		$(LDFLAGS) -Itesting/unit -o $@ $< testing/unit/unit.c \
 		$(UNIT_OBJS) $(UNIT_LIB) $(LIBBPF_A) $(DYNAMIC_LIBS)
 
 build/unit/curl: LDFLAGS += -Wl,--wrap=curl_slist_free_all

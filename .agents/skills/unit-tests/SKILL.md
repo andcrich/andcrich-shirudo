@@ -137,7 +137,12 @@ through `helper/tpmsim-cmd`. The `functional-tests` skill covers those.
   leaks.
 - MemorySanitizer needs instrumented libraries
   (`.github/scripts/msan-deps.sh`) and leaves out `upatch_decode`,
-  whose values come from LuaJIT's assembly interpreter.
+  whose values come from LuaJIT's assembly interpreter. It sees what
+  libc writes only through the functions it intercepts. `scandirat()`
+  is not one, so `testing/unit/unit.c` wraps it under
+  `SANITIZE=memory`; a report on memory that libc allocated and the
+  code under test reads means another such function, to wrap there the
+  same way.
 - ThreadSanitizer (`SANITIZE=thread CC=clang`) runs on main only.
 - The build does not track flags: objects of another `CC` or
   `SANITIZE` stay behind. Run a sanitizer build in a `git worktree`

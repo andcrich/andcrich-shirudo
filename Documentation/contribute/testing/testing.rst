@@ -474,6 +474,13 @@ targets for 60 seconds on each push to ``main``, for ten seconds on a
 pull request, in which each still runs its seeds, and for ten minutes in
 a run started by hand.
 
+MemorySanitizer sees what libc writes only through the functions it
+intercepts, and ``scandirat()`` is not one of them. Under
+``SANITIZE=memory`` the unit harness wraps it and marks the entries it
+reads as written (:src:`testing/unit/unit.c`). A report on memory that
+libc allocated and the code under test reads means another function
+without an interceptor: wrap it there the same way.
+
 Run the fuzz targets
 --------------------
 
