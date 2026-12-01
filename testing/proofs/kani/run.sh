@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Authors of shirudo
 #
 # Run one shard of the Kani harnesses. KANI_PROOFS selects named harnesses
-# for a local run; CI uses the complete list.
+# for a local run; CI selects normal or large proofs by KANI_CLASS.
 
 set -eu
 cd "$(dirname "$0")/../../.."
@@ -24,6 +24,11 @@ esac
 }
 kani_mem_kib=${KANI_MEM_KIB-14680064}
 kani_timeout=${KANI_TIMEOUT-600}
+kani_class=${KANI_CLASS-normal}
+case "$kani_class" in
+    normal|large) ;;
+    *) echo "kani: KANI_CLASS must be normal or large" >&2; exit 2 ;;
+esac
 positive_integer() {
     case "$2" in
         ''|*[!0-9]*) ;;
@@ -83,7 +88,14 @@ export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/build/kani/target}
 if [ -n "${KANI_PROOFS:-}" ]; then
     printf '%s\n' $KANI_PROOFS >"$run_dir/requested.list"
 else
-    awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list >"$run_dir/requested.list"
+    awk -v wanted="$kani_class" '
+        NF && $1 !~ /^#/ {
+            class = "normal"
+            for (i = 2; i <= NF; i++)
+                if ($i == "class=large") class = "large"
+            if (class == wanted) print $1
+        }
+    ' testing/proofs/kani/proofs.list >"$run_dir/requested.list"
 fi
 awk -v shard="$shard" -v total="$total" \
     '((NR - 1) % total + 1) == shard { print }' \
@@ -93,17 +105,20 @@ awk -v shard="$shard" -v total="$total" \
 awk -f testing/proofs/kani/plan.awk "$run_dir/source.names" \
     testing/proofs/kani/proofs.list "$run_dir/shard.list" >"$run_dir/plan.list"
 ran=0
-while read -r proof mode proof_timeout; do
+while read -r proof mode proof_timeout proof_mem; do
     duration=$kani_timeout
     [ "$proof_timeout" = - ] || duration=$proof_timeout
+    limit=$kani_mem_kib
+    [ "$proof_mem" = - ] || limit=$proof_mem
     positive_integer "timeout for $proof" "$duration"
+    positive_integer "memory limit for $proof" "$limit"
     full_name=$(awk -v name="$proof" '$1 == name { print $2 }' "$run_dir/source.names")
     set -- -Z stubbing
     [ "$mode" != contract ] || set -- "$@" -Z function-contracts
     start=$(date +%s)
     proof_log="$run_dir/$proof.log"
     # Limit each proof so it fits on a CI runner.
-    if (cd rust && ulimit -v "$kani_mem_kib" &&
+    if (cd rust && ulimit -v "$limit" &&
         timeout -k 15s "${duration}s" cargo kani "$@" \
             --default-unwind 16 --harness "$full_name" --exact) \
             >"$proof_log" 2>&1; then

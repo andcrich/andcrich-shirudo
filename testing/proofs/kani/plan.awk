@@ -3,7 +3,8 @@
 #
 # Build a selected shard in dependency order. Each bare name after a
 # proof in proofs.list is a proof_for_contract prerequisite. The optional
-# timeout=SECONDS field overrides the default for that proof.
+# timeout=SECONDS and mem=KIB fields override the defaults. class=large
+# selects a proof for a manual large-proofs run.
 
 FILENAME == ARGV[1] {
     contract[$1] = $3
@@ -21,6 +22,18 @@ FILENAME == ARGV[2] {
             if (value !~ /^[0-9]+$/ || value !~ /[1-9]/)
                 fail($1 " has invalid timeout " $i)
             else timeouts[$1] = value
+        } else if ($i ~ /^mem=/) {
+            value = substr($i, 5)
+            if (memory[$1] != "") fail("duplicate memory limit for " $1)
+            if (value !~ /^[0-9]+$/ || value !~ /[1-9]/)
+                fail($1 " has invalid memory limit " $i)
+            else memory[$1] = value
+        } else if ($i ~ /^class=/) {
+            value = substr($i, 7)
+            if (classes[$1] != "") fail("duplicate class for " $1)
+            if (value != "normal" && value != "large")
+                fail($1 " has invalid class " $i)
+            else classes[$1] = value
         } else if ($i ~ /=/) {
             fail($1 " has unknown option " $i)
         } else {
@@ -46,15 +59,20 @@ function visit(name,    n, parts, i) {
     for (i = 1; i <= n; i++) visit(parts[i])
     state[name] = 2
     print name, (contract[name] != "-" || stubs[name] != "-" ? "contract" : "plain"), \
-        (timeouts[name] != "" ? timeouts[name] : "-")
+        (timeouts[name] != "" ? timeouts[name] : "-"), \
+        (memory[name] != "" ? memory[name] : "-")
 }
 END {
     for (name in known) {
+        if (classes[name] != "large" && memory[name] != "" && memory[name] + 0 > 14680064)
+            fail(name " needs class=large for a memory limit above 14 GiB")
         n = split(deps[name], parts, " ")
         for (i = 1; i <= n; i++) {
             if (!known[parts[i]]) fail(name " needs unknown proof " parts[i])
             else if (contract[parts[i]] == "-")
                 fail(name " needs non-contract proof " parts[i])
+            else if (classes[name] != "large" && classes[parts[i]] == "large")
+                fail(name " needs a large proof in a normal shard: " parts[i])
         }
         if (stubs[name] != "-") {
             if (n == 0) fail(name " uses stub_verified without a contract proof")

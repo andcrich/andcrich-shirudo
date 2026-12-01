@@ -1,4 +1,5 @@
-# Optional timeout=SECONDS overrides KANI_TIMEOUT for that proof.
+# Optional timeout=SECONDS and mem=KIB override the defaults.
+# class=large skips hosted CI; run these proofs by hand.
 string_glob
 string_suffix
 string_copy

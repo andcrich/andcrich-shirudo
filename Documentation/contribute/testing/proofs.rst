@@ -109,15 +109,28 @@ Run the proofs as CI does
 The ``Proofs`` workflow, :src:`.github/workflows/proofs.yml`, runs every
 night on main, never on a pull request, so the run before you send
 a change is the only one it gets before it lands. Its ``Lean4`` job runs
-``make proofs-lean4`` with the toolchain ``lean-toolchain`` names. The ``Kani`` job runs every
-listed Rust harness under a ten-minute, 14 GiB cap by default. Set
-``KANI_TIMEOUT`` in seconds and ``KANI_MEM_KIB`` in KiB to change the
-per-harness limits for a local run. A ``timeout=SECONDS`` entry after a
-name in :src:`testing/proofs/kani/proofs.list` gives that proof a longer
-or shorter limit in local and CI runs; other proofs keep the default.
-The four Kani CI shards each have a three-hour job limit, so a longer
-proof must leave time for the other proofs in its shard. The
-``CBMC`` job runs in eight shards: shard ``<k>`` takes every eighth proof
+``make proofs-lean4`` with the toolchain ``lean-toolchain`` names. The Kani
+runner limits each proof to ten minutes and 14 GiB by default. Set
+``KANI_TIMEOUT`` in seconds and ``KANI_MEM_KIB`` in KiB to change these
+limits locally. A ``timeout=SECONDS`` or ``mem=KIB`` entry after a name
+in :src:`testing/proofs/kani/proofs.list` overrides that proof's limit.
+The four hosted Kani CI shards run the default ``normal`` class.
+They skip entries marked ``class=large``, which need a machine with at
+least 64 GiB and a manual run. Run all large proofs, or name one:
+
+.. code-block:: console
+
+   $ make -C testing kani KANI_CLASS=large
+   $ make -C testing kani KANI_PROOFS=<name>
+
+A ``mem=KIB`` entry gives the proof its tested memory cap; use
+``timeout=SECONDS`` for its tested time cap. No proof is marked large
+until it passes at its stated bound. A passing large proof closes the
+proof gap it covers, although hosted CI does not run it. Record each
+large proof and why it needs 64 GiB in this page when adding it.
+The hosted Kani shards each have a three-hour job limit, so a longer
+normal proof must leave time for the others in its shard. The ``CBMC``
+job runs in eight shards: shard ``<k>`` takes every eighth proof
 of :src:`testing/proofs/cbmc/proofs.list` from the ``<k>``-th and runs
 each alone, under a cap of 6 GB and 60 minutes, so a proof you add has
 to fit both on a runner. CI pins CBMC 5.95.1 and elan in
