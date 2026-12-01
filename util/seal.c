@@ -702,9 +702,14 @@ bool seal_owns(const char *path)
 	return true;
 }
 
+int seal_mkdir_open(const char *path, mode_t mode)
+{
+	return seal_open_dir(path, true, mode);
+}
+
 int seal_mkdir_p(const char *path, mode_t mode)
 {
-	int fd = seal_open_dir(path, true, mode);
+	int fd = seal_mkdir_open(path, mode);
 
 	if (fd < 0)
 		return fd;

@@ -55,6 +55,9 @@ int seal_open(const char *path, int flags, mode_t mode);
 /* mkdir -p, every directory created labelled as its parent is. */
 int seal_mkdir_p(const char *path, mode_t mode);
 
+/* Like seal_mkdir_p(), with the resolved directory left open. */
+int seal_mkdir_open(const char *path, mode_t mode);
+
 /*
  * Open an entry of sealed state for reading, as shirudo's own: not
  * through a symbolic link, and under a labelled directory only when it

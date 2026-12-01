@@ -41,9 +41,10 @@ Operator host
      - Self-signed X.509 certificate of the signing key, DER.
    * - ``<keys-dir>/signing_key.pem.new``, ``cert.der.new``,
        ``signing_key.pem.old``
-     - ``genkey --force``
+     - ``genkey``
      - ``0600``
-     - Transient during a key replacement.
+     - Staging files during generation or replacement. The backup is
+       present only during replacement.
    * - ``/var/lib/shirudo/upatches/<name>.upatch``
      - none
      - none

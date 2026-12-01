@@ -39,7 +39,7 @@ test_expect_success 'genkey has no algorithm option' '
 
 if [ "$have_mldsa" = 1 ]; then
 	test_expect_success 'genkey produces an ML-DSA-87 key and certificate' '
-		"$SHIRUDO" genkey --keys-dir "$tmp/keys" >"$tmp/genkey.out" 2>&1 &&
+		SHIRUDO_KEYS_DIR="$tmp/keys" "$SHIRUDO" genkey >"$tmp/genkey.out" 2>&1 &&
 		grep -q "ML-DSA-87" "$tmp/genkey.out" &&
 		cert_text "$tmp/keys/cert.der" | grep -q "Public Key Algorithm: ML-DSA-87" &&
 		cert_text "$tmp/keys/cert.der" | grep -q "Signature Algorithm: ML-DSA-87"
@@ -95,6 +95,45 @@ if [ "$have_mldsa" = 1 ]; then
 		mv "$tmp/old.der" "$tmp/keys/cert.der" &&
 		"$SHIRUDO" keys --keys-dir "$tmp/keys" >"$tmp/keys.out" 2>&1 &&
 		grep -q "Matches cert: *yes" "$tmp/keys.out"
+	'
+
+	test_expect_success 'genkey finishes a replacement interrupted between renames' '
+		"$SHIRUDO" genkey --keys-dir "$tmp/replacement" >/dev/null 2>&1 &&
+		cp "$tmp/keys/signing_key.pem" "$tmp/keys/signing_key.pem.old" &&
+		cp "$tmp/replacement/signing_key.pem" "$tmp/keys/signing_key.pem" &&
+		cp "$tmp/replacement/cert.der" "$tmp/keys/cert.der.new" &&
+		"$SHIRUDO" genkey --keys-dir "$tmp/keys" --force >/dev/null 2>&1 &&
+		cmp "$tmp/replacement/signing_key.pem" "$tmp/keys/signing_key.pem" &&
+		cmp "$tmp/replacement/cert.der" "$tmp/keys/cert.der" &&
+		! test -e "$tmp/keys/signing_key.pem.old" &&
+		! test -e "$tmp/keys/cert.der.new"
+	'
+
+	test_expect_success 'genkey finishes an interrupted first generation' '
+		mkdir "$tmp/first" &&
+		cp "$tmp/replacement/signing_key.pem" "$tmp/first/signing_key.pem" &&
+		cp "$tmp/replacement/cert.der" "$tmp/first/cert.der.new" &&
+		"$SHIRUDO" genkey --keys-dir "$tmp/first" >/dev/null 2>&1 &&
+		cmp "$tmp/replacement/signing_key.pem" "$tmp/first/signing_key.pem" &&
+		cmp "$tmp/replacement/cert.der" "$tmp/first/cert.der" &&
+		! test -e "$tmp/first/cert.der.new"
+	'
+
+	test_expect_success 'genkey resumes after linking the first key without replacing a certificate' '
+		"$SHIRUDO" genkey --keys-dir "$tmp/unrelated" >/dev/null 2>&1 &&
+		mkdir "$tmp/linked" &&
+		cp "$tmp/replacement/signing_key.pem" "$tmp/linked/signing_key.pem.new" &&
+		cp "$tmp/replacement/cert.der" "$tmp/linked/cert.der.new" &&
+		ln "$tmp/linked/signing_key.pem.new" "$tmp/linked/signing_key.pem" &&
+		cp "$tmp/unrelated/cert.der" "$tmp/linked/cert.der" &&
+		! "$SHIRUDO" genkey --keys-dir "$tmp/linked" >/dev/null 2>&1 &&
+		cmp "$tmp/unrelated/cert.der" "$tmp/linked/cert.der" &&
+		rm "$tmp/linked/cert.der" &&
+		"$SHIRUDO" genkey --keys-dir "$tmp/linked" >/dev/null 2>&1 &&
+		cmp "$tmp/replacement/signing_key.pem" "$tmp/linked/signing_key.pem" &&
+		cmp "$tmp/replacement/cert.der" "$tmp/linked/cert.der" &&
+		! test -e "$tmp/linked/signing_key.pem.new" &&
+		! test -e "$tmp/linked/cert.der.new"
 	'
 else
 	test_expect_success 'genkey refuses with an upgrade hint on an OpenSSL without ML-DSA' '

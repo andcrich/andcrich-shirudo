@@ -182,7 +182,8 @@ signed config image.
    * - Test
      - Covers
    * - ``t2001-genkey``
-     - ML-DSA-87 only, certificate key identifiers, ``--force``
+     - ML-DSA-87 only, certificate key identifiers, ``--force``, and
+       recovery during first installation and replacement of a keypair
    * - ``t2002-mldsa-sign``
      - The CMS form the kernel verifies, refusal of RSA and ML-DSA-65
        keys, a one-bit change in the signed bytes, the signed bytes

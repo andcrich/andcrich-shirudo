@@ -29,6 +29,7 @@
 #include "builtin.h"
 #include "util/help.h"
 #include "util/identity.h"
+#include "util/io.h"
 #include "util/log.h"
 #include "util/options.h"
 #include "util/crypto.h"
@@ -37,6 +38,9 @@
 
 #define CERT_CN		"shirudo"
 #define CERT_NO_EXPIRY	"99991231235959Z"
+#define NEW_KEY		SIGNING_KEY_FILE ".new"
+#define NEW_CERT	CERT_FILE ".new"
+#define OLD_KEY		SIGNING_KEY_FILE ".old"
 
 /*
  * ML-DSA-87 (FIPS 204, NIST category 5) is the only key type: the
@@ -47,29 +51,14 @@
  */
 #define GENKEY_ALG	"ML-DSA-87"
 
-static int ensure_keys_dir(const char *keys_dir)
+static int open_default_user_keys_dir(void)
 {
-	int ret;
-
-	if (!strcmp(keys_dir, "/")) {
-		pr_err("keys dir cannot be /");
-		return -EINVAL;
-	}
-	ret = seal_mkdir_p(keys_dir, 0700);
-	if (ret)
-		pr_err("mkdir %s: %s", keys_dir, strerror(-ret));
-	return ret;
-}
-
-static int check_user_keys_dir(const char *keys_dir)
-{
+	const char *keys_dir = KEYS_DIR;
 	char component[NAME_MAX + 1];
 	struct stat st;
 	const char *p, *end;
 	int dirfd, nextfd, ret = 0;
 
-	if (keys_dir[0] != '/')
-		return -EINVAL;
 	dirfd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (dirfd < 0)
 		return -errno;
@@ -120,8 +109,39 @@ static int check_user_keys_dir(const char *keys_dir)
 		if (final)
 			break;
 	}
-	close(dirfd);
-	return ret;
+	if (ret) {
+		close(dirfd);
+		return ret;
+	}
+	return dirfd;
+}
+
+static int open_keys_dir(const char *keys_dir)
+{
+	int fd;
+
+	if (!strcmp(keys_dir, "/")) {
+		pr_err("keys dir cannot be /");
+		return -EINVAL;
+	}
+	fd = seal_mkdir_open(keys_dir, 0700);
+	if (fd < 0) {
+		pr_err("mkdir %s: %s", keys_dir, strerror(-fd));
+		return fd;
+	}
+	if (geteuid() == 0 || strcmp(keys_dir, KEYS_DIR))
+		return fd;
+
+	close(fd);
+	fd = open_default_user_keys_dir();
+	if (fd < 0) {
+		pr_err("genkey: default keys dir %s is not safe for user key "
+		       "generation: %s", KEYS_DIR, strerror(-fd));
+		pr_err("it must be owned by the current user and not writable "
+		       "by group or others");
+		pr_err("rerun with sudo or pass --keys-dir <dir>");
+	}
+	return fd;
 }
 
 static EVP_PKEY *gen_keypair(void)
@@ -253,12 +273,12 @@ static int build_cert(X509 *c, EVP_PKEY *pkey)
 	return 0;
 }
 
-static int write_private_pem(EVP_PKEY *pkey, const char *path)
+static int write_private_pem(EVP_PKEY *pkey, int dir, const char *path)
 {
 	int fd, ret = -1;
 	BIO *b = NULL;
 
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	fd = openat(dir, path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 	if (fd < 0) {
 		pr_err("open %s: %s", path, strerror(errno));
 		return -1;
@@ -286,16 +306,16 @@ out:
 	BIO_free(b);
 	close(fd);
 	if (ret != 0)
-		unlink(path);
+		unlinkat(dir, path, 0);
 	return ret;
 }
 
-static int write_cert_der(X509 *c, const char *path)
+static int write_cert_der(X509 *c, int dir, const char *path)
 {
 	int fd, ret = -1;
 	BIO *bio = NULL;
 
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	fd = openat(dir, path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 	if (fd < 0) {
 		pr_err("open %s: %s", path, strerror(errno));
 		return -1;
@@ -322,52 +342,169 @@ out:
 	BIO_free(bio);
 	close(fd);
 	if (ret != 0)
-		unlink(path);
+		unlinkat(dir, path, 0);
 	return ret;
 }
 
-/*
- * The two renames cannot be one, so the old key stays linked aside until
- * the new certificate is in place: a rename that fails between them puts
- * the old key back rather than leave the new key beside a certificate it
- * does not match.
- */
-static int replace_pair(const char *pkey_new, const char *pkey_path,
-			const char *cert_new, const char *cert_path,
-			const char *pkey_old)
+static int key_entry_exists(int dir, const char *name)
 {
-	bool had_old = true;
-	int err;
+	struct stat st;
 
-	if (link(pkey_path, pkey_old) != 0) {
-		if (errno != ENOENT) {
-			err = errno;
-			pr_err("genkey: cannot keep the old key aside as %s: %s",
-			       pkey_old, strerror(err));
-			return -err;
-		}
-		had_old = false;
+	if (fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW))
+		return errno == ENOENT ? 0 : -errno;
+	return 1;
+}
+
+static BIO *open_pair_member(int dir, const char *name)
+{
+	struct stat st;
+	int fd;
+
+	fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+	if (fd < 0)
+		return NULL;
+	if (!fstat(fd, &st) && S_ISREG(st.st_mode) &&
+	    st.st_uid == geteuid() && (st.st_mode & 0777) == 0600) {
+		BIO *bio = BIO_new_fd(fd, BIO_CLOSE);
+
+		if (bio)
+			return bio;
 	}
-	if (rename(pkey_new, pkey_path) != 0) {
-		err = errno;
-		pr_err("genkey: cannot move %s to %s: %s", pkey_new, pkey_path,
-		       strerror(err));
-		if (had_old)
-			unlink(pkey_old);
-		return -err;
-	}
-	if (rename(cert_new, cert_path) != 0) {
-		err = errno;
-		pr_err("genkey: cannot move %s to %s: %s", cert_new, cert_path,
-		       strerror(err));
-		if (had_old ? rename(pkey_old, pkey_path) : unlink(pkey_path))
-			pr_err("genkey: %s and %s are no longer a pair (%s); remove both and run genkey again",
-			       pkey_path, cert_path, strerror(errno));
-		return -err;
-	}
-	if (had_old)
-		unlink(pkey_old);
+	close(fd);
+	return NULL;
+}
+
+static int no_password(char *buf, int size, int rwflag, void *ctx)
+{
 	return 0;
+}
+
+static bool key_matches_cert(int dir, const char *key, const char *cert)
+{
+	BIO *key_in = open_pair_member(dir, key);
+	BIO *cert_in = open_pair_member(dir, cert);
+	EVP_PKEY *pkey = NULL;
+	X509 *x509 = NULL;
+	bool matches = false;
+
+	if (key_in && cert_in) {
+		pkey = PEM_read_bio_PrivateKey(key_in, NULL, no_password, NULL);
+		x509 = d2i_X509_bio(cert_in, NULL);
+		matches = pkey && x509 && X509_check_private_key(x509, pkey) == 1;
+	}
+	ERR_clear_error();
+	EVP_PKEY_free(pkey);
+	X509_free(x509);
+	BIO_free(key_in);
+	BIO_free(cert_in);
+	return matches;
+}
+
+static int clear_pair_staging(int dir)
+{
+	if ((unlinkat(dir, NEW_CERT, 0) && errno != ENOENT) ||
+	    (unlinkat(dir, NEW_KEY, 0) && errno != ENOENT) ||
+	    (unlinkat(dir, OLD_KEY, 0) && errno != ENOENT) || fsync(dir))
+		return -errno;
+	return 0;
+}
+
+static bool staged_key_is_installed(int dir)
+{
+	struct stat staged, installed;
+
+	return !fstatat(dir, NEW_KEY, &staged, AT_SYMLINK_NOFOLLOW) &&
+	       S_ISREG(staged.st_mode) &&
+	       !fstatat(dir, SIGNING_KEY_FILE, &installed, AT_SYMLINK_NOFOLLOW) &&
+	       staged.st_dev == installed.st_dev && staged.st_ino == installed.st_ino;
+}
+
+static int complete_linked_pair(int dir)
+{
+	if (!key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE)) {
+		if (!key_matches_cert(dir, SIGNING_KEY_FILE, NEW_CERT))
+			return -EUCLEAN;
+		if (linkat(dir, NEW_CERT, dir, CERT_FILE, 0))
+			return -errno;
+	}
+	return fsync(dir) ? -errno : 0;
+}
+
+static int recover_pair(int dir)
+{
+	int key, cert, backup, ret;
+	bool finished = false;
+
+	key = key_entry_exists(dir, NEW_KEY);
+	cert = key_entry_exists(dir, NEW_CERT);
+	backup = key_entry_exists(dir, OLD_KEY);
+	if (key < 0 || cert < 0 || backup < 0)
+		return min(min(key, cert), backup);
+	if (!key && !cert && !backup)
+		return 0;
+	if (key && staged_key_is_installed(dir)) {
+		ret = complete_linked_pair(dir);
+		if (ret)
+			return ret;
+		finished = true;
+	} else if (!key && cert && key_matches_cert(dir, SIGNING_KEY_FILE, NEW_CERT)) {
+		if (renameat(dir, NEW_CERT, dir, CERT_FILE) || fsync(dir))
+			return -errno;
+		finished = true;
+	} else if (backup && !key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE)) {
+		if (!key_matches_cert(dir, OLD_KEY, CERT_FILE))
+			return -EUCLEAN;
+		if (renameat(dir, OLD_KEY, dir, SIGNING_KEY_FILE) || fsync(dir))
+			return -errno;
+	} else if (!key && cert && !key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE) &&
+		   key_entry_exists(dir, SIGNING_KEY_FILE)) {
+		return -EUCLEAN;
+	} else if (!key && !cert && backup) {
+		finished = true;
+	}
+	ret = clear_pair_staging(dir);
+	return ret ? ret : finished;
+}
+
+static int install_pair_member(int dir, const char *staged, const char *name,
+			       bool force)
+{
+	int ret;
+
+	if (force) {
+		ret = renameat(dir, staged, dir, name);
+	} else {
+		ret = renameat2(dir, staged, dir, name, RENAME_NOREPLACE);
+		if (ret && (errno == EINVAL || errno == EOPNOTSUPP || errno == ENOSYS))
+			ret = linkat(dir, staged, dir, name, 0);
+	}
+	return ret || fsync(dir) ? -errno : 0;
+}
+
+static int replace_pair(int dir, bool force)
+{
+	int ret;
+
+	if (force && linkat(dir, SIGNING_KEY_FILE, dir, OLD_KEY, 0) &&
+	    errno != ENOENT)
+		return -errno;
+	if (fsync(dir))
+		return -errno;
+	ret = install_pair_member(dir, NEW_KEY, SIGNING_KEY_FILE, force);
+	if (!ret)
+		ret = install_pair_member(dir, NEW_CERT, CERT_FILE, force);
+	if (ret)
+		return ret;
+	return clear_pair_staging(dir);
+}
+
+static int pair_target_regular(int dir, const char *name)
+{
+	struct stat st;
+
+	if (fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW))
+		return errno == ENOENT ? 0 : -errno;
+	return S_ISREG(st.st_mode) ? 0 : -EINVAL;
 }
 
 enum genkey_opt {
@@ -411,7 +548,7 @@ int cmd_genkey(int argc, const char **argv)
 	X509 *cert = NULL;
 	int force = 0;
 	int ret = 1;
-	int opt;
+	int opt, dir, err;
 
 	OPT_INIT(&p, "genkey", genkey_opts, &genkey_help, argc, argv, 1);
 	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {
@@ -451,27 +588,33 @@ int cmd_genkey(int argc, const char **argv)
 		return 1;
 	}
 
-	if (ensure_keys_dir(keys_dir) != 0)
+	dir = open_keys_dir(keys_dir);
+	if (dir < 0)
 		return 1;
-	if (geteuid() != 0 && strcmp(keys_dir, KEYS_DIR) == 0) {
-		ret = check_user_keys_dir(keys_dir);
-		if (ret) {
-			pr_err("genkey: default keys dir %s is not safe for user key "
-			       "generation: %s", KEYS_DIR,
-			       strerror(-ret));
-			pr_err("it must be owned by the current user and not writable "
-			       "by group or others");
-			pr_err("rerun with sudo or pass --keys-dir <dir>");
-			return 1;
-		}
-	}
+	err = lock_exclusive(dir);
+	if (!err)
+		err = recover_pair(dir);
 	ret = 1;
-
-	if (!force && (path_exists(pkey_path) ||
-		       path_exists(cert_path))) {
+	if (err < 0) {
+		pr_err("genkey: cannot recover the keypair in %s: %s",
+		       keys_dir, strerror(-err));
+		goto out;
+	}
+	if (err)
+		goto recorded;
+	err = pair_target_regular(dir, SIGNING_KEY_FILE);
+	if (!err)
+		err = pair_target_regular(dir, CERT_FILE);
+	if (err) {
+		pr_err("genkey: cannot replace the keypair in %s: %s",
+		       keys_dir, strerror(-err));
+		goto out;
+	}
+	if (!force && (key_entry_exists(dir, SIGNING_KEY_FILE) ||
+		       key_entry_exists(dir, CERT_FILE))) {
 		pr_err("genkey: %s or %s already exists; pass --force",
 		       pkey_path, cert_path);
-		return 1;
+		goto out;
 	}
 
 	pkey = gen_keypair();
@@ -485,45 +628,17 @@ int cmd_genkey(int argc, const char **argv)
 	if (build_cert(cert, pkey) != 0)
 		goto out;
 
-	if (force) {
-		char pkey_new[PATH_MAX], cert_new[PATH_MAX];
-		char pkey_old[PATH_MAX];
-
-		/* The old pair goes only once the new one is on disk. */
-		if (strsprintf(pkey_new, sizeof(pkey_new), "%s.new",
-			       pkey_path) < 0 ||
-		    strsprintf(cert_new, sizeof(cert_new), "%s.new",
-			       cert_path) < 0 ||
-		    strsprintf(pkey_old, sizeof(pkey_old), "%s.old",
-			       pkey_path) < 0) {
-			pr_err("genkey: no room for a temporary beside %s",
-			       pkey_path);
-			goto out;
-		}
-		unlink(pkey_new);
-		unlink(cert_new);
-		unlink(pkey_old);
-		if (write_private_pem(pkey, pkey_new) != 0)
-			goto out;
-		if (write_cert_der(cert, cert_new) != 0) {
-			unlink(pkey_new);
-			goto out;
-		}
-		if (replace_pair(pkey_new, pkey_path, cert_new, cert_path,
-				 pkey_old) != 0) {
-			unlink(pkey_new);
-			unlink(cert_new);
-			goto out;
-		}
-	} else {
-		if (write_private_pem(pkey, pkey_path) != 0)
-			goto out;
-		if (write_cert_der(cert, cert_path) != 0) {
-			unlink(pkey_path);
-			goto out;
-		}
+	if (write_private_pem(pkey, dir, NEW_KEY) ||
+	    write_cert_der(cert, dir, NEW_CERT))
+		goto out;
+	err = replace_pair(dir, force);
+	if (err) {
+		pr_err("genkey: cannot install the keypair in %s: %s",
+		       keys_dir, strerror(-err));
+		goto out;
 	}
 
+recorded:
 	pr_info("wrote %s (%s, mode 0600)", pkey_path, GENKEY_ALG);
 	pr_info("wrote %s (X.509 self-signed, no expiration date)",
 		cert_path);
@@ -531,6 +646,7 @@ int cmd_genkey(int argc, const char **argv)
 		 GENKEY_ALG, keys_dir);
 	ret = 0;
 out:
+	close(dir);
 	X509_free(cert);
 	EVP_PKEY_free(pkey);
 	return ret;
