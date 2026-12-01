@@ -1147,6 +1147,8 @@ build/unit/quote_check: tools/quote-check/row.o
 build/unit/jar: UNIT_OBJS := tools/shirudo-build/jar.o
 build/unit/jar: tools/shirudo-build/jar.o
 
+build/unit/image_cache: CFLAGS += -pthread
+
 UNIT_COVERAGE_CFLAGS = $(if $(filter --coverage,$(CFLAGS)),-DUNIT_GCOV)
 
 # MemorySanitizer has no interceptor for scandirat(), which the code
@@ -1165,7 +1167,9 @@ build/unit/curl: LDFLAGS += -Wl,--wrap=curl_slist_free_all
 build/unit/upatch_pins: LDFLAGS += -Wl,--wrap=opendir,--wrap=readdir64
 build/unit/image_cache: testing/unit/image_cache_test.h
 build/unit/image_cache: LDFLAGS += -Wl,--wrap=fsetxattr -Wl,--wrap=seal_label \
-				  -Wl,--export-dynamic-symbol,getaddrinfo
+				  -Wl,--wrap=dm_verity_create,--wrap=dm_verity_verify \
+				  -Wl,--wrap=dm_verity_remove,--wrap=config_image_open \
+				  -Wl,--export-dynamic-symbol,getaddrinfo -pthread
 
 unit-tests: $(UNIT_TESTS)
 

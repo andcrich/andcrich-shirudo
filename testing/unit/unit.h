@@ -4,6 +4,7 @@
 #ifndef SHIRUDO_TESTING_UNIT_H
 #define SHIRUDO_TESTING_UNIT_H
 
+#include <limits.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -19,6 +20,14 @@ struct unit_suite {
 	const char *name;
 	const struct unit_case *cases;
 };
+
+struct unit_tmpdir {
+	char name[NAME_MAX + 1];
+	int parent_fd;
+};
+
+void unit_tmpdir_enter(struct unit_tmpdir *tmpdir, const char *prefix);
+void unit_tmpdir_leave(struct unit_tmpdir *tmpdir);
 
 #define UNIT_CASE(fn)	{ #fn, fn }
 

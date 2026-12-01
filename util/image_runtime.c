@@ -444,6 +444,12 @@ static int mount_runtime(bool trusted_boot)
 		step = "inspect runtime dm-verity mapping";
 		ret = dm_verity_inspect("shirudo-runtime", &opened.image,
 					&device);
+		if (ret == -EKEYREJECTED &&
+		    !dm_verity_remove_incomplete("shirudo-runtime")) {
+			ret = dm_verity_create(&opened, "shirudo-runtime",
+					       &device);
+			created = !ret;
+		}
 	}
 	if (!ret) {
 		step = "verify runtime image";
@@ -552,11 +558,23 @@ static int collect_mapping(const char *name, dev_t device, void *ctx)
 		.hash_loop_fd = -1,
 	};
 	const dev_t *active = ctx;
+	const char *root = name;
+	__u8 digest[32];
 	int ret;
 
-	if (device == *active ||
-	    device_observed(device, NULL, DEVICE_CONFIG))
+	if (device == *active)
 		return 0;
+	if (device_observed(device, NULL, DEVICE_CONFIG)) {
+		if (str_skip_prefix(&root, "shirudo-config-") &&
+		    !hex_decode(root, digest, sizeof(digest))) {
+			ret = dm_verity_remove_incomplete(name);
+			if (ret && ret != -ENXIO && ret != -ENODEV &&
+			    ret != -EKEYREJECTED)
+				pr_warn("image: cannot remove incomplete mapping %s: %s",
+					name, strerror(-ret));
+		}
+		return 0;
+	}
 	if (strscpy(retired.name, name, sizeof(retired.name)) < 0)
 		return -ENAMETOOLONG;
 	retired.device = device;
@@ -712,6 +730,8 @@ static int prepare_config(struct image_context *current,
 		return ret;
 	ret = dm_verity_inspect(name, &current->candidate.image,
 				device);
+	if (ret == -EKEYREJECTED && !dm_verity_remove_incomplete(name))
+		ret = -ENXIO;
 	if (ret == -ENXIO || ret == -ENODEV || ret == -ENOENT) {
 		ret = dm_verity_create(&current->candidate, name,
 				       device);
@@ -1254,7 +1274,8 @@ int image_update(const char *prefix)
 	if (!ret)
 		ret = mkdir_owned(IMAGE_CACHE_DIR);
 	if (!ret)
-		ret = image_cache_fetch(prefix, &target, verify_config_root, &image);
+		ret = image_cache_fetch(IMAGE_CACHE_DIR, prefix, &target,
+					verify_config_root, &image);
 	if (!ret)
 		ret = config_update_begin(&image.update, &target,
 					  image.bootstrap.pcr);
@@ -1272,7 +1293,8 @@ int image_stage(const char *prefix)
 	if (!ret)
 		ret = mkdir_owned(IMAGE_CACHE_DIR);
 	if (!ret)
-		ret = image_cache_fetch(prefix, &target, verify_config_root, &image);
+		ret = image_cache_fetch(IMAGE_CACHE_DIR, prefix, &target,
+					verify_config_root, &image);
 	if (!ret)
 		ret = prepare_config(&image, &target, CONFIG_PREPARE_STAGE);
 	if (!ret)

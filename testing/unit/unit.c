@@ -6,6 +6,7 @@
  */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -36,6 +37,26 @@
 
 static int unit_failed;
 static char *unit_reason;
+
+void unit_tmpdir_enter(struct unit_tmpdir *tmpdir, const char *prefix)
+{
+	const char *parent = getenv("TMPDIR");
+
+	ASSERT_TRUE(strsprintf(tmpdir->name, sizeof(tmpdir->name),
+			       "%s-XXXXXX", prefix) > 0);
+	ASSERT_EQ(chdir(parent && *parent ? parent : "/tmp"), 0);
+	tmpdir->parent_fd = open(".", O_PATH | O_DIRECTORY | O_CLOEXEC);
+	ASSERT_TRUE(tmpdir->parent_fd >= 0);
+	ASSERT_TRUE(mkdtemp(tmpdir->name));
+	ASSERT_EQ(chdir(tmpdir->name), 0);
+}
+
+void unit_tmpdir_leave(struct unit_tmpdir *tmpdir)
+{
+	ASSERT_EQ(fchdir(tmpdir->parent_fd), 0);
+	EXPECT_EQ(unlinkat(tmpdir->parent_fd, tmpdir->name, AT_REMOVEDIR), 0);
+	close(tmpdir->parent_fd);
+}
 
 void unit_fail(const char *file, int line, const char *fmt, ...)
 {

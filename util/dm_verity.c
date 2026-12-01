@@ -66,6 +66,12 @@ static void dm_init(union dm_buffer *buf, const struct dm_verity *device)
 	memcpy(buf->io.name, device->name, sizeof(device->name));
 }
 
+static int dm_owned_uuid(const char *name, char uuid[DM_UUID_LEN])
+{
+	return strsprintf(uuid, DM_UUID_LEN, "shirudo:%s", name) < 0 ?
+		-ENAMETOOLONG : 0;
+}
+
 static int dm_command(int fd, __u64 command, union dm_buffer *buf)
 {
 	if (ioctl(fd, command, &buf->io))
@@ -347,6 +353,38 @@ int dm_verity_inspect(const char *name,
 	return ret;
 }
 
+int dm_verity_remove_incomplete(const char *name)
+{
+	struct dm_verity device = {};
+	char uuid[DM_UUID_LEN];
+	union dm_buffer buf;
+	int control, ret;
+
+	if (!dm_name_ok(name) || strscpy(device.name, name, sizeof(device.name)) < 0)
+		return -EINVAL;
+	ret = dm_owned_uuid(name, uuid);
+	if (ret)
+		return ret;
+	control = dm_control_open();
+	if (control < 0)
+		return control;
+	dm_init(&buf, &device);
+	buf.io.name[0] = '\0';
+	memcpy(buf.io.uuid, uuid, strlen(uuid) + 1);
+	ret = dm_command(control, DM_DEV_STATUS, &buf);
+	if (!ret && ((buf.io.flags & DM_ACTIVE_PRESENT_FLAG) ||
+		     memcmp(buf.io.name, name, strlen(name) + 1)))
+		ret = -EKEYREJECTED;
+	if (!ret) {
+		dm_init(&buf, &device);
+		buf.io.name[0] = '\0';
+		memcpy(buf.io.uuid, uuid, strlen(uuid) + 1);
+		ret = dm_command(control, DM_DEV_REMOVE, &buf);
+	}
+	close(control);
+	return ret;
+}
+
 void dm_verity_close(struct dm_verity *device)
 {
 	if (!device)
@@ -511,7 +549,9 @@ int dm_verity_create(const struct config_image_open *image,
 		goto out;
 	}
 	dm_init(&buf, &device);
-	ret = dm_command(control, DM_DEV_CREATE, &buf);
+	ret = dm_owned_uuid(name, buf.io.uuid);
+	if (!ret)
+		ret = dm_command(control, DM_DEV_CREATE, &buf);
 	if (ret)
 		goto out;
 	created = true;

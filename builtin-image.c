@@ -8,6 +8,7 @@
 
 #include "builtin.h"
 #include "util/help.h"
+#include "util/image_cache.h"
 #include "util/image_config.h"
 #include "util/image_runtime.h"
 #include "util/log.h"
@@ -59,7 +60,7 @@ static const struct help image_help = {
 
 static int image_done(const char *sub, int ret)
 {
-	if (ret == -EINTR)
+	if (ret == IMAGE_FETCH_INTERRUPTED)
 		return EXIT_INTERRUPTED;
 	if (ret == -EINPROGRESS)
 		pr_err("image: activation is pending; further changes are blocked");

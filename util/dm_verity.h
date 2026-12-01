@@ -30,6 +30,8 @@ int dm_verity_create(const struct config_image_open *image,
 int dm_verity_inspect(const char *name,
 		      const struct config_image *image,
 		      struct dm_verity *out);
+/* Remove a mapping created by shirudo that has no active table. */
+int dm_verity_remove_incomplete(const char *name);
 /* Read every data block through the mapping bound to these retained files. */
 int dm_verity_verify(const struct dm_verity *device,
 		     const struct config_image_open *image);

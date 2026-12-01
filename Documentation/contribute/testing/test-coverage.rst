@@ -1113,7 +1113,11 @@ the functional tests run.
 The ``image_cache`` suite interrupts an HTTPS fetch during a stalled DNS
 lookup and checks that the command removes the staging directory and
 restores the SIGINT disposition. It checks cleanup after a failed lookup
-as well.
+as well. It also checks that a fetch first removes the staging directory
+a killed fetch left behind and asks for the removal of its mapping.
+It keeps the staging directory when mapping removal fails and checks
+that a later fetch can clean it up. It also checks publication and reuse
+of a complete cached image.
 
 .. list-table::
    :header-rows: 1
