@@ -287,7 +287,7 @@ mkdir -p "$WORK/dns-bin" "$WORK/dns-cache"
 printf "%s\n" "#!/bin/sh" \
 	"printf \"%s\\n\" \"\$@\" >\"\$GF_ARGS\"" \
 	"for a in \"\$@\"; do case \$a in" \
-	"*:/root/shirudo-nameservers) cp \"\${a%%:/root/shirudo-nameservers}\" \"\$GF_NS\" ;;" \
+	"*:/root) cp -R \"\${a%:/root}\" \"\$GF_INPUTS\" ;;" \
 	"esac; done" >"$WORK/dns-bin/virt-customize"
 printf "%s\n" "#!/bin/sh" \
 	"if [ \"\$1\" = create ]; then for a in \"\$@\"; do last=\$a; done; : >\"\$last\"; fi" \
@@ -305,10 +305,11 @@ run_dns() {
 	resolv=$1
 	shift
 	rm -f "$WORK/dns-cache/img/dns-test.qcow2" &&
+	rm -rf "$WORK/dns-inputs" &&
 	env -u http_proxy -u HTTP_PROXY -u https_proxy -u HTTPS_PROXY \
 		-u TEST_VM_APT_PROXY "$@" \
 		PATH="$WORK/dns-bin:$PATH" TEST_VM_ARCH=x86_64 TMPDIR="$WORK" \
-		GF_ARGS="$WORK/dns-args" GF_NS="$WORK/dns-ns" \
+		GF_ARGS="$WORK/dns-args" GF_INPUTS="$WORK/dns-inputs" \
 		LIBGUESTFS_CACHEDIR="$WORK/dns-cache" \
 		TEST_VM_RESOLV_CONF="$resolv" \
 		vm/prepare-runtime.sh \
@@ -318,33 +319,36 @@ run_dns() {
 		>"$WORK/dns-run.out" 2>&1
 }
 
-test_expect_success 'the runtime image gives the appliance the host resolvers in the apt command' '
+test_expect_success 'the image customizer receives the host resolvers, packages and time' '
 	run_dns "$WORK/dns-resolv.conf" &&
 	printf "%s\n" "nameserver 2001:db8::53" "nameserver 192.0.2.53" \
 		>"$WORK/dns-expect" &&
-	cmp "$WORK/dns-expect" "$WORK/dns-ns" &&
-	! grep -qx -- "--install" "$WORK/dns-args" &&
-	grep -q "cat /root/shirudo-nameservers >>/etc/resolv.conf" "$WORK/dns-args" &&
-	grep -q "apt-get \$apt_opts update" "$WORK/dns-args" &&
-	grep -q "apt-get \$apt_opts install ca-certificates default-jre-headless e2fsprogs keyutils" "$WORK/dns-args" &&
-	grep -q "ripgrep rsync" "$WORK/dns-args" &&
+	cmp "$WORK/dns-expect" "$WORK/dns-inputs/nameservers" &&
+	cmp vm/runtime-packages "$WORK/dns-inputs/packages" &&
+	test "$(cat "$WORK/dns-inputs/time")" -gt 0 &&
+	grep -x -A1 -- "--run" "$WORK/dns-args" >"$WORK/dns-run-args" &&
+	grep -qx "vm/files/customize-runtime.sh" "$WORK/dns-run-args" &&
 	run_dns "$WORK/no-such-resolv.conf" &&
-	! test -s "$WORK/dns-ns" &&
-	! grep -q "Acquire::http::Proxy" "$WORK/dns-args"
+	! test -s "$WORK/dns-inputs/nameservers" &&
+	printf "\n\n" >"$WORK/proxy-expect" &&
+	cmp "$WORK/proxy-expect" "$WORK/dns-inputs/proxies"
 '
 
-test_expect_success 'the runtime image passes the caller proxy to apt in the appliance' '
+test_expect_success 'the image customizer receives the caller proxy settings' '
 	run_dns "$WORK/dns-resolv.conf" http_proxy=http://proxy.example:8080 &&
-	grep -q "Acquire::http::Proxy=http://proxy.example:8080" "$WORK/dns-args" &&
-	grep -q "Acquire::https::Proxy=http://proxy.example:8080" "$WORK/dns-args" &&
+	printf "%s\n" http://proxy.example:8080 http://proxy.example:8080 \
+		>"$WORK/proxy-expect" &&
+	cmp "$WORK/proxy-expect" "$WORK/dns-inputs/proxies" &&
 	run_dns "$WORK/dns-resolv.conf" http_proxy=http://a.example:1 \
-		https_proxy=http://b.example:2 &&
-	grep -q "Acquire::http::Proxy=http://a.example:1" "$WORK/dns-args" &&
-	grep -q "Acquire::https::Proxy=http://b.example:2" "$WORK/dns-args" &&
+		https_proxy=https://b.example:2 &&
+	printf "%s\n" http://a.example:1 https://b.example:2 >"$WORK/proxy-expect" &&
+	cmp "$WORK/proxy-expect" "$WORK/dns-inputs/proxies" &&
 	run_dns "$WORK/dns-resolv.conf" http_proxy=http://a.example:1 \
-		TEST_VM_APT_PROXY=http://override.example:3 &&
-	grep -q "Acquire::http::Proxy=http://override.example:3" "$WORK/dns-args" &&
-	! grep -q "a.example" "$WORK/dns-args" &&
+		"TEST_VM_APT_PROXY=http://override.example:3" &&
+	printf "%s\n" http://override.example:3 http://override.example:3 \
+		>"$WORK/proxy-expect" &&
+	cmp "$WORK/proxy-expect" "$WORK/dns-inputs/proxies" &&
+	! grep -q "override.example" "$WORK/dns-args" &&
 	! run_dns "$WORK/dns-resolv.conf" "http_proxy=http://x;touch /tmp/pwned" &&
 	! run_dns "$WORK/dns-resolv.conf" "TEST_VM_APT_PROXY=ftp://x.example" &&
 	grep -q "plain http" "$WORK/dns-run.out"

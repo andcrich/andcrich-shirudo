@@ -8,10 +8,11 @@
 
 set -euo pipefail
 
+VM_DIR="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=testing/vm/arch.sh
-. "$(dirname "${BASH_SOURCE[0]}")/arch.sh"
+. "$VM_DIR/arch.sh"
 # shellcheck source=testing/vm/guestfs.sh
-. "$(dirname "${BASH_SOURCE[0]}")/guestfs.sh"
+. "$VM_DIR/guestfs.sh"
 
 ROOTFS=
 CACHE_DIR=
@@ -59,19 +60,24 @@ mkdir -p "$CACHE_DIR" "$(dirname "$KEY_OUTPUT")"
 guestfs_setup
 
 TMP_IMAGE="$CACHE_DIR/.${RUNTIME_KEY}.tmp.$$"
-MARKER="${TMP_IMAGE}.marker"
-NO_PASST="${TMP_IMAGE}.no-passt"
+WORK_DIR=
 cleanup() {
-	rm -f -- "$TMP_IMAGE" "$MARKER" "${TMP_IMAGE}.nameservers"
-	rm -rf -- "$NO_PASST"
+	rm -f -- "$TMP_IMAGE" || true
+	[[ -z "$WORK_DIR" ]] || rm -rf -- "$WORK_DIR" || true
 }
 trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+WORK_DIR="$(mktemp -d "${TMP_IMAGE}.XXXXXX")"
+MARKER="$WORK_DIR/marker"
+INPUTS="$WORK_DIR/shirudo-runtime-setup"
+mkdir -m 0700 "$INPUTS"
 
 # Started as root, passt changes to nobody before it writes its PID file
 # into the directory libguestfs keeps for root, and the appliance never
 # starts. libguestfs takes passt to be missing when "passt --help" exits
 # with neither 0 nor 1, and then networks the appliance through qemu.
 if [[ "$EUID" == 0 ]]; then
+	NO_PASST="$WORK_DIR/no-passt"
 	mkdir -p -- "$NO_PASST"
 	printf '%s\n' '#!/bin/sh' 'exit 127' >"$NO_PASST/passt"
 	chmod +x -- "$NO_PASST/passt"
@@ -82,68 +88,35 @@ fi
 # grow its existing root partition before installing the runtime packages.
 qemu-img create -q -f qcow2 -F qcow2 -b "$ROOTFS" "$TMP_IMAGE"
 qemu-img resize -q "$TMP_IMAGE" "$RUNTIME_DISK_SIZE"
-PACKAGES="$(paste -sd' ' "$PACKAGE_FILE")"
 printf 'shirudo-test-vm-runtime-v1 %s\n' "$RUNTIME_KEY" >"$MARKER"
+cp -- "$PACKAGE_FILE" "$INPUTS/packages"
 
-# The appliance gets IPv4 DHCP only, so on a host with IPv6 or stub
-# resolvers it has no nameserver. It rebuilds resolv.conf for every command,
-# so the host's resolvers are added in the same command as apt rather than
-# through virt-customize --install.
-NAMESERVERS="${TMP_IMAGE}.nameservers"
+# Supply host resolvers that the appliance can reach.
 awk '$1 == "nameserver" && $2 !~ /^(127\.|::1$|fe80:)/ { print "nameserver " $2 }' \
-	"${TEST_VM_RESOLV_CONF:-/etc/resolv.conf}" >"$NAMESERVERS" 2>/dev/null ||
-	: >"$NAMESERVERS"
+	"${TEST_VM_RESOLV_CONF:-/etc/resolv.conf}" >"$INPUTS/nameservers" 2>/dev/null ||
+	: >"$INPUTS/nameservers"
 # The appliance does not inherit the caller's proxy; pass it to apt.
-# TEST_VM_APT_PROXY overrides http_proxy and https_proxy. The URL goes into
-# a shell command, so only a plain one is accepted.
+# TEST_VM_APT_PROXY overrides http_proxy and https_proxy.
 APT_HTTP_PROXY="${TEST_VM_APT_PROXY:-${http_proxy:-${HTTP_PROXY:-}}}"
 APT_HTTPS_PROXY="${TEST_VM_APT_PROXY:-${https_proxy:-${HTTPS_PROXY:-$APT_HTTP_PROXY}}}"
-PROXY_OPTS=""
 for proxy_url in "$APT_HTTP_PROXY" "$APT_HTTPS_PROXY"; do
 	[[ -z "$proxy_url" || "$proxy_url" =~ ^https?://[]A-Za-z0-9._:@%/[-]+$ ]] ||
 		die "the apt proxy must be a plain http:// or https:// URL"
 done
-[[ -z "$APT_HTTP_PROXY" ]] ||
-	PROXY_OPTS+=" -o Acquire::http::Proxy=$APT_HTTP_PROXY"
-[[ -z "$APT_HTTPS_PROXY" ]] ||
-	PROXY_OPTS+=" -o Acquire::https::Proxy=$APT_HTTPS_PROXY"
-# A setup script runs apt and curl itself, which take the proxy from the
-# environment.
-SETUP_COMMAND=
-SETUP_ARGS=()
+printf '%s\n' "$APT_HTTP_PROXY" "$APT_HTTPS_PROXY" >"$INPUTS/proxies"
+date +%s >"$INPUTS/time"
 if [[ -n "$SETUP_SCRIPT" ]]; then
-	SETUP_COMMAND="env${APT_HTTP_PROXY:+ http_proxy=$APT_HTTP_PROXY}${APT_HTTPS_PROXY:+ https_proxy=$APT_HTTPS_PROXY} sh /root/shirudo-setup"
-	SETUP_ARGS=(--upload "$SETUP_SCRIPT:/root/shirudo-setup")
+	cp -- "$SETUP_SCRIPT" "$INPUTS/setup.sh"
 fi
-# The arm64 appliance has no clock source before its RTC module loads, so
-# its time starts in 1970 and apt takes every Release file to be from the
-# future. The host's time is set first.
-# shellcheck disable=SC2016 # expanded in the appliance
-INSTALL_SCRIPT='set -e
-date -u -s @'"$(date +%s)"' >/dev/null
-export DEBIAN_FRONTEND=noninteractive
-if ! grep -q "^nameserver" /etc/resolv.conf; then
-	cat /root/shirudo-nameservers >>/etc/resolv.conf
-fi
-apt_opts="-q -y -o Dpkg::Options::=--force-confnew'"$PROXY_OPTS"'"
-apt-get $apt_opts update
-apt-get $apt_opts install '"$PACKAGES"'
-'"$SETUP_COMMAND"
 
 printf '[test-vm-runtime] preparing %s\n' "$IMAGE" >&2
-CUSTOMIZE_LOG="${TMP_IMAGE}.virt-customize.log"
+CUSTOMIZE_LOG="$WORK_DIR/virt-customize.log"
 if ! guestfs_run virt-customize \
 	-a "$TMP_IMAGE" --network --no-selinux-relabel \
-	--run-command 'growpart /dev/sda 1 && resize2fs /dev/sda1' \
-	--upload "$NAMESERVERS:/root/shirudo-nameservers" \
-	"${SETUP_ARGS[@]}" \
-	--run-command "$INSTALL_SCRIPT" \
-	--run-command 'rm -f /root/shirudo-nameservers /root/shirudo-setup' \
-	--run-command 'systemctl --root=/ mask multipathd.service multipathd.socket' \
+	--copy-in "$INPUTS:/root" \
+	--run "$VM_DIR/files/customize-runtime.sh" \
+	--delete /root/shirudo-runtime-setup \
 	--upload "$MARKER:/etc/shirudo-test-vm-runtime" \
-	--run-command 'apt-get clean' \
-	--run-command 'rm -rf /var/lib/apt/lists/*' \
-	--run-command 'cloud-init clean --logs --seed' \
 	>"$CUSTOMIZE_LOG" 2>&1; then
 	printf '[test-vm-runtime] error: could not start or customize the libguestfs appliance\n' >&2
 	if grep -q 'no.*kernel\|cannot.*kernel\|vmlinuz.*Permission denied' "$CUSTOMIZE_LOG"; then
@@ -161,14 +134,9 @@ if ! guestfs_run virt-customize \
 	fi
 	printf '[test-vm-runtime] last diagnostics:\n' >&2
 	tail -20 "$CUSTOMIZE_LOG" >&2
-	rm -f -- "$CUSTOMIZE_LOG"
 	exit 1
 fi
-rm -f -- "$CUSTOMIZE_LOG"
 
 mv -- "$TMP_IMAGE" "$IMAGE"
 printf '%s\n' "$RUNTIME_KEY" >"$KEY_OUTPUT"
-trap - EXIT
-rm -f -- "$MARKER"
-rm -rf -- "$NO_PASST"
 printf '[test-vm-runtime] ready: %s\n' "$IMAGE" >&2
