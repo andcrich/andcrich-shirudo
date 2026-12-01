@@ -26,6 +26,8 @@
 #define EK_CERT_NV_RSA		0x01C00002u
 #define EK_CERT_NV_ECC		0x01C0000Au
 #define NV_READ_CHUNK		512u
+/* A TPML_DIGEST, and so a PCR_Read reply, holds eight digests. */
+#define PCR_READ_MAX		ARRAY_SIZE(((TPML_DIGEST *)NULL)->digests)
 
 /* Reads without an authorization handle require an audit session for HMACs. */
 static int session_start(struct tpm *t, TPM2_SE type, ESYS_TR *session)
@@ -233,31 +235,149 @@ static void pcr_selection(__u32 mask, TPML_PCR_SELECTION *sel)
 	sel->pcrSelections[0].pcrSelect[2] = (__u8)(mask >> 16);
 }
 
-int tpm_pcr_read(struct tpm *t, __u32 pcr,
-		 __u8 out[32])
+static __u32 pcr_select_mask(const TPMS_PCR_SELECTION *sel)
 {
-	TPML_PCR_SELECTION sel;
-	TPML_DIGEST *values = NULL;
-	UINT32 counter;
-	TSS2_RC ret;
+	__u32 mask = 0, i;
 
-	if (pcr >= 24)
-		return -EINVAL;
-	pcr_selection(1u << pcr, &sel);
+	for (i = 0; i < sel->sizeofSelect && i < ARRAY_SIZE(sel->pcrSelect); i++)
+		mask |= (__u32)sel->pcrSelect[i] << (8 * i);
+	return mask;
+}
+
+static __u32 pcr_count(__u32 mask)
+{
+	__u32 count = 0;
+
+	for (; mask; mask &= mask - 1)
+		count++;
+	return count;
+}
+
+static __u32 pcr_lowest(__u32 mask)
+{
+	__u32 i;
+
+	for (i = 0; i < TPM_PCR_COUNT; i++) {
+		if (mask & (1u << i))
+			return i;
+	}
+	return TPM_PCR_COUNT;
+}
+
+/*
+ * The lowest PCRs of mask, as many as a reply holds. A TPM that cuts a
+ * longer request short clears the bits of the PCRs it leaves out, but
+ * PCRRead() of ms-tpm-20-ref clears the whole selection it returns, the
+ * PCRs it did return included, when the TPM implements more PCRs than
+ * the 24 a selection of TPM_PCR_SELECT_LEN bytes names.
+ */
+static __u32 pcr_chunk(__u32 mask)
+{
+	__u32 rest = mask, n;
+
+	for (n = 0; n < PCR_READ_MAX && rest; n++)
+		rest &= rest - 1;
+	return mask & ~rest;
+}
+
+/*
+ * The TPM leaves out of its reply the PCRs that its SHA-256 bank does
+ * not hold, clears their bits in the selection it returns and packs the
+ * digests of the rest: digest n belongs to the n-th PCR of that
+ * selection, not of the request. A reply with no SHA-256 selection
+ * returns no PCR.
+ */
+static int pcr_reply_selection(__u32 mask, const TPML_PCR_SELECTION *got,
+			       const TPML_DIGEST *values, __u32 *returned)
+{
+	__u32 selected = 0, i;
+
+	if (got->count == 1 && got->pcrSelections[0].hash == TPM2_ALG_SHA256)
+		selected = pcr_select_mask(&got->pcrSelections[0]);
+	if (got->count > 1 || (selected & ~mask) ||
+	    values->count != pcr_count(selected))
+		goto malformed;
+	for (i = 0; i < values->count; i++) {
+		if (values->digests[i].size != TPM_DIGEST_LEN)
+			goto malformed;
+	}
+	*returned = selected;
+	return 0;
+malformed:
+	pr_err("tpm: PCR_Read(0x%06x) returned a malformed reply", mask);
+	return -EPROTO;
+}
+
+static int pcr_read_command(struct tpm *t, __u32 mask,
+			    __u8 out[TPM_PCR_COUNT][TPM_DIGEST_LEN],
+			    __u32 *returned)
+{
+	TPML_PCR_SELECTION *got = NULL;
+	TPML_DIGEST *values = NULL;
+	TPML_PCR_SELECTION sel;
+	UINT32 counter;
+	__u32 rest, n;
+	TSS2_RC ret;
+	int err;
+
+	pcr_selection(mask, &sel);
 	ret = Esys_PCR_Read(t->esys, t->session, ESYS_TR_NONE, ESYS_TR_NONE,
-			    &sel, &counter, NULL, &values);
+			    &sel, &counter, &got, &values);
 	if (ret != TSS2_RC_SUCCESS) {
-		pr_err("tpm: PCR_Read(%u): rc=0x%08x", pcr, (__u32)ret);
+		pr_err("tpm: PCR_Read(0x%06x): rc=0x%08x", mask, (__u32)ret);
 		return -EIO;
 	}
-	if (values->count != 1 || values->digests[0].size != 32) {
-		pr_err("tpm: PCR %u has no SHA-256 bank", pcr);
-		Esys_Free(values);
-		return -ENOENT;
-	}
-	memcpy(out, values->digests[0].buffer, 32);
+	err = pcr_reply_selection(mask, got, values, returned);
+	if (err)
+		goto out;
+	for (rest = *returned, n = 0; rest; rest &= rest - 1, n++)
+		memcpy(out[pcr_lowest(rest)], values->digests[n].buffer,
+		       TPM_DIGEST_LEN);
+out:
+	Esys_Free(got);
 	Esys_Free(values);
+	return err;
+}
+
+int tpm_pcr_read_mask(struct tpm *t, __u32 mask,
+		      __u8 out[TPM_PCR_COUNT][TPM_DIGEST_LEN])
+{
+	__u32 chunk, returned;
+	int err;
+
+	if (!mask || mask >> TPM_PCR_COUNT)
+		return -EINVAL;
+	while (mask) {
+		chunk = pcr_chunk(mask);
+		err = pcr_read_command(t, chunk, out, &returned);
+		if (err)
+			return err;
+		/*
+		 * A TPM fills a reply in ascending order, so one that returns
+		 * none of the PCRs asked for lacks the lowest.
+		 */
+		if (!returned) {
+			pr_err("tpm: PCR %u has no SHA-256 bank",
+			       pcr_lowest(chunk));
+			return -ENOENT;
+		}
+		mask &= ~returned;
+	}
 	return 0;
+}
+
+int tpm_pcr_read(struct tpm *t, __u32 pcr,
+		 __u8 out[TPM_DIGEST_LEN])
+{
+	__u8 values[TPM_PCR_COUNT][TPM_DIGEST_LEN] = {};
+	int ret;
+
+	if (pcr >= TPM_PCR_COUNT)
+		return -EINVAL;
+	ret = tpm_pcr_read_mask(t, 1u << pcr, values);
+	if (!ret)
+		memcpy(out, values[pcr], TPM_DIGEST_LEN);
+	return ret;
 }
 
 int tpm_pcr_extend(struct tpm *t, __u32 pcr,

@@ -1099,7 +1099,7 @@ OCI registry. The macOS workflow checks the Lima template with
 Unit suites and fuzz targets
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The unit suites in :src:`testing/unit/` cover 45 of the modules in
+The unit suites in :src:`testing/unit/` cover 47 of the modules in
 :src:`util/`: ``attest``, ``bpm_cleanup``, ``bpm_install``, ``bpm_oci``,
 ``bpm_package``, ``bpm_state``,
 ``bpm_tree``, ``bpm_tree_overlap``, ``bpm_tree_state``, ``chain``,
@@ -1109,7 +1109,8 @@ The unit suites in :src:`testing/unit/` cover 45 of the modules in
 ``keepalive``, ``keepalive_quote``, ``kernel_build_id``,
 ``kernel_prereq``, ``kernel_release``, ``keys``, ``log``, ``measured``,
 ``options``,
-``paths``, ``report``, ``seal``, ``string``, ``sysinfo``, ``timefmt``, ``upatch``,
+``paths``, ``report``, ``seal``, ``string``, ``sysinfo``, ``timefmt``, ``tpm``,
+``upatch``,
 ``upatch_decode``, ``upatch_pins``, ``upatch_resolve``, ``upatch_verify``
 and ``xdp``, and
 ``overflow`` the arithmetic of
@@ -1309,7 +1310,7 @@ Coverage by area
        ``io``, ``keys``
    * - TPM register
      - ``t4001``, ``t4003``, ``t4101``, ``t4102``, ``t4103``,
-       ``t6125``, ``t6128``, ``t6143``, ``t6144``. Unit: ``chain``
+       ``t6125``, ``t6128``, ``t6143``, ``t6144``. Unit: ``chain``, ``tpm``
    * - Attestation
      - ``t2003``, ``t2005``, ``t4003``, ``t4004``, ``t4102``,
        ``t4104``, ``t9105``, ``t9109``, ``t9112``. Fuzz: ``attest``,
@@ -1615,7 +1616,7 @@ Parsers and units
 
 - The dm-verity superblock check in :src:`util/config_image.c` has no
   fuzz target. ``t5001`` covers truncation and unsupported fields.
-- 37 of the 76 modules in :src:`util/` have no unit suite of their own.
+- 31 of the 78 modules in :src:`util/` have no unit suite of their own.
 
 Related
 -------

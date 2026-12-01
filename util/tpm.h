@@ -35,6 +35,17 @@ int tpm_nv_set_writer(struct tpm *t,
 		      const __u8 seed[TPM_DIGEST_LEN],
 		      const __u8 public[TPM_NV_RSA_BYTES]);
 
+/*
+ * Read the SHA-256 bank of every PCR in mask. A reply holds at most
+ * eight PCRs, so a wider mask takes several TPM2_PCR_Read commands,
+ * and their values need not be one state of the TPM. Only the selected
+ * entries of out are written, on an error some of them. -EINVAL for an
+ * empty mask or one past PCR 23, -EIO on a TPM failure, -ENOENT when
+ * the TPM's SHA-256 bank does not hold a selected PCR, -EPROTO for a
+ * malformed reply.
+ */
+int tpm_pcr_read_mask(struct tpm *t, __u32 mask,
+		      __u8 out[TPM_PCR_COUNT][TPM_DIGEST_LEN]) __must_check;
 int tpm_pcr_read(struct tpm *t, __u32 pcr,
 		 __u8 out[TPM_DIGEST_LEN]);
 int tpm_pcr_extend(struct tpm *t, __u32 pcr,

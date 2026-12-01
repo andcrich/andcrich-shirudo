@@ -867,6 +867,34 @@ Attestation, event logs, and TPM
      - Labels up to 66 bytes, outputs up to 64, any context
      - Reads and writes only what it is given; an oversized context or
        party is refused
+   * - ``tpm-pcr-reply``
+     - ``pcr_reply_selection()`` of :src:`util/tpm.c`
+     - Every mask; every reply the tpm2-tss unmarshaler accepts, of up to
+       16 selections of up to 4 bytes and 8 digests
+     - Takes a reply exactly when it has at most one selection, the
+       SHA-256 PCRs that selection names lie in the mask and it carries a
+       32-byte digest for each, and returns those PCRs; a reply without a
+       SHA-256 selection returns none; any other reply is ``-EPROTO`` and
+       returns nothing
+   * - ``tpm-pcr-read``
+     - ``tpm_pcr_read_mask()`` of :src:`util/tpm.c`, with a model of
+       ``Esys_PCR_Read()``
+     - No PCR, one past PCR 23, PCR 0, PCR 23, PCRs 0 and 1, and PCRs 9
+       and 11; replies that select any PCRs of the request, of any count,
+       bank and digest sizes, as ``tpm-pcr-reply`` refuses the others
+     - Each command asks for one SHA-256 selection of 3 bytes, of at most
+       eight PCRs of the mask that no earlier reply returned; the read
+       ends; a bad mask sends no command; the result is 0, ``-EINVAL``,
+       ``-EIO``, ``-ENOENT`` or ``-EPROTO``; a read that succeeds holds in
+       each PCR of the mask the digest the TPM returned for it, at its
+       place in the selection the reply names, and leaves every other
+       entry alone
+   * - ``tpm-pcr-read-wide``
+     - As ``tpm-pcr-read``
+     - 9 PCRs, the fewest that take two commands, the 14 of ``attest``'s
+       default mask and all 24; replies that return every PCR asked for
+     - As ``tpm-pcr-read``, so that no command asks for more than the
+       eight PCRs a reply holds
    * - ``attest-fields``
      - ``record_word()``
      - Up to 16 characters
@@ -1951,11 +1979,9 @@ a proof covers.
    * - :src:`util/crypto_openssl.c`, :src:`util/curl.c`,
        :src:`util/elf_target.c`, :src:`util/kernel_abi.c`,
        :src:`util/nv_writer.c`, :src:`util/sign.c`,
-       :src:`util/tls_openssl.c`, :src:`util/tpm.c`,
-       :src:`util/upatch_decode.c`
+       :src:`util/tls_openssl.c`, :src:`util/upatch_decode.c`
      - Mostly calls into a library a harness would have to model whole:
-       OpenSSL, libcurl, libelf, the BTF reader of libbpf, tpm2-tss and
-       LuaJIT
+       OpenSSL, libcurl, libelf, the BTF reader of libbpf and LuaJIT
    * - :src:`util/format.c`, :src:`util/help.c`, :src:`util/report.c`,
        :src:`util/timefmt.c`, :src:`util/upatch_table.c`
      - Output for people: sizes, durations, help, the load report and
@@ -2088,6 +2114,12 @@ entries, whose proof runs past 40 minutes; and of :src:`util/xdp.c` the loop of
 ``nl_exchange()`` over a reply's messages, the requests ``attr_put()``
 builds and the device class and selection that ``xdp_device_class()``,
 ``veth_peer()`` and ``xdp_device_selected()`` decide.
+Of :src:`util/tpm.c` the proofs cover ``tpm_pcr_read_mask()`` and what
+it calls, against a model of ``Esys_PCR_Read()``, on the masks the table
+names rather than on every mask. The rest of the file
+calls into tpm2-tss, which a harness would have to model whole, and has
+no proof, ``rc_is()``, ``public_from_tss()`` and ``marshal_signature()``
+included, which sit between those calls and could be proven.
 Nor have the loaders of a trusted set in :src:`util/keys.c`,
 ``load_set()`` and ``load_set_at()`` with ``scan_trusted()``,
 ``scan_trusted_at()``, ``admit_vouched()``, ``select_der()``,
@@ -2103,9 +2135,8 @@ could be proven, as neither a proof nor a fuzz target reads it:
 and the guard link and program checks of :src:`util/image_guards.c`; the
 host match of
 ``tls_classical_host_allowed()`` in :src:`util/tls_openssl.c`;
-``pin_index()`` and the pin set of :src:`util/upatch_pins.c`;
-``rc_is()``, ``public_from_tss()`` and ``marshal_signature()`` of
-:src:`util/tpm.c`; the slot arithmetic of ``shirudo.page_slots()`` and
+``pin_index()`` and the pin set of :src:`util/upatch_pins.c`; the slot
+arithmetic of ``shirudo.page_slots()`` and
 ``shirudo.fixed_records()`` and the decoders' memory cap in
 :src:`util/upatch_decode.c`; and the label comparisons of
 :src:`util/seal.c`.

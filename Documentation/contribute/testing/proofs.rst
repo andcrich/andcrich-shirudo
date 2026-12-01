@@ -108,7 +108,7 @@ of :src:`testing/proofs/cbmc/proofs.list` from the ``<k>``-th and runs
 each alone, under a cap of 6 GB and 60 minutes, so a proof you add has
 to fit both on a runner. CI pins CBMC 5.95.1 and elan in
 :src:`.github/scripts/proofs.sh`, and installs the headers of libcurl,
-OpenSSL and zlib that the harnesses include with its
+OpenSSL, tpm2-tss and zlib that the harnesses include with its
 ``install-headers``, which a host that builds shirudo already has.
 
 1. Install the same CBMC into ``build/cbmc``, without root, and put it

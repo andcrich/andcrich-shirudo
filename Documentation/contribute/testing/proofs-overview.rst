@@ -190,9 +190,12 @@ Attestation, event logs, and TPM
 :ref:`→ CBMC proof coverage <cbmc-coverage-attestation>` :ref:`→ Lean 4 proof coverage <lean-coverage-attestation>`
 
 The `TPM wire formats <https://www.trustedcomputinggroup.org/resources/documents/tpm-library-specification>`__
-govern accepted structures and field bounds. TPM and shirudo protocol
-rules govern the inputs to hashing, key derivation, and signature
-checking. Certificate vouching and attestation record parsing
+govern accepted structures and field bounds. The specification's
+``TPM2_PCR_Read`` governs which digest of a reply belongs to which PCR,
+and the reference implementation's ``PCRRead()`` how many PCRs one
+request may select; the bounds of the tpm2-tss unmarshaler are model
+assumptions. TPM and shirudo protocol rules govern the inputs to
+hashing, key derivation, and signature checking. Certificate vouching and attestation record parsing
 follow shirudo's formats. Its replay requirements relate
 :doc:`event records </reference/eventlog>` to the measured set and
 the :doc:`certified register </internals/measurement-register>`.

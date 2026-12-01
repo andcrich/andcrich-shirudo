@@ -85,7 +85,8 @@ job log and leaves it in the `cbmc-logs-<k>` artifact. `proofs.sh`
 pins CBMC 5.95.1 and elan, and Lean is the release `lean-toolchain`
 names; `proofs.sh install-cbmc` unpacks the same CBMC into `build/cbmc`
 without root, and `proofs.sh install-headers` installs with `sudo` on
-Ubuntu the headers of libcurl, OpenSSL and zlib the harnesses include.
+Ubuntu the headers of libcurl, OpenSSL, tpm2-tss and zlib the harnesses
+include.
 
 `run.sh -r` proves nothing. It has CBMC look for an input that reaches
 each assertion the harness files state and fails on one that none
