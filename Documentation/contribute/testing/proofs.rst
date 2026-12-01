@@ -131,7 +131,7 @@ large proof and why it needs 64 GiB in this page when adding it.
 
 The hosted Kani shards each have a three-hour job limit, so a longer
 normal proof must leave time for the others in its shard. The ``CBMC``
-job runs in eight shards: shard ``<k>`` takes every eighth proof
+job runs in two shards: shard ``<k>`` takes every second proof
 of :src:`testing/proofs/cbmc/proofs.list` from the ``<k>``-th and runs
 each alone, under a cap of 6 GB and 60 minutes, so a proof you add has
 to fit both on a runner. CI pins CBMC 5.95.1 and elan in
