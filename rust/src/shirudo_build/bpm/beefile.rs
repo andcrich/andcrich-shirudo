@@ -262,7 +262,9 @@ fn parse_value(value: &[u8], cap: usize, array_ok: bool) -> Result<Vec<u8>, c_in
     parse_string(value, cap)
 }
 
-fn parse_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u8]), c_int> {
+/// The raw quoted element and bytes after its closing quote. The
+/// caller decodes the string before checking the delimiter.
+fn raw_array_element(p: &[u8], limit_reached: bool) -> Result<(&[u8], &[u8]), c_int> {
     let Some(&quote) = p.first() else {
         return Err(-EINVAL);
     };
@@ -286,13 +288,26 @@ fn parse_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u8])
     if limit_reached {
         return Err(-E2BIG);
     }
-    let element = parse_string(raw, STRING_MAX).map_err(|_| -EINVAL)?;
-    let rest = skip_space(&p[i + 1..]);
+    Ok((raw, &p[i + 1..]))
+}
+
+fn parse_array_element_with(
+    p: &[u8],
+    limit_reached: bool,
+    decode: impl FnOnce(&[u8], usize) -> Result<Vec<u8>, c_int>,
+) -> Result<(Vec<u8>, &[u8]), c_int> {
+    let (raw, tail) = raw_array_element(p, limit_reached)?;
+    let element = decode(raw, STRING_MAX).map_err(|_| -EINVAL)?;
+    let rest = skip_space(tail);
     match rest.split_first() {
         Some((b',', next)) => Ok((element, next)),
         Some((b']', _)) => Ok((element, rest)),
         _ => Err(-EINVAL),
     }
+}
+
+fn parse_array_element(p: &[u8], limit_reached: bool) -> Result<(Vec<u8>, &[u8]), c_int> {
+    parse_array_element_with(p, limit_reached, parse_string)
 }
 
 fn parse_string_array_with<'a>(

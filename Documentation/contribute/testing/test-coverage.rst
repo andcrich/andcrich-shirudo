@@ -1304,7 +1304,7 @@ Coverage by area
        ``beefile``, ``bpm-index``, ``bpm-info``, ``bpm-package``,
        ``bpm-tar``, ``oci-http``, ``oci-manifest``, ``oci-ref``,
        ``registry-auth``. Unit:
-       ``beefile`` (including table limits), ``bpm_oci``,
+       ``beefile`` (including table limits and array error order), ``bpm_oci``,
        ``bpm_package``
    * - upatch tree
      - ``t3011``, ``t5004``, ``t7005``, ``t7007``, ``t7008``, ``t7009``,

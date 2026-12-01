@@ -106,3 +106,57 @@ fn array_item_length_precedes_the_item_limit() {
     assert_eq!(parse_string_array(&array(1021), 0), Err(-E2BIG));
     assert_eq!(parse_string_array(&array(1022), 0), Err(-ENAMETOOLONG));
 }
+
+#[test]
+fn raw_array_element_keeps_the_input_span() {
+    let input = b"\"a\\\"b\", next";
+    let (raw, tail) = raw_array_element(input, false).unwrap();
+    assert_eq!(raw, b"\"a\\\"b\"");
+    assert_eq!(tail, b", next");
+    assert!(core::ptr::eq(raw.as_ptr(), input.as_ptr()));
+}
+
+#[test]
+fn array_element_error_order() {
+    use std::cell::Cell;
+
+    let mut unterminated = vec![b'"'];
+    unterminated.extend(vec![b'x'; MAX_VALUE]);
+    assert_eq!(
+        parse_array_element_with(&unterminated, true, |_, _| panic!("decode ran")),
+        Err(-EINVAL)
+    );
+
+    let mut too_long = vec![b'"'];
+    too_long.extend(vec![b'x'; MAX_VALUE - 2]);
+    too_long.push(b'"');
+    assert_eq!(
+        parse_array_element_with(&too_long, true, |_, _| panic!("decode ran")),
+        Err(-ENAMETOOLONG)
+    );
+
+    assert_eq!(
+        parse_array_element_with(b"\"\\q\"!", true, |_, _| panic!("decode ran")),
+        Err(-E2BIG)
+    );
+
+    let decoded = Cell::new(false);
+    assert_eq!(
+        parse_array_element_with(b"\"\\q\"!", false, |raw, cap| {
+            decoded.set(true);
+            parse_string(raw, cap)
+        }),
+        Err(-EINVAL)
+    );
+    assert!(decoded.get());
+
+    decoded.set(false);
+    assert_eq!(
+        parse_array_element_with(b"\"x\"!", false, |raw, cap| {
+            decoded.set(true);
+            parse_string(raw, cap)
+        }),
+        Err(-EINVAL)
+    );
+    assert!(decoded.get());
+}
