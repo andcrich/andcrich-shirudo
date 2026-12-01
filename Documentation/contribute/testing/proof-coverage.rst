@@ -326,6 +326,86 @@ Against the 12 JSON harnesses on main:
 - ``json-limits``: open; no size, depth, callback or duplicate-key proof.
 - ``json-emit-nest``: open; no bounded container-sequence proof.
 
+.. _kani-coverage-config:
+
+Config input and journal checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-config>` :ref:`→ Lean 4 proof coverage <lean-coverage-config>`
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
+   * - ``config_owner_auth_short``
+     - ``set_owner_auth()`` of :src:`rust/src/util/config.rs`
+     - Every C string of 0 to 16 bytes; any earlier length from 0 to
+       256 and one arbitrary earlier byte at any index
+     - Stores a literal passphrase or the bytes of an even ``hex:``
+       run. Invalid hex preserves the earlier length and sampled byte.
+       Warning formatting and emission, and cleanup of the temporary
+       decode buffer, are modeled out; the C harness also stubs warnings
+       and checks the stored value, not scratch erasure
+   * - ``config_owner_auth_len_255``
+     - The same setter
+     - 255 bytes: eight arbitrary non-NUL bytes then ``p``; any
+       earlier length and one arbitrary earlier byte
+     - Stores the literal text unless it begins ``hex:``, which the
+       following ``p`` bytes make invalid; refusal preserves the value
+   * - ``config_owner_auth_len_256``
+     - The same setter
+     - The same input shape at 256 bytes
+     - Stores the longest allowed passphrase; invalid ``hex:`` text
+       leaves the value before intact
+   * - ``config_owner_auth_len_257``
+     - The same setter
+     - The same input shape at 257 bytes
+     - Refuses the overlong text and the invalid ``hex:`` text without
+       changing the earlier value
+   * - ``config_owner_auth_len_258``
+     - The same setter
+     - The same input shape at 258 bytes
+     - Refuses the value with the same preserved-state rule
+   * - ``config_update_follows``
+     - ``event_follows()`` of :src:`rust/src/util/config_update.rs`
+     - A zeroed predecessor or any decoded predecessor, and any
+       decoded next event: positive sequence at most ``i64::MAX``,
+       boot or update kind, and PCR below 16
+     - Accepts exactly ``Shirudo.ConfigActivation.Follows`` and
+       otherwise returns ``-EUCLEAN``. The TPM boot identity is the
+       reset count; restart count, pending state and prefix do not
+       affect this relation
+   * - ``config_update_same_event``
+     - ``same_event()`` of :src:`rust/src/util/config_update.rs`
+     - Any two records, including arbitrary unused fields
+     - Equal exactly when reset count, sequence, PCR, kind, initial
+       value and root agree
+
+The four long-input proofs model out warning formatting, emission and
+scratch cleanup, as the short-input proof does.
+
+Against the 10 config harnesses on main:
+
+- ``config-auth``: covered at its 0-to-16-byte input bound.
+- ``config-auth-long``: covered at each length from 255 to 258.
+- ``config-update-follows``: covered for decoded records with a PCR below
+  16 and the zeroed predecessor, including the modeled equality.
+- ``config-hosts``: open. The full 0-to-7-byte comparison with the DNS
+  and host-list model has not reached a solver verdict.
+- ``config-image``: open. File reads and the whole superblock contract
+  have not been proved.
+- ``config-evidence-event``: open; no history-capacity or append proof.
+- ``config-evidence-parse``: open; no bounded JSON history parser proof.
+- ``config-evidence-roundtrip``: open; no emit-to-parse proof.
+- ``config-evidence-verify``: open; no bounded replay-and-quote proof.
+- ``config-evidence-collect``: open; no journal collection proof.
+
 .. _kani-coverage-packages:
 
 Packages, archives, and Beefiles

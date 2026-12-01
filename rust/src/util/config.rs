@@ -462,5 +462,9 @@ pub(crate) fn load_fd(cfg: &mut Config, fd: BorrowedFd<'_>, label: &CStr) -> c_i
     finish(cfg, ret)
 }
 
+#[cfg(kani)]
+#[path = "config/kani.rs"]
+mod proofs;
+
 #[cfg(shirudo_fuzz)]
 mod fuzz;

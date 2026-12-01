@@ -923,6 +923,10 @@ impl ConfigUpdate<'_> {
     }
 }
 
+#[cfg(kani)]
+#[path = "config_update/kani.rs"]
+mod proofs;
+
 #[cfg(test)]
 mod tests;
 

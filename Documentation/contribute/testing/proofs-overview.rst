@@ -221,7 +221,7 @@ Config activation and system inputs
 
 .. rst-class:: section-link
 
-:ref:`Lean 4 proof coverage <lean-coverage-config>`
+:ref:`Lean 4 proof coverage <lean-coverage-config>` :ref:`Kani coverage <kani-coverage-config>`
 
 Linux interfaces supply the
 `dm-verity <https://docs.kernel.org/admin-guide/device-mapper/verity.html>`__,
@@ -237,8 +237,9 @@ activation blocks commands. ``retry_extends_twice`` in
 a failure trace for a variant that retries an extension.
 
 The Lean model defines activation as transitions over the journal,
-selected config and TPM state. No bounded harness yet links that model
-to the Rust activation implementation.
+selected config and TPM state. Bounded Kani checks link its event-order
+relation to the Rust journal. The full activation transitions remain
+outside those checks.
 
 .. _specifications-upatch:
 
