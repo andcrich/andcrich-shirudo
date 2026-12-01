@@ -478,6 +478,14 @@ Packages, archives, and Beefiles
      - Returns two items only when both steps succeed and the limit
        fits; otherwise reports the first step or limit error. An empty
        array is refused
+   * - ``bpm_beefile_array_frame_two``
+     - ``parse_string_array_with()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every byte string of length 0 to 10 and a limit of 1 or 2,
+       with each abstract element represented by one ``a`` byte
+     - Checks brackets, blanks, item count, empty-array rejection,
+       trailing bytes and exact errors against an independent cursor
+       model. One and two items, ``-EINVAL`` and ``-E2BIG`` are reachable
    * - ``bpm_beefile_array_trailing_bytes``
      - ``parse_string_array()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`
@@ -1567,16 +1575,18 @@ Packages, archives, and Beefiles
   twelve-byte string proofs. The count loop is proved with two abstract
   step results and limits 0 to 2, using marker input like ``[aa]``
   and ``[a!]`` rather than the real element step inside the loop.
-  The complete array parser is still unproved: it passes only bytes
-  between the brackets to the element loop, handles blanks between
-  elements, and allows only blanks after the closing bracket for
-  arbitrary arrays. The fixed ``["a"]`` case proves that only blanks
+  The framing loop is proved for every byte string of up to ten
+  bytes and limits 1 or 2 against an independent cursor model, with
+  each abstract element represented by ``a``. It checks brackets,
+  blanks, count and trailing bytes without decoding quoted elements.
+  The complete ``parse_string_array()`` join with real elements remains
+  unproved. The fixed ``["a"]`` case proves that only blanks
   may follow its closing bracket for tails of 0 to 3 bytes. Longer
   arrays and the old 1023- to 1025-byte element boundary remain
-  unproved. The three stray table
-  headers are proved on an empty spec. The slot rule is proved for all
-  counts through each limit, and a unit test exercises all four real
-  tables through their limits. The old C table harness also ran the
+  unproved. The three stray table headers are proved on an empty spec.
+  The slot rule is proved for all counts through each limit, and a unit
+  test exercises all four real tables through their limits. The old C
+  table harness also ran the
   whole Beefile parser with a symbolic count, checking its return code
   and count after one more table. The Rust slot proof and unit test do
   not yet prove that header dispatch and count change together. The

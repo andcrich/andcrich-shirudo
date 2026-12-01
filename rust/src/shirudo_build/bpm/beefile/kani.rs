@@ -525,6 +525,67 @@ fn bpm_beefile_array_count() {
     );
 }
 
+// A marker stands for an element whose separately checked parser
+// consumes it and returns the remaining input.
+fn expected_array_frame(value: &[u8], max: usize) -> Result<usize, i32> {
+    let mut cursor = 0;
+    while value.get(cursor).is_some_and(|&c| c_blank(c)) {
+        cursor += 1;
+    }
+    if value.get(cursor) != Some(&b'[') {
+        return Err(-EINVAL);
+    }
+    cursor += 1;
+    let mut count = 0;
+    loop {
+        while value.get(cursor).is_some_and(|&c| c_blank(c)) {
+            cursor += 1;
+        }
+        match value.get(cursor) {
+            Some(b']') => {
+                cursor += 1;
+                break;
+            }
+            Some(b'a') => {
+                if count >= max {
+                    return Err(-E2BIG);
+                }
+                count += 1;
+                cursor += 1;
+            }
+            _ => return Err(-EINVAL),
+        }
+    }
+    if count == 0 || value[cursor..].iter().any(|&c| !c_blank(c)) {
+        return Err(-EINVAL);
+    }
+    Ok(count)
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn bpm_beefile_array_frame_two() {
+    let raw: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let max: u8 = kani::any();
+    kani::assume(usize::from(len) <= raw.len() && (max == 1 || max == 2));
+    let value = &raw[..usize::from(len)];
+    let expected = expected_array_frame(value, usize::from(max));
+    let actual = parse_string_array_with(value, usize::from(max), abstract_array_element);
+    kani::cover!(matches!(expected, Ok(1)));
+    kani::cover!(matches!(expected, Ok(2)));
+    kani::cover!(expected == Err(-E2BIG));
+    kani::cover!(expected == Err(-EINVAL));
+    match (actual, expected) {
+        (Ok(items), Ok(count)) => {
+            assert_eq!(items.len(), count);
+            assert!(items.iter().all(|item| item.as_slice() == b"a"));
+        }
+        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+        _ => panic!("array frame differs from marker model"),
+    }
+}
+
 #[kani::proof]
 #[kani::unwind(15)]
 fn bpm_beefile_array_value() {
