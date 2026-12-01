@@ -52,8 +52,9 @@ With ``<upatch> <map>``, ``map`` reads the map:
 - When the upatch pins a serializer program for the map, ``map`` runs it
   and prints the pages it returns. Such a read drains the serializer:
   records it returns are gone for the next reader, the export timer
-  included. ``--peek`` reads the interval being collected without taking
-  it.
+  included. An interruption after the serializer clears the records can
+  lose the interval before the command prints, saves or sends it.
+  ``--peek`` reads the interval being collected without taking it.
 - The human output shows at most 256 entries unless ``--show-full``.
   JSON and OTLP output have no limit.
 - ``--json`` prints one JSON line to standard output. ``--json=<path>``
