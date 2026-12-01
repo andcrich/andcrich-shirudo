@@ -221,7 +221,6 @@ fn upatch_policy_path_pattern() {
     let len: u8 = kani::any();
     kani::assume(len <= 12);
     let path = &bytes[..usize::from(len)];
-    kani::assume(!path.contains(&0));
     if !policy_path_valid(path) {
         return;
     }

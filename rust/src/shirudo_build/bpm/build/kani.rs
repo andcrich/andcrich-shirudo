@@ -28,7 +28,6 @@ fn bpm_beefile_target_add_empty() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let target = &raw[..usize::from(len)];
-    kani::assume(!target.contains(&0));
 
     let mut seen = Vec::new();
     let result = add_target(&mut seen, target);
@@ -52,7 +51,6 @@ fn bpm_beefile_target_add_one() {
     kani::assume(usize::from(target_len) <= target_raw.len());
     let old = &old_raw[..usize::from(old_len)];
     let target = &target_raw[..usize::from(target_len)];
-    kani::assume(!old.contains(&0) && !target.contains(&0));
 
     let mut seen = vec![old.to_vec()];
     let expected = target_ok(target)

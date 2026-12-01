@@ -55,7 +55,6 @@ fn bpm_beefile_member_path() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let member = &raw[..usize::from(len)];
-    kani::assume(!top.contains(&0) && !member.contains(&0));
     kani::assume(expected_relative(&top) && !top.ends_with(b"/"));
     kani::assume(member.is_empty() || (expected_relative(member) && !member.ends_with(b"/")));
     let mut path = [0u8; 9];

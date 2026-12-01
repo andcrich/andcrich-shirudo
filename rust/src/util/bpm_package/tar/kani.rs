@@ -175,7 +175,7 @@ fn bpm_tar_header_field() {
 fn bpm_archive_relative() {
     let name: [u8; 10] = kani::any();
     let len: usize = kani::any();
-    kani::assume(len <= name.len() && !name[..len].contains(&0));
+    kani::assume(len <= name.len());
     assert_eq!(
         archive_rel_ok(&name[..len]),
         expected_relative(&name[..len])
@@ -390,7 +390,6 @@ fn bpm_package_member_full() {
     kani::assume(usize::from(member_len) <= raw_member.len());
     let name = &raw_name[..usize::from(name_len)];
     let member = &raw_member[..usize::from(member_len)];
-    kani::assume(!name.contains(&0) && !member.contains(&0));
     let expected =
         expected_relative(name) && expected_member_parts(name, member) && expected_relative(member);
     let actual = package_member_name_ok(name, Some(member));

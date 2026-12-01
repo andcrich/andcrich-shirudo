@@ -225,7 +225,7 @@ Strings, hex, paths, and file I/O
    * - ``upatch_policy_path_pattern``
      - ``policy_path_valid()`` and ``policy_path_pattern()`` of
        :src:`rust/src/util/upatch.rs`
-     - Every NUL-free path of up to 12 bytes that the policy path
+     - Every path of up to 12 bytes that the policy path
        validator accepts
      - Returns the last component of the input exactly when the path
        holds ``*`` or ``?``; otherwise returns none. Literal paths,
@@ -248,7 +248,7 @@ Strings, hex, paths, and file I/O
    * - ``paths_key_file_parts``
      - ``key_file_size()`` and ``key_file_into()`` of
        :src:`rust/src/util/paths.rs`
-     - Directory and file up to 2 bytes each; output capacity 0 to 6
+     - Directory up to 2 bytes and NUL-free file up to 2 bytes; output capacity 0 to 6
      - Joins the parts with at most one slash when capacity is exact;
        otherwise refuses without changing the output
 
@@ -344,7 +344,7 @@ Packages, archives, and Beefiles
      - The name rule with an ASCII letter or digit first
    * - ``bpm_archive_relative``
      - ``archive_rel_ok()`` of :src:`rust/src/util/bpm_package/tar.rs`
-     - NUL-free names of every length from 0 to 10 bytes
+     - Every byte string of length 0 to 10 as a name
      - Rejects absolute paths, empty components and ``.`` or ``..``
        components; allows a final slash
    * - ``bpm_package_member_parts``
@@ -367,7 +367,7 @@ Packages, archives, and Beefiles
    * - ``bpm_package_member_full``
      - ``package_member_name_ok()`` of
        :src:`rust/src/util/bpm_package/tar.rs`
-     - NUL-free names of length 0 to 10 and members of length 0 to 3
+     - Every name of length 0 to 10 and member of length 0 to 3
      - Equals the conjunction of independent relative-path and
        first-slash models; acceptance and all three refusals are reachable
    * - ``bpm_upatch_member_kind``
@@ -550,7 +550,7 @@ Packages, archives, and Beefiles
      - Refuses each sub-table without its parent upatch and counts none
    * - ``bpm_beefile_target_path``
      - ``target_ok()`` of :src:`rust/src/shirudo_build/bpm/beefile.rs`
-     - NUL-free target paths of length 0 to 8
+     - Every byte string of length 0 to 8 as a target path
      - Takes exactly the archive reader's relative paths without a
        final slash
    * - ``bpm_beefile_member_join``
@@ -561,17 +561,17 @@ Packages, archives, and Beefiles
    * - ``bpm_beefile_member_path``
      - The independent relative-path model used by
        ``bpm_archive_relative``
-     - NUL-free, valid two-byte top names and member paths of length
+     - Valid two-byte top names and member paths of length
        0 to 6, with no final slash on either part
      - Their joined path satisfies the relative-path rule at every
        resulting length from 3 to 9
    * - ``bpm_beefile_target_add_empty``
      - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
-     - NUL-free target paths of length 0 to 4; empty table
+     - Every byte string of length 0 to 4 as a target; empty table
      - Adds a valid target once and counts nothing on refusal
    * - ``bpm_beefile_target_add_one``
      - ``add_target()`` of :src:`rust/src/shirudo_build/bpm/build.rs`
-     - NUL-free target and existing path of length 0 to 4
+     - Every target and existing path of length 0 to 4
      - Rejects a duplicate or a path above or below the existing one;
        otherwise appends it and keeps the existing entry
    * - ``bpm_beefile_own_members_refused``
@@ -600,27 +600,27 @@ Registry, index, and package state
      - Properties
    * - ``bpm_oci_trim``
      - ``trim()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free strings of length 0 to 6; output capacity 0 to 4
+     - Every byte string of length 0 to 6; output capacity 0 to 4
      - Removes C-locale blanks on both ends, copies what fits, and
        reports ``-E2BIG`` on truncation
    * - ``bpm_oci_copy_string``
      - ``copy_string()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free strings of length 0 to 6; output capacity 1 to 4
+     - Every byte string of length 0 to 6; output capacity 1 to 4
      - Copies what fits and terminates the output
    * - ``bpm_oci_digest_matches``
      - ``digest_matches()`` of :src:`rust/src/util/bpm_oci/mod.rs`
-     - NUL-free digests of length 0 to 13 and hex text of 0 to 6
+     - Every byte string of length 0 to 13 as a digest and 0 to 6 as hex text
      - Requires ``sha256:`` and a case-insensitive match of the
        remaining bytes; an empty digest does not match
    * - ``bpm_oci_challenge_scheme``
      - ``challenge_params()`` of :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free headers of every length from 0 to 17 bytes
+     - Every byte string of length 0 to 17 as a header
      - Accepts only a complete, case-insensitive Bearer scheme and
        returns the exact remaining parameter slice
    * - ``bpm_oci_challenge_field``
      - ``next_challenge_field_with_caps()`` of
        :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free parameter slices of every length from 0 to 17 bytes
+     - Every byte string of length 0 to 17 as parameters
      - Finds realm, service and scope quoted values, skips unknown
        fields to a comma, or reports a missing quote; all four result
        kinds are reachable; the error is ``-EINVAL`` at this bound
@@ -969,8 +969,8 @@ The differences from the former C proofs are explicit:
   outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
 * The BPM OCI challenge has separate proofs for the Bearer scheme,
   one field, field assembly and wrapper calls. The scheme and general
-  field proofs check NUL-free inputs up to 17 bytes. The tiny-field
-  proof checks every byte value up to 17 bytes at 2/3/1 caps. The
+  field proofs check every byte value up to 17 bytes. The tiny-field
+  proof checks the same byte domain at 2/3/1 caps. The
   assembly proof
   admits any value subslice and strict remainder suffix, end or
   either field error. It checks the last value of each key and the
@@ -1633,7 +1633,7 @@ Packages, archives, and Beefiles
   satisfy the independent relative-path rule. Its valid-input assumptions
   match the ``bpm_beefile_target_path`` and ``bpm_archive_relative``
   proofs. ``bpm_archive_relative`` establishes that the rule equals
-  ``archive_rel_ok()`` for NUL-free paths up to ten bytes, covering the
+  ``archive_rel_ok()`` for every byte string up to ten bytes, covering the
   three- to nine-byte join. ``bpm_package_member_parts`` proves the
   first-slash and suffix comparison for names of 0 to 10 bytes and
   members of 0 to 3 bytes. Stubbed wrapper proofs check that
@@ -1643,8 +1643,10 @@ Packages, archives, and Beefiles
   their conjunction. The wrapper proof uses short symbolic slices
   because those helpers are stubbed. A direct proof also compares
   the real ``package_member_name_ok()`` against the independent rules
-  for NUL-free names of 0 to 10 bytes and members of 0 to 3 bytes.
-  Acceptance and each refusal path are reachable. Longer paths, the
+  for all names of 0 to 10 bytes and members of 0 to 3 bytes.
+  Acceptance and each refusal path are reachable. The full Beefile
+  parser rejects NUL before these helpers run; the helper proofs do
+  not establish that a tar member name can contain NUL. Longer paths, the
   ``entry_name()`` ``-ENAMETOOLONG`` branch (unreachable at this bound),
   the old "refused exactly when it does not fit" contract, and the complete
   archive-building flow remain unproved.

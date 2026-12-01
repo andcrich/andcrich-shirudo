@@ -91,7 +91,6 @@ fn bpm_oci_trim() {
     let cap: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len() && cap <= 4);
     let s = &raw[..usize::from(len)];
-    kani::assume(!s.contains(&0));
     let (first, last) = trim_bounds(s);
     let mut out = [0xa5; 4];
     let rc = trim(s, &mut out[..usize::from(cap)]);
@@ -121,7 +120,6 @@ fn bpm_oci_copy_string() {
     let cap: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len() && cap > 0 && cap <= 4);
     let s = &raw[..usize::from(len)];
-    kani::assume(!s.contains(&0));
     let mut out = [0xa5; 4];
     copy_string(&mut out[..usize::from(cap)], s);
     let copied = s.len().min(usize::from(cap) - 1);
@@ -159,7 +157,6 @@ fn bpm_oci_digest_matches() {
     kani::assume(usize::from(want_len) <= want.len() && usize::from(hex_len) <= hex.len());
     let want = &want[..usize::from(want_len)];
     let hex = &hex[..usize::from(hex_len)];
-    kani::assume(!want.contains(&0) && !hex.contains(&0));
     assert_eq!(digest_matches(want, hex), expected_digest(want, hex));
     assert!(!digest_matches(&[], hex));
 }

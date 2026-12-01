@@ -40,7 +40,6 @@ fn bpm_oci_challenge_scheme() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let header = &raw[..usize::from(len)];
-    kani::assume(!header.contains(&0));
     match (challenge_params(header, b"Bearer"), bearer_params(header)) {
         (Some(actual), Some(expected)) => assert!(core::ptr::eq(actual, expected)),
         (None, None) => {}
@@ -154,7 +153,6 @@ fn bpm_oci_challenge_field() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let params = &raw[..usize::from(len)];
-    kani::assume(!params.contains(&0));
 
     let actual = next_challenge_field_with_caps(params, CHALLENGE_CAPS);
     kani::cover!(matches!(&actual, Ok(ChallengeField::Known { .. })));
