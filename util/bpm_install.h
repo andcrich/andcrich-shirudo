@@ -8,6 +8,8 @@
 
 #include "bpm_oci.h"
 
+struct bpm_state_entry;
+
 /*
  * One install of a package version. What it reads and writes it reaches
  * from directories it opens once, below the state root the caller
@@ -23,6 +25,7 @@ struct bpm_install {
 	int		dir;		/* of the version, once extracted */
 	int		archive;
 	bool		extracted;	/* the version directory is this install's */
+	bool		published;
 	char		archive_name[2 * BPM_MAX_NAME + 8];
 };
 
@@ -39,6 +42,17 @@ int bpm_install_open(struct bpm_install *in, int root, const char *name,
  * directory left as it is, when the version is there already.
  */
 int bpm_install_extract(struct bpm_install *in);
+int bpm_install_publish(struct bpm_install *in);
+int bpm_install_version_absent(const struct bpm_install *in);
+int bpm_install_discard(int root, const struct bpm_state_entry *entry);
+enum bpm_member_action {
+	BPM_MEMBER_LOAD,
+	BPM_MEMBER_UNLOAD,
+	BPM_MEMBER_UNDO,
+};
+
+int bpm_install_apply(int store, const struct bpm_state_entry *entry,
+		      enum bpm_member_action action);
 /* A file at the top of the extracted version, open for reading. */
 int bpm_install_member(const struct bpm_install *in, const char *name);
 /*

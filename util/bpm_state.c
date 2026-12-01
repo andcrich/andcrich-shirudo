@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <string.h>
@@ -23,6 +24,7 @@
 
 struct state_sink {
 	struct bpm_state_entry *items;
+	int cap;
 	int n;
 	struct bpm_state_entry scratch;
 };
@@ -32,7 +34,7 @@ static int on_state_entry(void *ud)
 	struct state_sink *s = ud;
 	char expected[PATH_MAX];
 
-	if (s->n >= BPM_MAX_STATE)
+	if (s->n >= s->cap)
 		return -E2BIG;
 	if (!s->scratch.name[0] || !s->scratch.version[0] ||
 	    !bpm_name_ok(s->scratch.name) ||
@@ -50,10 +52,10 @@ static int on_state_entry(void *ud)
 	return 0;
 }
 
-int bpm_state_parse(const char *body, size_t len,
-		    struct bpm_state_entry *st, int *n)
+static int state_parse(const char *body, size_t len,
+		       struct bpm_state_entry *st, int cap, int *n)
 {
-	struct state_sink sink = { .items = st };
+	struct state_sink sink = { .items = st, .cap = cap };
 	struct json_array arr = { on_state_entry, &sink };
 	struct json_field sub[] = {
 		{ "name", JSON_T_STRING, sink.scratch.name,
@@ -77,6 +79,12 @@ int bpm_state_parse(const char *body, size_t len,
 		return -EINVAL;
 	*n = sink.n;
 	return 0;
+}
+
+int bpm_state_parse(const char *body, size_t len,
+		    struct bpm_state_entry *st, int *n)
+{
+	return state_parse(body, len, st, BPM_MAX_STATE, n);
 }
 
 int bpm_state_emit(const struct bpm_state_entry *st, int n, char *buf,
@@ -124,6 +132,19 @@ static int read_state_file(char **body, size_t *len)
 	ret = read_fd(fd, BPM_STATE_PATH, STATE_FILE_MAX, body, len);
 	close(fd);
 	return ret;
+}
+
+static int state_dir(bool create)
+{
+	int root, dir;
+
+	root = state_root_open();
+	if (root < 0)
+		return root;
+	dir = create ? seal_mkdir_child(root, "bpm", 0700, false) :
+	      seal_open_child(root, "bpm", O_RDONLY | O_DIRECTORY);
+	close(root);
+	return dir;
 }
 
 int bpm_state_read(struct bpm_state_entry *st, int *n)
@@ -185,5 +206,92 @@ int bpm_state_write(const struct bpm_state_entry *st, int n)
 	if (!ret)
 		ret = write_state_file(buf, len);
 	xfree(buf, STATE_EMIT_MAX);
+	return ret;
+}
+
+static const char *const pending_names[] = {
+	[BPM_PENDING_PREPARE] = "pending-prepare.json",
+	[BPM_PENDING_UNLOAD] = "pending-unload.json",
+	[BPM_PENDING_LOAD] = "pending-load.json",
+	[BPM_PENDING_REMOVE] = "pending-remove.json",
+	[BPM_PENDING_UNDO] = "pending-undo.json",
+	[BPM_PENDING_RESTORE] = "pending-restore.json",
+};
+
+static int pending_read_at(int dir, const char *name, struct bpm_state_entry *entry)
+{
+	char *body;
+	size_t len;
+	int fd, n, ret;
+
+	fd = seal_open_child(dir, name, O_RDONLY | O_NONBLOCK);
+	if (fd < 0)
+		return fd;
+	ret = read_fd(fd, name, PATH_MAX * 8, &body, &len);
+	close(fd);
+	if (ret)
+		return ret;
+	ret = state_parse(body, len, entry, 1, &n);
+	xfree(body, len + 1);
+	return ret ? ret : n == 1 ? 1 : -EBADMSG;
+}
+
+int bpm_pending_read(struct bpm_state_entry *entry, enum bpm_pending_phase *phase)
+{
+	int dir, ret = 0;
+
+	dir = state_dir(false);
+	if (dir < 0)
+		return dir == -ENOENT ? 0 : dir;
+	for (size_t i = 0; i < ARRAY_SIZE(pending_names); i++) {
+		ret = pending_read_at(dir, pending_names[i], entry);
+		if (ret != -ENOENT) {
+			*phase = i;
+			break;
+		}
+	}
+	close(dir);
+	return ret == -ENOENT ? 0 : ret;
+}
+
+int bpm_pending_write(const struct bpm_state_entry *entry, enum bpm_pending_phase phase)
+{
+	char body[PATH_MAX * 8];
+	size_t len;
+	int dir, ret;
+
+	ret = bpm_state_emit(entry, 1, body, sizeof(body), &len);
+	if (ret)
+		return ret;
+	dir = state_dir(true);
+	if (dir < 0)
+		return dir;
+	ret = seal_replace_locked_at(dir, pending_names[phase], body, len, 0600);
+	close(dir);
+	return ret;
+}
+
+int bpm_pending_advance(enum bpm_pending_phase from, enum bpm_pending_phase to)
+{
+	int dir, ret;
+
+	dir = state_dir(false);
+	if (dir < 0)
+		return dir;
+	ret = renameat(dir, pending_names[from], dir, pending_names[to]) ||
+	      fsync(dir) ? -errno : 0;
+	close(dir);
+	return ret;
+}
+
+int bpm_pending_clear(enum bpm_pending_phase phase)
+{
+	int dir, ret;
+
+	dir = state_dir(false);
+	if (dir < 0)
+		return dir;
+	ret = unlinkat(dir, pending_names[phase], 0) || fsync(dir) ? -errno : 0;
+	close(dir);
 	return ret;
 }

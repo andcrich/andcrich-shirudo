@@ -1120,6 +1120,10 @@ It keeps the staging directory when mapping removal fails and checks
 that a later fetch can clean it up. It also checks publication and reuse
 of a complete cached image.
 
+The ``bpm_state`` suite reopens the pending package record at each phase.
+``bpm_install`` checks that discarding an incomplete version preserves the
+old one and leaves the version name free for retry.
+
 .. list-table::
    :header-rows: 1
    :widths: 26 74

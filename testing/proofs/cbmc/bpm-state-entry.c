@@ -54,7 +54,8 @@ void harness(void)
 	int ret;
 
 	s.items = items;
-	s.n = LEN ? BPM_MAX_STATE : 0;
+	__CPROVER_assume(s.cap == 1 || s.cap == BPM_MAX_STATE);
+	s.n = LEN ? s.cap : 0;
 	terminate(s.scratch.name, SHORT_MAX + 1);
 	terminate(s.scratch.version, SHORT_MAX + 1);
 	terminate(s.scratch.source, sizeof(s.scratch.source));
@@ -67,7 +68,7 @@ void harness(void)
 			 "a valid entry at its own path, while room");
 	if (ret) {
 		__CPROVER_assert(ret == (LEN ? -E2BIG : -EINVAL) &&
-				 s.n == (LEN ? BPM_MAX_STATE : 0),
+				 s.n == (LEN ? s.cap : 0),
 				 "a refused entry is not counted");
 		return;
 	}

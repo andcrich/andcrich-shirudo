@@ -221,5 +221,7 @@ int bpm_uninstall_at(int store, const struct bpm_state_entry *st)
 		ret = remove_open_dir(store, st->name, package, 0);
 	else
 		close(package);
+	if (!ret && fsync(store))
+		ret = -errno;
 	return ret;
 }

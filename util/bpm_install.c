@@ -17,11 +17,13 @@
 #include "bpm_cleanup.h"
 #include "bpm_install.h"
 #include "bpm_package.h"
+#include "bpm_state.h"
 #include "log.h"
 #include "malloc.h"
 #include "paths.h"
 #include "seal.h"
 #include "upatch.h"
+#include "upatch_verify.h"
 
 /* One load member or one directive of a version. */
 struct member {
@@ -91,6 +93,25 @@ int bpm_install_extract(struct bpm_install *in)
 		return in->dir;
 	in->extracted = true;
 	return bpm_pkg_extract(in->archive, in->dir);
+}
+
+int bpm_install_version_absent(const struct bpm_install *in)
+{
+	struct stat st;
+
+	if (!fstatat(in->package, in->version, &st, AT_SYMLINK_NOFOLLOW))
+		return -EEXIST;
+	return errno == ENOENT ? 0 : -errno;
+}
+
+int bpm_install_publish(struct bpm_install *in)
+{
+	if (fsync(in->archive) ||
+	    renameat(in->staging, in->archive_name, in->package, in->archive_name))
+		return -errno;
+	in->published = true;
+	/* The version and its members must survive with the published archive. */
+	return syncfs(in->package) ? -errno : 0;
 }
 
 int bpm_install_member(const struct bpm_install *in, const char *name)
@@ -186,6 +207,35 @@ static int member_apply(const struct upatches *u, const char *name, bool load)
 	return ret;
 }
 
+/* The failed candidate can have met a different, already loaded payload. */
+static int member_undo(const struct upatches *u, const char *name)
+{
+	char upatch[UPATCH_NAME_MAX + 1];
+	__u8 live[UPATCH_PAYLOAD_HASH_LEN];
+	struct upatch directive;
+	const __u8 *expected;
+	int fd, ret;
+
+	fd = seal_open_child(u->dir, name, O_RDONLY | O_NONBLOCK);
+	if (fd < 0)
+		return fd;
+	ret = upatch_open_fd(fd, &directive);
+	close(fd);
+	if (ret)
+		return ret;
+	upatch_header_name(&directive, upatch);
+	expected = upatch_signed_unload_payload(&directive);
+	if (!expected || !upatch_name_valid(upatch) || !upatch_name_signed(&directive)) {
+		ret = -EBADMSG;
+	} else {
+		ret = upatch_loaded_payload(upatch, live);
+		if (ret == -ENOENT || (!ret && !memcmp(live, expected, sizeof(live))))
+			ret = member_apply(u, name, false);
+	}
+	upatch_close(&directive);
+	return ret;
+}
+
 /* The same for the member name is paired with: its directive, or its load. */
 static int pair_apply(const struct upatches *u, const char *name, bool load)
 {
@@ -215,6 +265,85 @@ static int open_old(const struct bpm_install *in, struct upatches *old)
 		return fd;
 	old->dir = fd;
 	return 0;
+}
+
+static int unload_members(struct upatches *u, bool undo)
+{
+	struct member *members;
+	int count = 0, ret;
+
+	members = xcalloc(BPM_MAX_UPATCHES, sizeof(*members));
+	if (!members)
+		return -ENOMEM;
+	ret = list_members(u->dir, BPM_UPATCH_UNLOAD, members, &count);
+	for (int i = count; !ret && i > 0; i--)
+		ret = undo ? member_undo(u, members[i - 1].name) :
+		      member_apply(u, members[i - 1].name, false);
+	xfree(members, BPM_MAX_UPATCHES * sizeof(*members));
+	return ret;
+}
+
+int bpm_install_apply(int store, const struct bpm_state_entry *entry,
+		      enum bpm_member_action action)
+{
+	struct upatches u = { -1, entry->name, entry->version };
+	struct bpm_install in = { .name = entry->name, .version = entry->version };
+	int ret;
+
+	in.package = seal_open_child(store, entry->name, O_RDONLY | O_DIRECTORY);
+	if (in.package < 0)
+		return in.package;
+	if (action == BPM_MEMBER_LOAD) {
+		in.dir = seal_open_child(in.package, entry->version, O_RDONLY | O_DIRECTORY);
+		ret = in.dir < 0 ? in.dir : bpm_install_load(&in, NULL);
+		close_fd(&in.dir);
+	} else {
+		ret = open_old(&in, &u);
+		if (!ret)
+			ret = u.dir < 0 ? -ENOENT :
+			      unload_members(&u, action == BPM_MEMBER_UNDO);
+	}
+	close_fd(&u.dir);
+	close(in.package);
+	return ret;
+}
+
+static int discard_archive(int dir, const char *name)
+{
+	if (unlinkat(dir, name, 0) && errno != ENOENT)
+		return -errno;
+	return fsync(dir) ? -errno : 0;
+}
+
+int bpm_install_discard(int root, const struct bpm_state_entry *entry)
+{
+	char archive[2 * BPM_MAX_NAME + 8];
+	int store, staging, package, ret;
+
+	if (strsprintf(archive, sizeof(archive), "%s-%s.bee",
+		       entry->name, entry->version) < 0)
+		return -ENAMETOOLONG;
+	store = bpm_dir(root, "packages");
+	if (store < 0)
+		return store;
+	package = seal_open_child(store, entry->name, O_RDONLY | O_DIRECTORY);
+	close(store);
+	if (package < 0 && package != -ENOENT)
+		return package;
+	if (package >= 0) {
+		ret = bpm_pkg_remove_at(package, entry->version);
+		if (!ret || ret == -ENOENT)
+			ret = discard_archive(package, archive);
+		close(package);
+		if (ret)
+			return ret;
+	}
+	staging = bpm_dir(root, "staging");
+	if (staging < 0)
+		return staging;
+	ret = discard_archive(staging, archive);
+	close(staging);
+	return ret;
 }
 
 int bpm_install_load(const struct bpm_install *in, const char *old_version)
@@ -270,8 +399,7 @@ int bpm_install_close(struct bpm_install *in, int err)
 {
 	int ret;
 
-	if (!err && renameat(in->staging, in->archive_name, in->package,
-			     in->archive_name)) {
+	if (!err && !in->published && bpm_install_publish(in)) {
 		pr_warn("bpm: cannot keep %s/%s; dropping it", BPM_STAGING_DIR,
 			in->archive_name);
 		unlinkat(in->staging, in->archive_name, 0);

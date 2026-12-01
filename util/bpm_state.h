@@ -37,4 +37,19 @@ int bpm_state_emit(const struct bpm_state_entry *st, int n, char *buf,
 int bpm_state_read(struct bpm_state_entry *st, int *n);
 int bpm_state_write(const struct bpm_state_entry *st, int n);
 
+enum bpm_pending_phase {
+	BPM_PENDING_PREPARE,
+	BPM_PENDING_UNLOAD,
+	BPM_PENDING_LOAD,
+	BPM_PENDING_REMOVE,
+	BPM_PENDING_UNDO,
+	BPM_PENDING_RESTORE,
+};
+
+/* These operations are serialized by the BPM lock. Read returns 1 if pending. */
+int bpm_pending_read(struct bpm_state_entry *entry, enum bpm_pending_phase *phase);
+int bpm_pending_write(const struct bpm_state_entry *entry, enum bpm_pending_phase phase);
+int bpm_pending_advance(enum bpm_pending_phase from, enum bpm_pending_phase to);
+int bpm_pending_clear(enum bpm_pending_phase phase);
+
 #endif /* SHIRUDO_BPM_STATE_H */

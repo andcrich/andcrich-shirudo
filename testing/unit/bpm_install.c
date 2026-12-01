@@ -17,6 +17,7 @@
 
 #include "archive_test.h"
 #include "bpm_install.h"
+#include "bpm_state.h"
 #include "upatch.h"
 #include "unit.h"
 
@@ -316,6 +317,27 @@ static void a_mount_below_the_state_root_is_refused(void)
 	remove_root();
 }
 
+static void discard_an_interrupted_prepare_keeps_other_versions(void)
+{
+	const struct bpm_state_entry next = { .name = "sample", .version = "2" };
+	struct bpm_install in;
+
+	new_root();
+	old_version();
+	open_and_extract(&in);
+	ASSERT_EQ(bpm_install_publish(&in), 0);
+	ASSERT_EQ(bpm_install_close(&in, 0), 0);
+	EXPECT_EQ(bpm_install_discard(root, &next), 0);
+	EXPECT_EQ(bpm_install_discard(root, &next), 0);
+	EXPECT_TRUE(there("bpm/packages/sample/1/upatches/a.unload.upatch"));
+	EXPECT_FALSE(there("bpm/packages/sample/2"));
+	EXPECT_FALSE(there("bpm/packages/sample/sample-2.bee"));
+	EXPECT_FALSE(there("bpm/staging/sample-2.bee"));
+	open_and_extract(&in);
+	EXPECT_EQ(bpm_install_close(&in, 0), 0);
+	remove_root();
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(install_loads_in_name_order_and_keeps_the_archive),
 	UNIT_CASE(a_version_already_there_is_left_as_it_is),
@@ -325,6 +347,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(a_failed_upgrade_loads_the_old_version_again),
 	UNIT_CASE(nothing_is_reached_through_a_symbolic_link),
 	UNIT_CASE(a_mount_below_the_state_root_is_refused),
+	UNIT_CASE(discard_an_interrupted_prepare_keeps_other_versions),
 	{}
 };
 

@@ -1109,8 +1109,7 @@ static int install_cert_matches_active(const struct bpm_install *in)
  */
 static int install_layer(struct bpm_oci_client *c, const char *url,
 			 const struct bpm_descriptor *layer,
-			 const struct bpm_index_entry *entry,
-			 const char *old_version)
+			 const struct bpm_state_entry *entry)
 {
 	struct bpm_install in;
 	char digest[65];
@@ -1122,6 +1121,10 @@ static int install_layer(struct bpm_oci_client *c, const char *url,
 	ret = bpm_install_open(&in, root, entry->name, entry->version);
 	close(root);
 	if (!ret)
+		ret = bpm_install_version_absent(&in);
+	if (!ret)
+		ret = bpm_pending_write(entry, BPM_PENDING_PREPARE);
+	if (!ret)
 		ret = bpm_oci_get_file(c, url, BPM_PACKAGE_MEDIA, in.archive,
 				       layer->size);
 	if (!ret && (sha256_fd_hex(in.archive, digest, sizeof(digest)) ||
@@ -1132,12 +1135,16 @@ static int install_layer(struct bpm_oci_client *c, const char *url,
 	if (!ret && install_cert_matches_active(&in))
 		ret = -EKEYREJECTED;
 	if (!ret)
-		ret = bpm_install_load(&in, old_version);
+		ret = bpm_install_publish(&in);
+	if (!ret)
+		ret = bpm_pending_advance(BPM_PENDING_PREPARE, BPM_PENDING_UNLOAD);
+	/* The pending record keeps the files if the phase change was ambiguous. */
+	in.extracted = false;
 	return bpm_install_close(&in, ret);
 }
 
 static int package_install(const struct bpm_source *s, const struct bpm_index_entry *entry,
-			   const char *old_version)
+			   const struct bpm_state_entry *next)
 {
 	struct bpm_oci_client c __cleanup(bpm_oci_client_clear) = {};
 	struct bpm_descriptor layers[8];
@@ -1187,8 +1194,7 @@ static int package_install(const struct bpm_source *s, const struct bpm_index_en
 		ret = bpm_oci_url(&c, entry->repository[0] ? entry->repository : entry->name,
 				  "blobs", layers[i].digest, url, sizeof(url));
 		if (!ret)
-			ret = install_layer(&c, url, &layers[i], entry,
-					    old_version);
+			ret = install_layer(&c, url, &layers[i], next);
 		goto out;
 	}
 	ret = -EINVAL;
@@ -2561,6 +2567,157 @@ static int package_uninstall(const struct bpm_state_entry *st)
 	return ret;
 }
 
+static int package_apply(const struct bpm_state_entry *entry,
+			 enum bpm_member_action action)
+{
+	int store, ret;
+
+	store = package_store_open();
+	if (store < 0)
+		return store;
+	ret = bpm_install_apply(store, entry, action);
+	close(store);
+	return ret;
+}
+
+static int package_discard(const struct bpm_state_entry *entry)
+{
+	int root, ret;
+
+	root = state_root_open();
+	if (root < 0)
+		return root;
+	ret = bpm_install_discard(root, entry);
+	close(root);
+	return ret;
+}
+
+static int package_state_index(const struct bpm_state_entry *state, int n,
+			       const char *name)
+{
+	for (int i = 0; i < n; i++) {
+		if (!strcmp(state[i].name, name))
+			return i;
+	}
+	return n;
+}
+
+static int package_resume_rollback(const struct bpm_state_entry *old,
+				   const struct bpm_state_entry *next,
+				   enum bpm_pending_phase phase)
+{
+	int ret = 0;
+
+	if (phase == BPM_PENDING_UNDO) {
+		ret = package_apply(next, BPM_MEMBER_UNDO);
+		if (!ret)
+			ret = bpm_pending_advance(phase, BPM_PENDING_RESTORE);
+		if (ret)
+			return ret;
+	}
+	if (old)
+		ret = package_apply(old, BPM_MEMBER_LOAD);
+	if (!ret)
+		ret = bpm_pending_advance(BPM_PENDING_RESTORE, BPM_PENDING_PREPARE);
+	if (!ret)
+		ret = package_discard(next);
+	return ret ? ret : bpm_pending_clear(BPM_PENDING_PREPARE);
+}
+
+static int package_rollback(const struct bpm_state_entry *old,
+			    const struct bpm_state_entry *next,
+			    enum bpm_pending_phase phase, int error)
+{
+	enum bpm_pending_phase undo = phase == BPM_PENDING_UNLOAD ?
+		BPM_PENDING_RESTORE : BPM_PENDING_UNDO;
+	int ret;
+
+	ret = bpm_pending_advance(phase, undo);
+	if (!ret)
+		ret = package_resume_rollback(old, next, undo);
+	if (ret)
+		pr_err("bpm: rollback of %s %s is pending: %s",
+		       next->name, next->version, strerror(-ret));
+	return error;
+}
+
+/*
+ * An unload directive only accepts its own payload. Commit the phase
+ * boundary before loading any replacement that could share its name.
+ */
+static int package_resume_install(struct bpm_state_entry *state, int *n,
+				  const struct bpm_state_entry *next,
+				  enum bpm_pending_phase phase, int i)
+{
+	const struct bpm_state_entry *old = i < *n ? &state[i] : NULL;
+	int ret;
+
+	if (old && !strcmp(old->version, next->version))
+		return bpm_pending_clear(phase);
+	if (i == BPM_MAX_STATE)
+		return -E2BIG;
+	if (phase == BPM_PENDING_UNLOAD) {
+		ret = old ? package_apply(old, BPM_MEMBER_UNLOAD) : 0;
+		if (ret)
+			return package_rollback(old, next, phase, ret);
+		ret = bpm_pending_advance(phase, BPM_PENDING_LOAD);
+		if (ret)
+			return ret;
+	}
+	ret = package_apply(next, BPM_MEMBER_LOAD);
+	if (ret)
+		return package_rollback(old, next, BPM_PENDING_LOAD, ret);
+	state[i] = *next;
+	*n += i == *n;
+	ret = bpm_state_write(state, *n);
+	return ret ? ret : bpm_pending_clear(BPM_PENDING_LOAD);
+}
+
+static int package_resume_remove(struct bpm_state_entry *state, int *n,
+				 const struct bpm_state_entry *entry, int i)
+{
+	int ret;
+
+	if (i == *n)
+		return bpm_pending_clear(BPM_PENDING_REMOVE);
+	if (strcmp(state[i].version, entry->version))
+		return -ESTALE;
+	ret = package_uninstall(entry);
+	if (ret)
+		return ret;
+	memmove(&state[i], &state[i + 1], (size_t)(*n - i - 1) * sizeof(*state));
+	--*n;
+	ret = bpm_state_write(state, *n);
+	return ret ? ret : bpm_pending_clear(BPM_PENDING_REMOVE);
+}
+
+static int package_resume(struct bpm_state_entry *state, int *n,
+			  const char *uninstall)
+{
+	enum bpm_pending_phase phase;
+	struct bpm_state_entry next;
+	int i, ret;
+
+	ret = bpm_pending_read(&next, &phase);
+	if (ret <= 0)
+		return ret;
+	i = package_state_index(state, *n, next.name);
+	if (phase == BPM_PENDING_PREPARE) {
+		if (i < *n && !strcmp(state[i].version, next.version))
+			return -ESTALE;
+		ret = package_discard(&next);
+		return ret ? ret : bpm_pending_clear(phase);
+	}
+	if (phase == BPM_PENDING_REMOVE) {
+		ret = package_resume_remove(state, n, &next, i);
+		return ret ? ret : uninstall && !strcmp(next.name, uninstall);
+	}
+	if (phase == BPM_PENDING_UNDO || phase == BPM_PENDING_RESTORE)
+		return package_resume_rollback(i < *n ? &state[i] : NULL,
+					       &next, phase);
+	return package_resume_install(state, n, &next, phase, i);
+}
+
 static const struct help_item bpm_subcmds[] = {
 	{ "config", "manage package inputs and OCI repositories" },
 	{ "repo", "refresh signed repository indexes" },
@@ -2765,6 +2922,17 @@ static int with_tables(int (*fn)(const char *, struct bpm_tables *),
 	return ret;
 }
 
+static int package_next(struct bpm_state_entry *next, const char *source,
+			const struct bpm_index_entry *selected)
+{
+	bpm_copy_string(next->name, sizeof(next->name), selected->name);
+	bpm_copy_string(next->version, sizeof(next->version), selected->version);
+	bpm_copy_string(next->source, sizeof(next->source), source);
+	return strsprintf(next->path, sizeof(next->path), "%s/%s/%s",
+			  BPM_PACKAGES_DIR, next->name, next->version) < 0 ?
+		-ENAMETOOLONG : 0;
+}
+
 static int bpm_install(const char *ref, struct bpm_tables *t)
 {
 	char source[BPM_MAX_NAME], name[BPM_MAX_NAME], version[BPM_MAX_NAME];
@@ -2772,6 +2940,7 @@ static int bpm_install(const char *ref, struct bpm_tables *t)
 	struct bpm_state_entry *state = t->state;
 	bool direct = str_has_prefix(ref, "oci://");
 	struct bpm_index_entry selected;
+	struct bpm_state_entry next;
 	struct bpm_source source_cfg;
 	int n_entries, n_state, lock, ret, i;
 
@@ -2783,14 +2952,17 @@ static int bpm_install(const char *ref, struct bpm_tables *t)
 	lock = with_bpm_lock();
 	if (lock < 0)
 		return bpm_finish(-1, lock, "lock");
+	ret = bpm_state_read(state, &n_state);
+	if (!ret)
+		ret = package_resume(state, &n_state, NULL);
+	if (ret)
+		return bpm_finish(lock, ret, "resume package change");
 	if (direct) {
 		ret = prepare_direct_install(ref, &source_cfg, &selected);
 	} else {
 		ret = parse_package_ref(ref, source, sizeof(source), name,
 					sizeof(name), version, sizeof(version));
 	}
-	if (!ret)
-		ret = bpm_state_read(state, &n_state);
 	if (ret)
 		return bpm_finish(lock, ret, "install");
 	for (i = 0; i < n_state; i++) {
@@ -2815,32 +2987,12 @@ static int bpm_install(const char *ref, struct bpm_tables *t)
 		return bpm_finish(lock, ret, "install");
 	if (n_state >= BPM_MAX_STATE)
 		return bpm_finish(lock, -E2BIG, "install");
-	ret = package_install(&source_cfg, &selected, NULL);
-	if (ret)
-		return bpm_finish(lock, ret, "install");
-	bpm_copy_string(state[n_state].name, sizeof(state[n_state].name),
-			direct ? selected.name : name);
-	bpm_copy_string(state[n_state].version, sizeof(state[n_state].version),
-			selected.version);
-	bpm_copy_string(state[n_state].source, sizeof(state[n_state].source),
-			direct ? "direct" : source);
-	if (strsprintf(state[n_state].path, sizeof(state[n_state].path),
-		       "%s/%s/%s", BPM_PACKAGES_DIR,
-		       direct ? selected.name : name,
-		       selected.version) < 0)
-		return bpm_finish(lock, -ENAMETOOLONG, "install");
-	ret = bpm_state_write(state, n_state + 1);
-	if (ret) {
-		/* Unlisted, the package could never be removed. */
-		if (package_uninstall(&state[n_state]))
-			pr_err("bpm install: %s stays installed but "
-			       "unlisted", state[n_state].name);
-		else
-			pr_err("bpm install: %s removed again, the "
-			       "state could not be written",
-			       state[n_state].name);
-	}
-	return bpm_finish(lock, ret, "write state");
+	ret = package_next(&next, direct ? "direct" : source, &selected);
+	if (!ret)
+		ret = package_install(&source_cfg, &selected, &next);
+	if (!ret)
+		ret = package_resume(state, &n_state, NULL);
+	return bpm_finish(lock, ret, "install");
 }
 
 static int bpm_upgrade(const char *unused, struct bpm_tables *t)
@@ -2857,12 +3009,14 @@ static int bpm_upgrade(const char *unused, struct bpm_tables *t)
 	if (lock < 0)
 		return bpm_finish(-1, lock, "lock");
 	ret = bpm_state_read(state, &n_state);
+	if (!ret)
+		ret = package_resume(state, &n_state, NULL);
 	if (ret)
-		return bpm_finish(lock, ret, "read state");
+		return bpm_finish(lock, ret, "resume package change");
 	for (i = 0; i < n_state; i++) {
 		struct bpm_index_entry *entries = t->entries, selected;
 		struct bpm_source source_cfg;
-		char path[PATH_MAX];
+		struct bpm_state_entry next;
 		int n_entries;
 
 		if (!strcmp(state[i].source, "direct"))
@@ -2881,22 +3035,13 @@ static int bpm_upgrade(const char *unused, struct bpm_tables *t)
 			break;
 		if (bpm_semver_compare(selected.version, state[i].version) <= 0)
 			continue;
-		if (strsprintf(path, sizeof(path), "%s/%s/%s",
-			       BPM_PACKAGES_DIR, state[i].name,
-			       selected.version) < 0) {
-			ret = -ENAMETOOLONG;
-			break;
-		}
-		ret = package_install(&source_cfg, &selected,
-				      state[i].version);
+		ret = package_next(&next, state[i].source, &selected);
+		if (!ret)
+			ret = package_install(&source_cfg, &selected, &next);
+		if (!ret)
+			ret = package_resume(state, &n_state, NULL);
 		if (ret)
 			break;
-		bpm_copy_string(state[i].version, sizeof(state[i].version),
-				selected.version);
-		bpm_copy_string(state[i].path, sizeof(state[i].path), path);
-		ret = bpm_state_write(state, n_state);
-		if (ret)
-			return bpm_finish(lock, ret, "write state");
 	}
 	return bpm_finish(lock, ret, "upgrade");
 }
@@ -3107,6 +3252,7 @@ static int bpm_tree_cmd(int argc, const char **argv)
 	const char *values[ARRAY_SIZE(bpm_tree_sync_opts)] = {};
 	struct opt_parser p;
 	int lock, ret;
+	bool dry_run;
 	size_t n;
 
 	if (argc < 3 || is_help(argv[2])) {
@@ -3139,8 +3285,21 @@ static int bpm_tree_cmd(int argc, const char **argv)
 	lock = with_bpm_lock();
 	if (lock < 0)
 		return bpm_finish(-1, lock, "lock");
-	ret = cmd_bpm_tree_sync(opt_given(&p, TREE_SYNC_DRY_RUN),
-				values[TREE_SYNC_REPORT]);
+	dry_run = opt_given(&p, TREE_SYNC_DRY_RUN);
+	ret = enforcement_active();
+	if (ret > 0 && !dry_run) {
+		enum bpm_pending_phase phase;
+		struct bpm_state_entry entry;
+
+		ret = bpm_pending_read(&entry, &phase);
+		if (ret > 0) {
+			pr_err("bpm tree sync: %s has a pending package change; retry a package command first",
+			       entry.name);
+			ret = -EINPROGRESS;
+		}
+	}
+	if (ret >= 0)
+		ret = cmd_bpm_tree_sync(dry_run, values[TREE_SYNC_REPORT]);
 	return bpm_finish(lock, ret, "tree sync");
 }
 
@@ -3236,9 +3395,11 @@ static int bpm_install_cmd(int argc, const char **argv)
 
 static int bpm_list_cmd(int argc, const char **argv)
 {
+	enum bpm_pending_phase phase;
+	struct bpm_state_entry pending;
 	struct bpm_state_entry *state;
 	struct opt_parser p;
-	int n_state, ret;
+	int n_state, ret, have_pending = 0;
 	bool json;
 	size_t n;
 
@@ -3251,8 +3412,13 @@ static int bpm_list_cmd(int argc, const char **argv)
 	if (!state)
 		return bpm_fail("list", -ENOMEM);
 	ret = bpm_state_read(state, &n_state);
+	if (!ret && enforcement_active() > 0) {
+		have_pending = bpm_pending_read(&pending, &phase);
+		if (have_pending < 0)
+			ret = have_pending;
+	}
 	if (!ret && json) {
-		size_t cap = 256 + (size_t)n_state * 3 * BPM_MAX_NAME;
+		size_t cap = 512 + ((size_t)n_state + 1) * 3 * BPM_MAX_NAME;
 		char *buf = xmalloc(cap);
 		struct json_emit e = { .buf = buf, .cap = cap };
 
@@ -3273,6 +3439,14 @@ static int bpm_list_cmd(int argc, const char **argv)
 				json_obj_close(&e);
 			}
 			json_arr_close(&e);
+			if (have_pending) {
+				json_obj_open_key(&e, "pending");
+				json_kv_string(&e, "name", pending.name);
+				json_kv_string(&e, "version", pending.version);
+				json_kv_string(&e, "operation", phase == BPM_PENDING_REMOVE ?
+					       "uninstall" : "install");
+				json_obj_close(&e);
+			}
 			json_obj_close(&e);
 			if (e.err)
 				ret = e.err;
@@ -3294,6 +3468,10 @@ static int bpm_list_cmd(int argc, const char **argv)
 		for (int i = 0; i < n_state; i++)
 			printf("  %-*s  %-12s  %s\n", (int)width, state[i].name,
 			       state[i].version, state[i].source);
+		if (have_pending)
+			printf("\nPending package: %s %s (%s)\n", pending.name,
+			       pending.version, phase == BPM_PENDING_REMOVE ?
+			       "uninstall" : "install");
 	}
 	xfree(state, BPM_MAX_STATE * sizeof(*state));
 	return ret ? bpm_fail("list", ret) : 0;
@@ -3326,6 +3504,12 @@ static int bpm_uninstall_cmd(int argc, const char **argv)
 		return bpm_finish(-1, lock, "lock");
 	}
 	ret = bpm_state_read(state, &n_state);
+	if (!ret)
+		ret = package_resume(state, &n_state, package);
+	if (ret > 0) {
+		ret = 0;
+		goto out;
+	}
 	for (i = 0; !ret && i < n_state; i++) {
 		if (!strcmp(state[i].name, package))
 			break;
@@ -3333,12 +3517,10 @@ static int bpm_uninstall_cmd(int argc, const char **argv)
 	if (!ret && i == n_state)
 		ret = -ENOENT;
 	if (!ret)
-		ret = package_uninstall(&state[i]);
-	if (!ret) {
-		memmove(&state[i], &state[i + 1],
-			(size_t)(n_state - i - 1) * sizeof(*state));
-		ret = bpm_state_write(state, n_state - 1);
-	}
+		ret = bpm_pending_write(&state[i], BPM_PENDING_REMOVE);
+	if (!ret)
+		ret = package_resume(state, &n_state, NULL);
+out:
 	xfree(state, BPM_MAX_STATE * sizeof(*state));
 	return bpm_finish(lock, ret, "uninstall");
 }
