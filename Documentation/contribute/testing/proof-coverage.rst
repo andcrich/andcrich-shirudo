@@ -252,6 +252,80 @@ Strings, hex, paths, and file I/O
      - Joins the parts with at most one slash when capacity is exact;
        otherwise refuses without changing the output
 
+.. _kani-coverage-json:
+
+JSON
+~~~~
+
+.. rst-class:: section-link
+
+:ref:`→ specifications <specifications-json>` :ref:`→ Lean 4 proof coverage <lean-coverage-json>`
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 26 18 34
+
+   * - Proof
+     - Code
+     - Inputs
+     - Properties
+   * - ``json_escape_two_code_units``
+     - ``Cursor::string()`` of :src:`rust/src/util/json/parse.rs`
+     - Every pair of 16-bit ``\u`` code units, with each hex digit's
+       case chosen independently
+     - A surrogate pair decodes to its UTF-8 scalar; other nonzero,
+       nonsurrogate units decode separately. NUL and lone surrogates
+       fail. Success terminates the output and consumes both escapes
+   * - ``json_utf8_width_table``
+     - ``utf8_width()`` of :src:`rust/src/util/json/mod.rs`
+     - Every five-byte prefix at each available length from 0 to 5
+     - Agrees with an independent Unicode Table 3-7 width rule
+   * - ``json_emit_fixed_prefix``
+     - ``raw_value()`` of :src:`rust/src/util/json/emit.rs`
+     - Texts of 0 to 4 bytes in two writes; fixed room from 0 to 7
+     - Keeps the longest prefix that leaves room for a terminator,
+       reports ``-ENOSPC`` on truncation and preserves bytes past room
+   * - ``json_roundtrip_len_4``
+     - ``str_value()`` and ``Cursor::string()`` of
+       :src:`rust/src/util/json/`
+     - Every byte string of length 0 to 4 that the strict writer accepts
+     - The reader consumes the whole encoded string and returns the
+       original bytes; the UTF-8 width rule is checked separately
+   * - ``json_emit_string_model_len_4``
+     - Strict ``str_value()`` of :src:`rust/src/util/json/emit.rs`
+     - Every byte string of length 0 to 4
+     - Rejects the same inputs as an independent string writer
+       derived from ``Shirudo.JsonString.writeBody``; accepted output,
+       length and terminator match that model
+   * - ``json_emit_string_lossy_len_4``
+     - ``str_lossy()`` of :src:`rust/src/util/json/emit.rs`
+     - Every byte string of length 0 to 4
+     - Agrees with a hand model of the replacement choice for NUL
+       and stray UTF-8 bytes. This is a consistency check; it does
+       not prove the decoded text or the output grammar
+
+Against the 12 JSON harnesses on main:
+
+- ``json-escape``: covered at the two-code-unit bound, including
+  mixed-case hex digits, NUL, and surrogate errors.
+- ``json-roundtrip``: covered at the four-byte input bound.
+- ``json-emit-string-model``: covered for the strict writer at the
+  four-byte input bound.
+- ``json-escape-model``: partial. Destination rooms from 0 to 8,
+  an absent destination, ``-ENOSPC``, and comparison with
+  ``Shirudo.JsonString.readString`` remain open.
+- ``json-emit-string``: partial. The strict writer is checked against
+  its model and by round trip. The lossy writer still lacks an
+  independent decoder and grammar check.
+- ``json-emit-buffer``: partial. Fixed room is checked; growing
+  buffers, ``-E2BIG`` and ``-ENOMEM`` remain open.
+- ``json-string``: open; no complete six-byte reader contract.
+- ``json-string-model``: open; no six-byte comparison with Lean.
+- ``json-field``: open; no bounded typed-field proof.
+- ``json-walk``: open; no document recognizer comparison.
+- ``json-limits``: open; no size, depth, callback or duplicate-key proof.
+- ``json-emit-nest``: open; no bounded container-sequence proof.
+
 .. _kani-coverage-packages:
 
 Packages, archives, and Beefiles
@@ -1189,8 +1263,11 @@ JSON
      - The emitter has room; for ``read_write``, the string fits
        ``JSON_MAX_STRING_BYTES`` and the buffer; well-formed UTF-8 is
        Table 3-7, which the Rust core checks
-     - None since the port to Rust; the CBMC models went with
-       ``util/json.c``
+     - Kani compares the strict writer with a byte model of Lean's
+       ``writeBody`` through
+       four input bytes, checks the reader and writer round trip through
+       four bytes, and checks the UTF-8 width rule. The six-byte reader
+       model and the full string grammar remain unproved in Rust
 
 .. _lean-coverage-packages:
 
@@ -1517,8 +1594,9 @@ Upatch format, metadata, and writers
 Not covered yet
 ---------------
 
-The fuzz targets in :doc:`test-coverage` cover these parsers; no proof
-does: the JSON reader and writer of :src:`rust/src/util/json/`, the OCI
+The fuzz targets in :doc:`test-coverage` cover these parsers. Proofs
+still do not cover the JSON reader and writer beyond the bounds above,
+the OCI
 client of :src:`rust/src/util/bpm_oci/` beyond the bounded name
 checks above, the package reader of
 :src:`rust/src/util/bpm_package/` beyond the bounded TAR fields,

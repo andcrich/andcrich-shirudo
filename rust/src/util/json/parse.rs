@@ -709,3 +709,7 @@ pub(crate) fn walk(data: &[u8], visitor: &mut dyn Visit) -> Result {
     }
     Ok(())
 }
+
+#[cfg(kani)]
+#[path = "parse/kani.rs"]
+mod proofs;

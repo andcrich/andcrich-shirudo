@@ -48,3 +48,6 @@ fn utf8_width(s: &[u8]) -> usize {
 mod fuzz;
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+mod model;

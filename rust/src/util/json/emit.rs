@@ -402,3 +402,7 @@ impl<'a> JsonEmit<'a> {
         self.value_pending = true;
     }
 }
+
+#[cfg(kani)]
+#[path = "emit/kani.rs"]
+mod proofs;

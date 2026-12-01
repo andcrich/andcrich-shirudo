@@ -98,6 +98,7 @@ JSON
 
 .. rst-class:: section-link
 
+:ref:`Kani proof coverage <kani-coverage-json>`;
 :ref:`Lean 4 proof coverage <lean-coverage-json>`
 
 `ECMA-404 <https://ecma-international.org/publications-and-standards/standards/ecma-404/>`__
@@ -108,8 +109,10 @@ requires agreement on decoded text. Local writer contracts govern
 lossy replacement, buffer growth, errors, and container nesting.
 
 The Lean JSON model defines string decoding and writing and proves
-a bounded round trip for its model. No Kani or CBMC harness currently
-links the model to the Rust JSON reader or writer.
+a round trip for its model. Kani compares the Rust writer with a
+byte model of Lean's ``writeBody``, and checks the Rust reader and writer
+together at the bounds in :ref:`Kani proof coverage <kani-coverage-json>`.
+The full reader and document contracts remain open.
 
 .. _specifications-packages:
 
