@@ -34,6 +34,15 @@ fi
 [ "$1" = kani ]
 printf '%s\n' "$(ulimit -v)" >>"$KANI_FIXTURE/limits"
 printf '%s\n' "$*" >>"$KANI_FIXTURE/calls"
+if [ "${KANI_NO_TRACE:-0}" != 1 ]; then
+    case " $* " in
+        *" --unwindset "*)
+            printf '%s\n' 'Unwinding loop scan.0 iteration 1' \
+                'Unwinding loop decode.1 iteration 1'
+            ;;
+    esac
+fi
+exit "${KANI_FAKE_EXIT:-0}"
 SH
 cat >"$work/bin/timeout" <<'SH'
 #!/bin/sh
@@ -152,6 +161,20 @@ test_expect_success 'per-loop bounds and solver reach Kani in argument order' '
     : >"$work/calls" &&
     KANI_CLASS=normal run &&
     grep -Fqx "kani -Z stubbing --solver cvc5 --harness util::proofs::one --exact --default-unwind 16" "$work/calls"
+'
+
+test_expect_success 'stale loop names fail even after a Kani error' '
+    printf "%s\n" "one unwindset=scan.0:7,missing.0:3" \
+        "two class=large" >"$work/tree/testing/proofs/kani/proofs.list" &&
+    ! run &&
+    grep -Fq "kani: one has stale unwindset loop missing.0" "$work/err" &&
+    (KANI_FAKE_EXIT=124; export KANI_FAKE_EXIT; ! run) &&
+    grep -Fq "kani: one has stale unwindset loop missing.0" "$work/err" &&
+    printf "%s\n" "one unwindset=scan.0:7,decode.1:3" \
+        "two class=large" >"$work/tree/testing/proofs/kani/proofs.list" &&
+    (KANI_NO_TRACE=1; export KANI_NO_TRACE; ! run) &&
+    grep -Fq "kani: one has stale unwindset loop scan.0" "$work/err" &&
+    run
 '
 
 test_expect_success 'invalid and repeated per-loop bounds are refused' '

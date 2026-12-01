@@ -128,10 +128,42 @@ while read -r proof mode proof_timeout proof_mem proof_unwindset proof_solver; d
     start=$(date +%s)
     proof_log="$run_dir/$proof.log"
     # Limit each proof so it fits on a CI runner.
+    proof_ok=0
     if (cd rust && ulimit -v "$limit" &&
         timeout -k 15s "${duration}s" cargo kani "$@") \
             >"$proof_log" 2>&1; then
-        cp "$proof_log" "build/kani/$proof.log"
+        proof_ok=1
+    fi
+    cp "$proof_log" "build/kani/$proof.log"
+    if [ "$proof_unwindset" != - ]; then
+        # Compiler-generated loop IDs can change. Check the trace even
+        # after a failed run, when the name drift might cause a timeout.
+        if ! awk -v bounds="$proof_unwindset" -v proof="$proof" '
+            BEGIN {
+                n = split(bounds, entries, ",")
+                for (i = 1; i <= n; i++) {
+                    name = entries[i]
+                    sub(/:[0-9]+$/, "", name)
+                    wanted[i] = name
+                }
+            }
+            $1 == "Unwinding" && $2 == "loop" {
+                seen[$3] = 1
+            }
+            END {
+                for (i = 1; i <= n; i++)
+                    if (!seen[wanted[i]]) {
+                        printf "kani: %s has stale unwindset loop %s\n", \
+                            proof, wanted[i] > "/dev/stderr"
+                        stale = 1
+                    }
+                exit stale ? 1 : 0
+            }
+        ' "$proof_log"; then
+            exit 1
+        fi
+    fi
+    if [ "$proof_ok" -eq 1 ]; then
         # Kani exits successfully when assertions hold even if a cover is
         # unsatisfiable or unreachable. Require every declared cover.
         if ! awk '
@@ -147,7 +179,6 @@ while read -r proof mode proof_timeout proof_mem proof_unwindset proof_solver; d
         elapsed=$(($(date +%s) - start))
         printf 'kani: %s holds (%ss)\n' "$proof" "$elapsed"
     else
-        cp "$proof_log" "build/kani/$proof.log"
         cat "$proof_log"
         printf 'kani: %s failed\n' "$proof" >&2
         exit 1

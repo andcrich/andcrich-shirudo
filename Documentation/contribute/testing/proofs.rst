@@ -116,8 +116,9 @@ limits locally. A ``timeout=SECONDS`` or ``mem=KIB`` entry after a name
 in :src:`testing/proofs/kani/proofs.list` overrides that proof's limit.
 Use ``unwindset=LOOP:COUNT[,LOOP:COUNT]`` there when one loop needs a
 different bound. The loop IDs appear in the proof log's ``Unwinding loop``
-lines. Kani passes these bounds to CBMC, whose unwinding assertions
-must still pass. A ``solver=NAME`` entry selects that proof's solver
+lines. The runner reports a listed ID missing from that trace, including
+after a solver error. Kani passes these bounds to CBMC, whose unwinding
+assertions must still pass. A ``solver=NAME`` entry selects that proof's solver
 (for example, ``z3`` or ``cvc5``). Record a non-default solver in
 the proof's coverage row. The four hosted Kani CI shards run the
 default ``normal`` class.

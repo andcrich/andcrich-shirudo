@@ -74,8 +74,9 @@ remaining C harnesses. Both runners save a failed proof's output under
 `KANI_TIMEOUT` sets the default seconds and `KANI_MEM_KIB` sets KiB.
 `timeout=SECONDS` and `mem=KIB` fields in `testing/proofs/kani/proofs.list`
 override one proof's limits. `unwindset=LOOP:COUNT[,LOOP:COUNT]` gives
-one proof per-loop CBMC bounds; take loop IDs from its Kani log and
-require the unwinding assertions to pass. `solver=NAME` selects a
+one proof per-loop CBMC bounds; take loop IDs from its Kani log. The
+runner reports IDs missing from the unwind trace; require the unwinding
+assertions to pass too. `solver=NAME` selects a
 solver for one proof. Document a non-default solver in its coverage row.
 `class=large` removes it from the default
 hosted CI shards; `KANI_CLASS=large` selects them for a manual

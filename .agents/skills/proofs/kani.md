@@ -29,8 +29,9 @@ and CI. The runner caps each proof at ten minutes and 14 GiB by default.
 `KANI_TIMEOUT` sets the default seconds and `KANI_MEM_KIB` sets KiB.
 `timeout=SECONDS` and `mem=KIB` fields in `testing/proofs/kani/proofs.list`
 override one proof's limits. `unwindset=LOOP:COUNT[,LOOP:COUNT]`
-sets per-loop CBMC bounds; read loop IDs from the proof log and verify
-the unwinding assertions. `solver=NAME` selects one proof's solver;
+sets per-loop CBMC bounds; read loop IDs from the proof log. The runner
+reports an ID absent from its unwind trace; also verify the unwinding
+assertions. `solver=NAME` selects one proof's solver;
 record a non-default choice in its coverage row. `class=large` removes
 it from the default
 hosted CI shards; `KANI_CLASS=large` selects them for a manual
