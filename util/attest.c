@@ -303,13 +303,9 @@ int attest_evidence_config(const __u8 *nonce, size_t nonce_len,
 	if (ret)
 		goto out;
 	for (attempt = 0; attempt < QUOTE_ATTEMPTS; attempt++) {
-		for (i = 0; i < 24; i++) {
-			if (!(pcr_mask & (1u << i)))
-				continue;
-			ret = tpm_pcr_read(tpm, i, values[i]);
-			if (ret)
-				goto out;
-		}
+		ret = tpm_pcr_read_mask(tpm, pcr_mask, values);
+		if (ret)
+			goto out;
 		ret = tpm_quote(tpm, &ak, quote_nonce, sizeof(quote_nonce),
 				pcr_mask, &quote);
 		if (ret)
