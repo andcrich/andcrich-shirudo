@@ -73,7 +73,11 @@ remaining C harnesses. Both runners save a failed proof's output under
 `build/`. The Kani runner limits a harness to ten minutes and 14 GiB by default;
 `KANI_TIMEOUT` sets the default seconds and `KANI_MEM_KIB` sets KiB.
 `timeout=SECONDS` and `mem=KIB` fields in `testing/proofs/kani/proofs.list`
-override one proof's limits. `class=large` removes it from the default
+override one proof's limits. `unwindset=LOOP:COUNT[,LOOP:COUNT]` gives
+one proof per-loop CBMC bounds; take loop IDs from its Kani log and
+require the unwinding assertions to pass. `solver=NAME` selects a
+solver for one proof. Document a non-default solver in its coverage row.
+`class=large` removes it from the default
 hosted CI shards; `KANI_CLASS=large` selects them for a manual
 run on a machine with at least 64 GiB. `KANI_PROOFS`
 selects a named proof regardless of class. The CBMC

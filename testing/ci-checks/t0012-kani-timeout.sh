@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Authors of shirudo
 # shellcheck disable=SC2016,SC2329 # test_expect_success evaluates the body.
 #
-# t0012 -- the Kani runner checks timeout, memory and proof class options.
+# t0012 -- the Kani runner checks per-proof resource and solver options.
 
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=testing/test-lib.sh
@@ -139,6 +139,53 @@ test_expect_success 'bad and duplicate proof classes are refused' '
     printf "%s\n" "one" "two" \
         >"$work/tree/testing/proofs/kani/proofs.list" &&
     ! KANI_CLASS=other run && grep -q "KANI_CLASS must" "$work/err"
+'
+
+test_expect_success 'per-loop bounds and solver reach Kani in argument order' '
+    printf "%s\n" "one unwindset=scan.0:7,decode.1:3 solver=z3" \
+        "two class=large" >"$work/tree/testing/proofs/kani/proofs.list" &&
+    : >"$work/calls" &&
+    KANI_CLASS=normal run &&
+    grep -Fqx "kani -Z stubbing --solver z3 --harness util::proofs::one --exact -Z unstable-options --cbmc-args --unwind 16 --unwindset scan.0:7,decode.1:3" "$work/calls" &&
+    printf "%s\n" "one solver=cvc5" "two class=large" \
+        >"$work/tree/testing/proofs/kani/proofs.list" &&
+    : >"$work/calls" &&
+    KANI_CLASS=normal run &&
+    grep -Fqx "kani -Z stubbing --solver cvc5 --harness util::proofs::one --exact --default-unwind 16" "$work/calls"
+'
+
+test_expect_success 'invalid and repeated per-loop bounds are refused' '
+    : >"$work/calls" &&
+    for option in \
+        "unwindset=" "unwindset=scan.0:0" \
+        "unwindset=scan.0:no" "unwindset=scan.0:2," \
+        "unwindset=scan.0:2,scan.0:3" \
+        "unwindset=scan.0:2:3"; do
+        printf "%s\n" "one $option" "two class=large" \
+            >"$work/tree/testing/proofs/kani/proofs.list" &&
+        ! run &&
+        grep -q "invalid unwindset" "$work/err" &&
+        [ ! -s "$work/calls" ] || return 1
+    done &&
+    printf "%s\n" "one unwindset=scan.0:2 unwindset=decode.0:3" \
+        "two class=large" >"$work/tree/testing/proofs/kani/proofs.list" &&
+    ! run &&
+    grep -q "duplicate unwindset" "$work/err" &&
+    [ ! -s "$work/calls" ]
+'
+
+test_expect_success 'unknown and repeated solvers are refused' '
+    : >"$work/calls" &&
+    printf "%s\n" "one solver=unknown" "two class=large" \
+        >"$work/tree/testing/proofs/kani/proofs.list" &&
+    ! run &&
+    grep -q "invalid solver" "$work/err" &&
+    [ ! -s "$work/calls" ] &&
+    printf "%s\n" "one solver=z3 solver=cvc5" "two class=large" \
+        >"$work/tree/testing/proofs/kani/proofs.list" &&
+    ! run &&
+    grep -q "duplicate solver" "$work/err" &&
+    [ ! -s "$work/calls" ]
 '
 
 test_done

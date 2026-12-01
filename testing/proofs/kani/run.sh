@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Authors of shirudo
 #
 # Run one shard of the Kani harnesses. KANI_PROOFS selects named harnesses
-# for a local run; CI selects normal or large proofs by KANI_CLASS.
+# for a local run; hosted CI selects normal proofs by KANI_CLASS.
 
 set -eu
 cd "$(dirname "$0")/../../.."
@@ -105,7 +105,7 @@ awk -v shard="$shard" -v total="$total" \
 awk -f testing/proofs/kani/plan.awk "$run_dir/source.names" \
     testing/proofs/kani/proofs.list "$run_dir/shard.list" >"$run_dir/plan.list"
 ran=0
-while read -r proof mode proof_timeout proof_mem; do
+while read -r proof mode proof_timeout proof_mem proof_unwindset proof_solver; do
     duration=$kani_timeout
     [ "$proof_timeout" = - ] || duration=$proof_timeout
     limit=$kani_mem_kib
@@ -115,12 +115,21 @@ while read -r proof mode proof_timeout proof_mem; do
     full_name=$(awk -v name="$proof" '$1 == name { print $2 }' "$run_dir/source.names")
     set -- -Z stubbing
     [ "$mode" != contract ] || set -- "$@" -Z function-contracts
+    [ "$proof_solver" = - ] || set -- "$@" --solver "$proof_solver"
+    set -- "$@" --harness "$full_name" --exact
+    if [ "$proof_unwindset" = - ]; then
+        set -- "$@" --default-unwind 16
+    else
+        # Kani rejects its unwind flag alongside CBMC unwind arguments.
+        # Pass both bounds to CBMC; --cbmc-args must come last.
+        set -- "$@" -Z unstable-options --cbmc-args \
+            --unwind 16 --unwindset "$proof_unwindset"
+    fi
     start=$(date +%s)
     proof_log="$run_dir/$proof.log"
     # Limit each proof so it fits on a CI runner.
     if (cd rust && ulimit -v "$limit" &&
-        timeout -k 15s "${duration}s" cargo kani "$@" \
-            --default-unwind 16 --harness "$full_name" --exact) \
+        timeout -k 15s "${duration}s" cargo kani "$@") \
             >"$proof_log" 2>&1; then
         cp "$proof_log" "build/kani/$proof.log"
         # Kani exits successfully when assertions hold even if a cover is

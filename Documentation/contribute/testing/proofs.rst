@@ -114,7 +114,13 @@ runner limits each proof to ten minutes and 14 GiB by default. Set
 ``KANI_TIMEOUT`` in seconds and ``KANI_MEM_KIB`` in KiB to change these
 limits locally. A ``timeout=SECONDS`` or ``mem=KIB`` entry after a name
 in :src:`testing/proofs/kani/proofs.list` overrides that proof's limit.
-The four hosted Kani CI shards run the default ``normal`` class.
+Use ``unwindset=LOOP:COUNT[,LOOP:COUNT]`` there when one loop needs a
+different bound. The loop IDs appear in the proof log's ``Unwinding loop``
+lines. Kani passes these bounds to CBMC, whose unwinding assertions
+must still pass. A ``solver=NAME`` entry selects that proof's solver
+(for example, ``z3`` or ``cvc5``). Record a non-default solver in
+the proof's coverage row. The four hosted Kani CI shards run the
+default ``normal`` class.
 They skip entries marked ``class=large``, which need a machine with at
 least 64 GiB and a manual run. Run all large proofs, or name one:
 

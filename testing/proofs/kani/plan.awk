@@ -4,7 +4,8 @@
 # Build a selected shard in dependency order. Each bare name after a
 # proof in proofs.list is a proof_for_contract prerequisite. The optional
 # timeout=SECONDS and mem=KIB fields override the defaults. class=large
-# selects a proof for a manual large-proofs run.
+# selects a proof for a manual large-proofs run. unwindset=LOOP:COUNT
+# sets per-loop bounds, and solver=NAME selects a CBMC solver.
 
 FILENAME == ARGV[1] {
     contract[$1] = $3
@@ -34,6 +35,20 @@ FILENAME == ARGV[2] {
             if (value != "normal" && value != "large")
                 fail($1 " has invalid class " $i)
             else classes[$1] = value
+        } else if ($i ~ /^unwindset=/) {
+            value = substr($i, 11)
+            if (unwindsets[$1] != "") fail("duplicate unwindset for " $1)
+            if (!valid_unwindset(value, $1))
+                fail($1 " has invalid unwindset " $i)
+            else unwindsets[$1] = value
+        } else if ($i ~ /^solver=/) {
+            value = substr($i, 8)
+            if (solvers[$1] != "") fail("duplicate solver for " $1)
+            if (value != "bitwuzla" && value != "cadical" &&
+                value != "cvc5" && value != "kissat" &&
+                value != "minisat" && value != "z3")
+                fail($1 " has invalid solver " $i)
+            else solvers[$1] = value
         } else if ($i ~ /=/) {
             fail($1 " has unknown option " $i)
         } else {
@@ -45,6 +60,19 @@ FILENAME == ARGV[2] {
 FILENAME == ARGV[3] {
     if (NF) selected[++count] = $1
     next
+}
+function valid_unwindset(value, name,    n, entries, i, m, fields, key) {
+    n = split(value, entries, ",")
+    if (n == 0) return 0
+    for (i = 1; i <= n; i++) {
+        m = split(entries[i], fields, ":")
+        if (m != 2 || fields[1] !~ /^[A-Za-z_][A-Za-z0-9_.$-]*$/ ||
+            fields[2] !~ /^[0-9]+$/ || fields[2] !~ /[1-9]/)
+            return 0
+        key = name SUBSEP fields[1]
+        if (seen_loop[key]++) return 0
+    }
+    return 1
 }
 function fail(message) {
     print "kani: " message > "/dev/stderr"
@@ -60,7 +88,9 @@ function visit(name,    n, parts, i) {
     state[name] = 2
     print name, (contract[name] != "-" || stubs[name] != "-" ? "contract" : "plain"), \
         (timeouts[name] != "" ? timeouts[name] : "-"), \
-        (memory[name] != "" ? memory[name] : "-")
+        (memory[name] != "" ? memory[name] : "-"), \
+        (unwindsets[name] != "" ? unwindsets[name] : "-"), \
+        (solvers[name] != "" ? solvers[name] : "-")
 }
 END {
     for (name in known) {
