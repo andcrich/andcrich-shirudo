@@ -128,6 +128,7 @@ A ``mem=KIB`` entry gives the proof its tested memory cap; use
 until it passes at its stated bound. A passing large proof closes the
 proof gap it covers, although hosted CI does not run it. Record each
 large proof and why it needs 64 GiB in this page when adding it.
+
 The hosted Kani shards each have a three-hour job limit, so a longer
 normal proof must leave time for the others in its shard. The ``CBMC``
 job runs in eight shards: shard ``<k>`` takes every eighth proof

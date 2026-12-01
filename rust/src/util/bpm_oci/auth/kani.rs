@@ -3,7 +3,7 @@
 
 use super::{
     CHALLENGE_CAPS, ChallengeCaps, ChallengeField, ChallengeKey, challenge_params,
-    next_challenge_field_with_caps, parse_challenge_fields_with,
+    next_challenge_field_with_caps, parse_challenge_fields_with, parse_challenge_with_caps,
 };
 use crate::errno::{EINVAL, ENAMETOOLONG};
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicUsize, Ordering};
@@ -172,7 +172,6 @@ fn bpm_oci_challenge_tiny_field() {
     let len: u8 = kani::any();
     kani::assume(usize::from(len) <= raw.len());
     let params = &raw[..usize::from(len)];
-    kani::assume(!params.contains(&0));
     let caps = ChallengeCaps {
         realm: 2,
         service: 3,
@@ -499,4 +498,78 @@ fn bpm_oci_challenge_wrapper_caps() {
 #[kani::stub(next_challenge_field_with_caps, stub_challenge_field)]
 fn bpm_oci_challenge_wrapper_default() {
     check_wrapper(CHALLENGE_CAPS, true);
+}
+
+fn stub_field(params: &[u8], caps: ChallengeCaps) -> Result<ChallengeField<'_>, i32> {
+    assert!(params.len() <= 17);
+    assert!(caps.realm == 2 && caps.service == 3 && caps.scope == 1);
+    Ok(match model_field_with_caps(params, caps)? {
+        ModelField::Known(kind, value, rest) => ChallengeField::Known {
+            key: match kind {
+                1 => ChallengeKey::Realm,
+                2 => ChallengeKey::Service,
+                3 => ChallengeKey::Scope,
+                _ => unreachable!(),
+            },
+            value,
+            rest,
+        },
+        ModelField::Skip(rest) => ChallengeField::Skip(rest),
+        ModelField::End => ChallengeField::End,
+    })
+}
+
+// A one-byte realm can start only at offsets 6 to 8 in a
+// 17-byte header with a complete Bearer scheme.
+fn quoted_realm(header: &[u8], value: &[u8]) -> bool {
+    if value.len() != 1 {
+        return false;
+    }
+    for start in 6..=8 {
+        if header.len() >= start + 9
+            && header[start..start + 7] == *b"realm=\""
+            && header[start + 7] == value[0]
+            && header[start + 8] == b'"'
+        {
+            return true;
+        }
+    }
+    false
+}
+
+// Join the real scheme matcher to the field-step model at tiny caps.
+// Each model step returns a strict suffix or stops. The stub asserts
+// that every field call has the length and caps checked by the separate
+// tiny-field proof, which covers every byte value.
+#[kani::proof]
+#[kani::unwind(12)]
+#[kani::stub(next_challenge_field_with_caps, stub_field)]
+fn bpm_oci_challenge_scheme_join() {
+    let suffix: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= suffix.len());
+    let mut bytes = [0u8; 17];
+    bytes[..7].copy_from_slice(b"Bearer ");
+    bytes[7..].copy_from_slice(&suffix);
+    let header = &bytes[..7 + usize::from(len)];
+    let caps = ChallengeCaps {
+        realm: 2,
+        service: 3,
+        scope: 1,
+    };
+    let actual = parse_challenge_with_caps(header, caps);
+
+    kani::cover!(actual.is_ok());
+    kani::cover!(matches!(&actual, Err(err) if *err == -EINVAL));
+    kani::cover!(matches!(&actual, Err(err) if *err == -ENAMETOOLONG));
+    if let Ok(fields) = actual {
+        assert!(bearer_params(header).is_some());
+        assert!(!fields.realm.is_empty());
+        assert!(fields.realm.len() < caps.realm);
+        assert!(fields.service.len() < caps.service);
+        assert!(fields.scope.len() < caps.scope);
+        assert!(quoted_realm(header, fields.realm));
+        assert!(fields.service.is_empty());
+        assert!(fields.scope.is_empty());
+    }
 }

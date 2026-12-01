@@ -139,3 +139,4 @@ bpm_semver_build_identifiers
 bpm_semver_valid
 bpm_beefile_version
 bpm_tree_state_options
+bpm_oci_challenge_scheme_join

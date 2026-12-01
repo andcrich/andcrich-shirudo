@@ -627,7 +627,7 @@ Registry, index, and package state
    * - ``bpm_oci_challenge_tiny_field``
      - ``next_challenge_field_with_caps()`` of
        :src:`rust/src/util/bpm_oci/auth.rs`
-     - NUL-free parameter slices of every length from 0 to 17 bytes;
+     - Parameter slices of every length from 0 to 17 bytes, with any byte value;
        realm, service and scope caps of 2, 3 and 1 bytes
      - Matches the byte-position model for each result and slice.
        A missing quote and a value that reaches its cap are both
@@ -656,6 +656,21 @@ Registry, index, and package state
      - ``parse_challenge()`` of :src:`rust/src/util/bpm_oci/auth.rs`
      - The same stub outcomes through the public entry
      - Passes ``CHALLENGE_CAPS`` to every field step
+   * - ``bpm_oci_challenge_scheme_join``
+     - ``parse_challenge_with_caps()`` of
+       :src:`rust/src/util/bpm_oci/auth.rs`
+     - The ``Bearer`` scheme, one space, and 0 to 10 arbitrary bytes;
+       realm, service and scope caps of 2, 3 and 1 bytes
+     - Uses the real scheme matcher and a model of each field step.
+       The stub asserts that every field input has at most 17 bytes
+       and receives the 2/3/1 caps. The separate
+       ``bpm_oci_challenge_tiny_field`` proof compares the real step
+       with the model for every input of 0 to 17 bytes at those caps,
+       including result kind, error and slice identity. Each modeled
+       step returns a strict suffix or stops. On success, the wrapper
+       retains the exact one-byte realm; service and scope cannot fit
+       alongside it at this bound. Missing-realm and length errors
+       are reachable
 
 .. _kani-coverage-package-tree:
 
@@ -953,8 +968,10 @@ The differences from the former C proofs are explicit:
   The old generic hex decoder's ``SIZE_MAX / 2`` length case is
   outside the Kani bound: a slice that large cannot fit the 6 GiB cap.
 * The BPM OCI challenge has separate proofs for the Bearer scheme,
-  one field, field assembly and wrapper calls. The scheme and field
-  proofs check NUL-free inputs up to 17 bytes. The assembly proof
+  one field, field assembly and wrapper calls. The scheme and general
+  field proofs check NUL-free inputs up to 17 bytes. The tiny-field
+  proof checks every byte value up to 17 bytes at 2/3/1 caps. The
+  assembly proof
   admits any value subslice and strict remainder suffix, end or
   either field error. It checks the last value of each key and the
   exact returned slices. The wrapper proofs stub the scheme and field
@@ -962,10 +979,11 @@ The differences from the former C proofs are explicit:
   subslice, any strict remainder suffix, end or either field error.
   The wrapper proofs check that ``parse_challenge_with_caps()`` and
   ``parse_challenge()`` pass the exact slices and caps to every step
-  and return the last value for each key. The joins between these
-  separately proved results remain open. A direct whole-parser proof
-  exceeded the 6 GiB limit. The
-  old C termination-in-buffer condition has no counterpart because
+  and return the last value for each key. The joined proof covers a
+  Bearer header up to 17 bytes at 2/3/1 caps. Its stub asserts that
+  each field call lies within the tiny-field proof's length and caps
+  domain. Longer headers and other caps remain open. The old C
+  termination-in-buffer condition has no counterpart because
   Rust returns slices rather than copying into caller buffers.
 * The attestation name/digest proof splits the separator cases from
   the decoder. For every 64- to 70-byte input,
@@ -1634,12 +1652,12 @@ Packages, archives, and Beefiles
 Registry, index, and package state
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-* BPM OCI challenge: machine-check the joins from the scheme result
-  to the wrapper's parameter slice, from real field results to the
-  assembly step shape, and from wrapper steps to the real field parser.
-  Field semantics at caps other than ``CHALLENGE_CAPS`` and the tiny
-  2/3/1 caps, and final composition at the 17-byte NUL-free bound,
-  remain open.
+* BPM OCI challenge: the scheme-to-wrapper join holds for a
+  17-byte Bearer header and tiny 2/3/1 caps. Each call of its modeled
+  field step is within the separately proved real field-step domain,
+  as the coverage row above explains. Longer headers, field semantics
+  at other caps, and a single whole-parser proof with the real field
+  step remain open.
 
 Attestation, event logs, and TPM
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
