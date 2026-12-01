@@ -1786,23 +1786,21 @@ static int tree_status_write(const char *id, const char *status)
 	return seal_write_file(path, status, strlen(status), 0600);
 }
 
-static void tree_status_clear(const char *id)
+static int tree_status_clear(const char *id)
 {
 	char path[PATH_MAX];
 
 	if (!id || !upatch_name_valid(id) ||
 	    strsprintf(path, sizeof(path), "%s/%s",
 		       BPM_TREE_STATUS_DIR, id) < 0)
-		return;
-	unlink(path);
+		return -EINVAL;
+	return unlink(path) && errno != ENOENT ? -errno : 0;
 }
 
 static int tree_status_update(const char *id, bool module_absent)
 {
-	if (!module_absent) {
-		tree_status_clear(id);
-		return 0;
-	}
+	if (!module_absent)
+		return tree_status_clear(id);
 	return tree_status_write(id, "skipped: module not loaded");
 }
 
@@ -2024,9 +2022,9 @@ static int tree_recover_pending(const struct tree_publication *pub,
 	hex_encode(next, sizeof(next), state->projection_root);
 	hex_encode(next, sizeof(next), state->projection_root_tpm);
 	state->last_seq = op->seq;
-	ret = tree_state_write(state);
+	ret = tree_status_update(op->id, absent);
 	if (!ret)
-		ret = tree_status_update(op->id, absent);
+		ret = tree_state_write(state);
 	if (ret)
 		return ret;
 	unlink(BPM_TREE_PENDING_PATH);
@@ -2377,14 +2375,14 @@ static int tree_apply_operations(struct tree_sync *sync,
 		}
 		st->last_seq = op->seq;
 		sync->applied++;
-		ret = tree_state_write(st);
-		if (ret) {
-			tree_sync_report_error("tree_state_commit", op, ret);
-			return ret;
-		}
 		ret = tree_status_update(op->id, skipped_module);
 		if (ret) {
 			tree_sync_report_error("tree_status_write", op, ret);
+			return ret;
+		}
+		ret = tree_state_write(st);
+		if (ret) {
+			tree_sync_report_error("tree_state_commit", op, ret);
 			return ret;
 		}
 		unlink(BPM_TREE_PENDING_PATH);

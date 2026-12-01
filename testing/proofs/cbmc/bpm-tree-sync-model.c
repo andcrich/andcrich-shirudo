@@ -132,6 +132,8 @@ static bool failed, refused;
 
 /* What the node holds, what the registry serves and what the checks say. */
 static bool have_state, have_pending, measured;
+static bool status_written;
+static __s64 status_due;
 static struct tree_state disk_state;
 static struct tree_pending disk_pending;
 static int replay_kind;		/* 0 -ENOENT, 1 -EINVAL, 2 a root */
@@ -531,6 +533,11 @@ int tree_state_write(const struct tree_state *s)
 
 	if (fail_here())
 		return -EIO;
+	if (status_due && s->last_seq == status_due) {
+		__CPROVER_assert(status_written,
+				 "the status is updated before the cursor commits");
+		status_due = 0;
+	}
 	hex_decode(s->projection_root, w.d, 32);
 	copy_short(w.manifest, s->manifest_digest);
 	copy_short(w.tree_id, s->tree_id);
@@ -583,6 +590,10 @@ int tree_outcome_append(__s64 seq, enum tree_outcome outcome,
 
 	if (fail_here())
 		return -EIO;
+	if (outcome != TREE_OUTCOME_UNMATCHED) {
+		status_due = seq;
+		status_written = false;
+	}
 	memcpy(w.d, projection_root, 32);
 	memcpy(w.h, history_root, 32);
 	record(&w);
@@ -618,6 +629,8 @@ int unlink(const char *path)
 
 	if (!strcmp(path, BPM_TREE_PENDING_PATH))
 		record(&w);
+	else if (status_due)
+		status_written = true;
 	return 0;
 }
 
@@ -816,7 +829,11 @@ int seal_mkdir_p(const char *path, mode_t mode)
 int seal_write_file(const char *path, const void *data, size_t len,
 		    mode_t mode)
 {
-	return fail_here() ? -EIO : 0;
+	if (fail_here())
+		return -EIO;
+	if (status_due)
+		status_written = true;
+	return 0;
 }
 
 int printf(const char *fmt, ...)

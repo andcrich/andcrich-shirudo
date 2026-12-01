@@ -12,15 +12,17 @@ runs `tree_recover_pending()` and writes the state with the publication's
 generation, manifest digest and head. Then, for each operation past the
 cursor that its selector matches, it writes `pending.json`, installs the
 upatch, extends the register and records the `tree_op` event, appends a line
-to the tree eventlog and one to the outcomes record, writes the state with
-the new cursor and projection root and unlinks `pending.json`; one the
+to the tree eventlog and one to the outcomes record, updates the upatch's
+status, writes the state with the new cursor and projection root and
+unlinks `pending.json`; one the
 selector does not match gets its outcome line and moves the cursor. At the
 end it writes the state again, for the cursor a run of unmatched operations
 moved.
 
-The model follows the C step by step: a node is its five files, a sync the
-list of writes it makes, each atomic, and a crash or a refusal after some of
-them the writes before it. Root picks every input: any publication the
+The model tracks the tree cursor and both logs, with the pending record
+and the TPM. It leaves per-upatch status files out. A sync is the list of
+writes it makes to the modeled state, each atomic, and a crash or a refusal
+leaves the writes before it. Root picks every input: any publication the
 node's key signed, in any manifest a registry wraps it in, the selector's
 answers, where each sync stops, and reboots, which start this boot's
 records afresh. `Later` orders every two points of the node's history,

@@ -649,7 +649,8 @@ Package tree
        or prefix is not the node's history writes nothing past the cut;
        nothing is written after a failure or a refusal, every expected
        write happens when nothing fails, and sync refuses exactly what
-       the model refuses
+       the model refuses. The harness also checks that per-upatch status
+       is updated before the cursor commits a matched operation.
    * - ``bpm-tree-sync-application``
      - ``cmd_bpm_tree_sync()``
      - Two operations with no pending record; every selector answer
