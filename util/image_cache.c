@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,112 @@ struct image_download {
 	__u64 limit;
 	__u64 written;
 };
+
+/* A resolver thread can receive a process-directed SIGINT. */
+static _Atomic bool download_interrupted;
+
+#ifdef __GCC_ATOMIC_BOOL_LOCK_FREE
+_Static_assert(__GCC_ATOMIC_BOOL_LOCK_FREE == 2, "SIGINT requires lock-free atomics");
+#endif
+
+static void download_sigint(int sig)
+{
+	download_interrupted = true;
+}
+
+static int download_enable_quick_exit(CURL *curl)
+{
+#if LIBCURL_VERSION_NUM >= 0x075700
+	const struct curl_version_info_data *version =
+		curl_version_info(CURLVERSION_NOW);
+
+#if LIBCURL_VERSION_NUM < 0x081400
+	if (version->version_num >= 0x081400)
+		return -EOPNOTSUPP;
+#endif
+	if (!(version->features & CURL_VERSION_ASYNCHDNS) ||
+	    curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L) != CURLE_OK)
+		return -EOPNOTSUPP;
+	return 0;
+#else
+	return -EOPNOTSUPP;
+#endif
+}
+
+static int download_multi_perform(CURL *curl, CURLcode *result)
+{
+#if LIBCURL_VERSION_NUM >= 0x081400
+	const struct curl_version_info_data *version =
+		curl_version_info(CURLVERSION_NOW);
+#endif
+	CURLMcode status;
+	CURLMsg *message;
+	CURLM *multi;
+	int running, left, ret = -EIO;
+
+	multi = curl_multi_init();
+	if (!multi)
+		return -ENOMEM;
+#if LIBCURL_VERSION_NUM >= 0x081400
+	if (version->version_num >= 0x081400 &&
+	    curl_multi_setopt(multi, CURLMOPT_QUICK_EXIT, 1L) != CURLM_OK)
+		goto out;
+#endif
+	if (curl_multi_add_handle(multi, curl) != CURLM_OK)
+		goto out;
+	while (!download_interrupted) {
+		status = curl_multi_perform(multi, &running);
+		if (status != CURLM_OK)
+			goto remove;
+		if (!running || download_interrupted)
+			break;
+		if (curl_multi_poll(multi, NULL, 0, 1000, NULL) != CURLM_OK)
+			goto remove;
+	}
+	if (download_interrupted) {
+		ret = -EINTR;
+		goto remove;
+	}
+	message = curl_multi_info_read(multi, &left);
+	if (message && message->msg == CURLMSG_DONE) {
+		*result = message->data.result;
+		ret = 0;
+	}
+remove:
+	curl_multi_remove_handle(multi, curl);
+out:
+	curl_multi_cleanup(multi);
+	return ret;
+}
+
+static int download_perform(CURL *curl, CURLcode *result)
+{
+	struct sigaction action = { .sa_handler = download_sigint };
+	struct sigaction previous;
+	bool interruptible = false;
+	int ret;
+
+	if (sigaction(SIGINT, NULL, &previous))
+		return -errno;
+	/*
+	 * Keep the inherited action when libcurl may block in the resolver
+	 * or wait for a resolver thread after the transfer aborts.
+	 */
+	if (previous.sa_handler == SIG_DFL)
+		interruptible = !download_enable_quick_exit(curl);
+	if (!interruptible) {
+		*result = curl_easy_perform(curl);
+		return 0;
+	}
+	download_interrupted = false;
+	sigemptyset(&action.sa_mask);
+	if (sigaction(SIGINT, &action, NULL))
+		return -errno;
+	ret = download_multi_perform(curl, result);
+	if (sigaction(SIGINT, &previous, NULL))
+		return -errno;
+	return download_interrupted ? -EINTR : ret;
+}
 
 static size_t download_write(char *data, size_t size, size_t count, void *ctx)
 {
@@ -58,7 +165,7 @@ static size_t download_write(char *data, size_t size, size_t count, void *ctx)
 
 static int download_https(const char *source, struct image_download *download)
 {
-	CURLcode result;
+	CURLcode result = CURLE_FAILED_INIT;
 	CURL *curl;
 	int ret;
 
@@ -84,8 +191,8 @@ static int download_https(const char *source, struct image_download *download)
 		ret = -EINVAL;
 		goto out;
 	}
-	result = curl_easy_perform(curl);
-	if (result != CURLE_OK)
+	ret = download_perform(curl, &result);
+	if (!ret && result != CURLE_OK)
 		ret = download->err ? download->err : -EIO;
 out:
 	curl_easy_cleanup(curl);
