@@ -583,6 +583,9 @@ The test VM plays a production target. It boots a test kernel, an
 Ubuntu cloud image and a software TPM, and runs ``init`` from a dracut
 initrd with the dm-verity runtime image and a signed config image. The
 family runs, the end-to-end run and the interactive VM all boot it.
+The prepared Ubuntu image masks ``multipathd.service`` and
+``multipathd.socket``. The VMs use virtio disks, and the test kernel
+has no device-mapper multipath support.
 
 A family's VM runs its target tests itself and powers off. The VM of
 ``image-reboot`` runs its tests, reboots and runs them again before it

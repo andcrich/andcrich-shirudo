@@ -139,6 +139,7 @@ if ! guestfs_run virt-customize \
 	"${SETUP_ARGS[@]}" \
 	--run-command "$INSTALL_SCRIPT" \
 	--run-command 'rm -f /root/shirudo-nameservers /root/shirudo-setup' \
+	--run-command 'systemctl --root=/ mask multipathd.service multipathd.socket' \
 	--upload "$MARKER:/etc/shirudo-test-vm-runtime" \
 	--run-command 'apt-get clean' \
 	--run-command 'rm -rf /var/lib/apt/lists/*' \
