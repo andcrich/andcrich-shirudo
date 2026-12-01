@@ -274,50 +274,6 @@ static int pull_package(const char *raw)
 	return download_package(raw, -1);
 }
 
-static int copy_file_ex(const char *src, const char *dst, mode_t mode,
-			bool exclusive)
-{
-	struct stat in_st, out_st;
-	int in, out, ret = 0;
-	__u8 buf[65536];
-	ssize_t n;
-
-	in = open(src, O_RDONLY | O_CLOEXEC);
-	if (in < 0)
-		return -errno;
-	/* O_TRUNC on a destination that is the source would empty both. */
-	if (!fstat(in, &in_st) && !stat(dst, &out_st) &&
-	    in_st.st_dev == out_st.st_dev && in_st.st_ino == out_st.st_ino) {
-		close(in);
-		return exclusive ? -EEXIST : 0;
-	}
-	out = seal_open(dst, O_WRONLY | O_CREAT |
-			(exclusive ? O_EXCL : O_TRUNC), mode);
-	if (out < 0) {
-		close(in);
-		return out;
-	}
-	while ((n = read(in, buf, sizeof(buf))) > 0) {
-		ret = write_complete(out, buf, (size_t)n);
-		if (ret)
-			break;
-	}
-	if (n < 0 && !ret)
-		ret = -errno;
-	if (fsync(out) && !ret)
-		ret = -errno;
-	close(in);
-	close(out);
-	if (ret)
-		unlink(dst);
-	return ret;
-}
-
-static int copy_file(const char *src, const char *dst, mode_t mode)
-{
-	return copy_file_ex(src, dst, mode, false);
-}
-
 static int source_path(const char *name, char *out, size_t out_sz)
 {
 	if (!bpm_name_ok(name))
@@ -1438,16 +1394,56 @@ static int bpm_register_remove(int argc, const char **argv,
 	return 0;
 }
 
+/*
+ * The certificate a source is registered with, read once so that the
+ * bytes installed are the ones checked.
+ */
+static int source_cert_read(const char *path, __u8 **der, size_t *len)
+{
+	struct cert cert = {};
+	int ret;
+
+	ret = keys_read_der(path, der, len);
+	if (ret)
+		return ret;
+	ret = cert_read_memory(*der, *len, &cert);
+	cert_free(&cert);
+	if (ret)
+		xfree(*der, *len);
+	return ret;
+}
+
+/* The certificate under the source's name, then the file that names it. */
+static int source_install(struct bpm_source *s, const __u8 *der, size_t len)
+{
+	char managed[PATH_MAX];
+	int ret;
+
+	ret = seal_mkdir_p(BPM_REGISTRIES_DIR, 0700);
+	if (!ret)
+		ret = seal_mkdir_p(BPM_KEYS_DIR, 0700);
+	if (ret)
+		return ret;
+	if (strsprintf(managed, sizeof(managed), "%s/%s.der", BPM_KEYS_DIR,
+		       s->name) < 0 ||
+	    strlen(managed) >= sizeof(s->key_file))
+		return -ENAMETOOLONG;
+	ret = seal_write_file(managed, der, len, 0644);
+	if (ret)
+		return ret;
+	bpm_copy_string(s->key_file, sizeof(s->key_file), managed);
+	return save_source(s);
+}
+
 static int bpm_register_add(int argc, const char **argv)
 {
 	struct bpm_oci_client probe __cleanup(bpm_oci_client_clear) = {};
 	const char *values[ARRAY_SIZE(bpm_register_add_opts)] = {};
 	struct bpm_source s = {};
 	const char *args[2], *key;
-	char managed[PATH_MAX];
-	struct cert cert = {};
 	struct opt_parser p;
-	size_t n;
+	size_t len = 0, n;
+	__u8 *der = NULL;
 	int ret;
 
 	OPT_INIT(&p, "bpm config register add", bpm_register_add_opts,
@@ -1480,27 +1476,16 @@ static int bpm_register_add(int argc, const char **argv)
 			      "%s/%s", s.name, BPM_INDEX_REPOSITORY_NAME) < 0) {
 		return EXIT_USAGE;
 	}
-	if (cert_read_file(key, &cert) ||
-	    !bpm_name_ok(s.name) ||
+	if (!bpm_name_ok(s.name) ||
 	    bpm_oci_parse_endpoint(s.endpoint, &probe) ||
-	    source_index_repository_valid(s.endpoint, s.index_repository)) {
-		cert_free(&cert);
+	    source_index_repository_valid(s.endpoint, s.index_repository) ||
+	    source_cert_read(key, &der, &len)) {
 		pr_err("bpm: register add requires a valid endpoint, index repository and --cert certificate");
 		return EXIT_USAGE;
 	}
-	cert_free(&cert);
-	if (seal_mkdir_p(BPM_REGISTRIES_DIR, 0700) ||
-	    seal_mkdir_p(BPM_KEYS_DIR, 0700))
-		return 1;
-	if (strsprintf(managed, sizeof(managed), "%s/%s.der",
-		       BPM_KEYS_DIR, s.name) < 0)
-		return 1;
-	if (copy_file(key, managed, 0644))
-		return 1;
-	if (strlen(managed) >= sizeof(s.key_file))
-		return 1;
-	bpm_copy_string(s.key_file, sizeof(s.key_file), managed);
-	return save_source(&s) ? 1 : 0;
+	ret = source_install(&s, der, len);
+	xfree(der, len);
+	return ret ? 1 : 0;
 }
 
 static int cmd_bpm_config(int argc, const char **argv)
