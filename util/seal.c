@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/random.h>
 #include <sys/types.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -544,6 +545,85 @@ int seal_output_create(struct seal_output *out, const char *path,
 static bool same_inode(const struct stat *a, const struct stat *b)
 {
 	return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
+}
+
+int seal_output_stage(struct seal_output *out, const char *path, mode_t mode)
+{
+	struct stat st;
+	__u32 random[3];
+	const char *name;
+	int dfd, fd, ret;
+	ssize_t got;
+
+	got = getrandom(random, sizeof(random), 0);
+	if (got < 0)
+		return -errno;
+	if (got != sizeof(random))
+		return -EIO;
+	if (strsprintf(out->staged, sizeof(out->staged), ".shirudo-pull-%08x%08x%08x",
+		       random[0], random[1], random[2]) < 0)
+		return -ENAMETOOLONG;
+	dfd = seal_open_parent(path, &name);
+	if (dfd < 0)
+		return dfd;
+	ret = seal_fsealed(dfd);
+	if (ret) {
+		close(dfd);
+		return ret < 0 ? ret : -EPERM;
+	}
+	if (!fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW)) {
+		close(dfd);
+		return -EEXIST;
+	}
+	if (errno != ENOENT) {
+		ret = -errno;
+		close(dfd);
+		return ret;
+	}
+	fd = openat(dfd, out->staged, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, mode);
+	if (fd < 0) {
+		ret = -errno;
+		close(dfd);
+		return ret;
+	}
+	out->fd = fd;
+	out->dfd = dfd;
+	out->name = name;
+	return 0;
+}
+
+int seal_output_publish(const struct seal_output *out, bool allow_proc)
+{
+	char proc[64];
+	int ret, err;
+
+	ret = seal_fsealed(out->dfd);
+	if (ret)
+		return ret < 0 ? ret : -EPERM;
+	if (fsync(out->fd))
+		return -errno;
+	if (!linkat(out->fd, "", out->dfd, out->name, AT_EMPTY_PATH))
+		return fsync(out->dfd) ? -errno : 0;
+	err = errno;
+	if (err != ENOENT || !allow_proc)
+		return -err;
+	if (strsprintf(proc, sizeof(proc), "/proc/self/fd/%d", out->fd) < 0)
+		return -ENAMETOOLONG;
+	if (linkat(AT_FDCWD, proc, out->dfd, out->name, AT_SYMLINK_FOLLOW))
+		return -errno;
+	return fsync(out->dfd) ? -errno : 0;
+}
+
+void seal_output_close(const struct seal_output *out)
+{
+	struct stat opened, named;
+
+	if (!fstat(out->fd, &opened) &&
+	    !fstatat(out->dfd, out->staged, &named, AT_SYMLINK_NOFOLLOW) &&
+	    same_inode(&opened, &named))
+		unlinkat(out->dfd, out->staged, 0);
+	close(out->fd);
+	close(out->dfd);
 }
 
 int seal_output_commit(struct seal_output *out, const void *buf, size_t len)

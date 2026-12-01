@@ -1124,7 +1124,9 @@ The ``bpm_state`` suite reopens the pending package record at each phase.
 ``bpm_install`` checks that discarding an incomplete version preserves the
 old one and leaves the version name free for retry. ``config_update``
 checks that an obsolete stage can stay on disk without appearing as a
-selection for the next boot.
+selection for the next boot. ``seal`` checks that staged output only
+appears under its final name after publication and preserves existing
+output.
 
 .. list-table::
    :header-rows: 1

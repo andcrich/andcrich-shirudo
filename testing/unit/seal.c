@@ -165,11 +165,36 @@ static void a_child_on_another_mount_is_refused(void)
 	remove_dir();
 }
 
+static void output_appears_only_when_published(void)
+{
+	struct seal_output out, other;
+	char path[PATH_MAX];
+
+	new_dir();
+	ASSERT_TRUE(strsprintf(path, sizeof(path), "%s/package.bee", dir_path) > 0);
+	ASSERT_EQ(seal_output_stage(&out, path, 0600), 0);
+	ASSERT_EQ(write(out.fd, "partial", 7), 7);
+	seal_output_close(&out);
+	EXPECT_EQ(faccessat(dir, "package.bee", F_OK, 0), -1);
+	EXPECT_EQ(errno, ENOENT);
+	ASSERT_EQ(seal_output_stage(&out, path, 0600), 0);
+	ASSERT_EQ(write(out.fd, "done", 4), 4);
+	ASSERT_EQ(seal_output_stage(&other, path, 0600), 0);
+	EXPECT_EQ(seal_output_publish(&out, true), 0);
+	seal_output_close(&out);
+	EXPECT_EQ(seal_output_publish(&other, true), -EEXIST);
+	seal_output_close(&other);
+	EXPECT_EQ(seal_output_stage(&out, path, 0600), -EEXIST);
+	EXPECT_EQ(size_of("package.bee"), 4);
+	remove_dir();
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(mkdir_child_makes_or_takes_one_directory),
 	UNIT_CASE(create_child_makes_or_takes_one_regular_file),
 	UNIT_CASE(create_child_takes_nothing_but_a_regular_file),
 	UNIT_CASE(a_child_on_another_mount_is_refused),
+	UNIT_CASE(output_appears_only_when_published),
 	{}
 };
 

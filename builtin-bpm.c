@@ -198,6 +198,7 @@ static int pull_filename(const char *repository, const char *tag,
 static int download_package(const char *raw, int fd)
 {
 	struct bpm_oci_client c __cleanup(bpm_oci_client_clear) = {};
+	struct seal_output staged;
 	struct bpm_descriptor layers[8];
 	struct bpm_buffer manifest = {};
 	char repository[BPM_MAX_ENDPOINT], tag[BPM_MAX_NAME];
@@ -238,13 +239,10 @@ static int download_package(const char *raw, int fd)
 					    filename, sizeof(filename));
 			if (ret)
 				goto out;
-			out = seal_output_open(filename,
-					       O_RDWR | O_CREAT | O_EXCL,
-					       0644);
-			if (out < 0) {
-				ret = out;
+			ret = seal_output_stage(&staged, filename, 0644);
+			if (ret)
 				goto out;
-			}
+			out = staged.fd;
 		}
 		ret = bpm_oci_get_file(&c, url, BPM_PACKAGE_MEDIA, out,
 				       layers[i].size);
@@ -257,10 +255,15 @@ static int download_package(const char *raw, int fd)
 			if (fstat(out, &st) || st.st_size != layers[i].size)
 				ret = -EKEYREJECTED;
 		}
-		if (fd < 0)
-			close(out);
-		if (ret && fd < 0)
-			unlink(filename);
+		if (fd < 0) {
+			if (!ret) {
+				int active = enforcement_active();
+
+				ret = active < 0 ? active :
+				      seal_output_publish(&staged, !active);
+			}
+			seal_output_close(&staged);
+		}
 		goto out;
 	}
 	ret = -EINVAL;
