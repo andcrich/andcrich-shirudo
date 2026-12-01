@@ -85,6 +85,10 @@ int config_update_stage(struct config_update *update,
 			const struct config_update_target *target);
 int config_update_stage_read(struct config_update *update,
 			     struct config_update_record *out);
+/* As for config_update_staged(), before checking the next TPM reset. */
+int config_update_next_boot(struct config_update *update,
+			    const struct config_update_record *previous,
+			    struct config_update_target *target);
 /* 1 selects an eligible staged target, 0 leaves the current selection. */
 int config_update_staged(struct config_update *update,
 			 const struct config_update_record *previous,

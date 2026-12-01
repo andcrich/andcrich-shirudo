@@ -1122,7 +1122,9 @@ of a complete cached image.
 
 The ``bpm_state`` suite reopens the pending package record at each phase.
 ``bpm_install`` checks that discarding an incomplete version preserves the
-old one and leaves the version name free for retry.
+old one and leaves the version name free for retry. ``config_update``
+checks that an obsolete stage can stay on disk without appearing as a
+selection for the next boot.
 
 .. list-table::
    :header-rows: 1

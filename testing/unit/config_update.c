@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 Authors of shirudo */
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -21,7 +22,7 @@ static struct {
 	enum config_update_checkpoint fail_at;
 } tpm;
 
-static char dir[4096];
+static struct unit_tmpdir tmpdir;
 
 static int fake_identity(void *ctx, __u32 *reset, __u32 *restart)
 {
@@ -80,14 +81,9 @@ static struct config_update_target target(char id)
 /* A fresh journal and a TPM in its first boot. */
 static void use_journal(void)
 {
-	const char *tmp = getenv("TMPDIR");
-
 	memset(&tpm, 0, sizeof(tpm));
 	tpm.reset = 1;
-	ASSERT_TRUE(strsprintf(dir, sizeof(dir),
-			       "%s/shirudo-unit-config-XXXXXX",
-			       tmp && tmp[0] ? tmp : "/tmp") > 0);
-	ASSERT_TRUE(mkdtemp(dir));
+	unit_tmpdir_enter(&tmpdir, "shirudo-unit-config");
 }
 
 static void drop_journal(void)
@@ -96,14 +92,9 @@ static void drop_journal(void)
 		"state", "events", "lock", "next-boot", ".state.tmp",
 		".next-boot.tmp",
 	};
-	char path[4200];
-
-	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
-		if (strsprintf(path, sizeof(path), "%s/%s", dir,
-			       names[i]) > 0)
-			unlink(path);
-	}
-	rmdir(dir);
+	for (size_t i = 0; i < ARRAY_SIZE(names); i++)
+		unlink(names[i]);
+	unit_tmpdir_leave(&tmpdir);
 }
 
 /* One run of init, as image_boot() and image_boot_complete() drive it. */
@@ -113,7 +104,7 @@ static int init(char id)
 	struct config_update update;
 	int ret;
 
-	ret = config_update_open(dir, &ops, NULL, &update);
+	ret = config_update_open(".", &ops, NULL, &update);
 	if (ret)
 		return ret;
 	ret = config_update_boot(&update, &t, PCR);
@@ -129,7 +120,7 @@ static int update(char id)
 	struct config_update update;
 	int ret;
 
-	ret = config_update_open(dir, &ops, NULL, &update);
+	ret = config_update_open(".", &ops, NULL, &update);
 	if (ret)
 		return ret;
 	ret = config_update_begin(&update, &t, PCR);
@@ -143,7 +134,7 @@ static int stage(char id)
 	struct config_update update;
 	int ret;
 
-	ret = config_update_open(dir, &ops, NULL, &update);
+	ret = config_update_open(".", &ops, NULL, &update);
 	if (ret)
 		return ret;
 	ret = config_update_stage(&update, &t);
@@ -156,7 +147,7 @@ static int check(void)
 	struct config_update update;
 	int ret;
 
-	ret = config_update_open(dir, &ops, NULL, &update);
+	ret = config_update_open(".", &ops, NULL, &update);
 	if (ret)
 		return ret;
 	ret = config_update_check(&update, NULL);
@@ -172,7 +163,7 @@ static int staged(void)
 	struct config_update update;
 	int ret;
 
-	ret = config_update_open(dir, &ops, NULL, &update);
+	ret = config_update_open(".", &ops, NULL, &update);
 	if (ret)
 		return ret;
 	ret = config_update_read(&update, &previous);
@@ -187,7 +178,7 @@ static __s64 sequence(void)
 	struct config_update_record record;
 	struct config_update update;
 
-	ASSERT_EQ(config_update_open(dir, &ops, NULL, &update), 0);
+	ASSERT_EQ(config_update_open(".", &ops, NULL, &update), 0);
 	ASSERT_EQ(config_update_read(&update, &record), 0);
 	config_update_close(&update);
 	return record.sequence;
@@ -289,11 +280,38 @@ static void stage_waits_for_reboot(void)
 	drop_journal();
 }
 
+static void next_boot_view_ignores_obsolete_stage(void)
+{
+	struct config_update_target next;
+	struct config_update_record current;
+	struct config_update journal;
+
+	use_journal();
+	ASSERT_EQ(init('A'), 0);
+	ASSERT_EQ(stage('B'), 0);
+	ASSERT_EQ(config_update_open(".", &ops, NULL, &journal), 0);
+	ASSERT_EQ(config_update_read(&journal, &current), 0);
+	ASSERT_EQ(config_update_next_boot(&journal, &current, &next), 1);
+	EXPECT_EQ(next.root_hash[0], 'B');
+	ASSERT_EQ(renameat(journal.dir_fd, "next-boot", journal.dir_fd, "saved-stage"), 0);
+	config_update_close(&journal);
+	ASSERT_EQ(update('C'), 0);
+
+	/* Leave the old stage on disk as a stop after completion would. */
+	ASSERT_EQ(config_update_open(".", &ops, NULL, &journal), 0);
+	ASSERT_EQ(renameat(journal.dir_fd, "saved-stage", journal.dir_fd, "next-boot"), 0);
+	ASSERT_EQ(config_update_read(&journal, &current), 0);
+	EXPECT_EQ(config_update_next_boot(&journal, &current, &next), 0);
+	config_update_close(&journal);
+	drop_journal();
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(resume_keeps_pending_activation),
 	UNIT_CASE(resume_keeps_completed_selection),
 	UNIT_CASE(restart_refuses_until_reboot),
 	UNIT_CASE(stage_waits_for_reboot),
+	UNIT_CASE(next_boot_view_ignores_obsolete_stage),
 	{}
 };
 

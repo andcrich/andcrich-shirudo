@@ -1193,7 +1193,8 @@ int image_config_state(__u8 root[32])
 
 int image_status(bool json)
 {
-	struct config_update_record record, staged;
+	struct config_update_record record;
+	struct config_update_target staged;
 	char buffer[768], root[65], next_root[65];
 	struct json_emit emit = {
 		.buf = buffer,
@@ -1206,13 +1207,13 @@ int image_status(bool json)
 	ret = config_update_read(&image.update, &record);
 	if (ret)
 		return ret;
-	ret = config_update_stage_read(&image.update, &staged);
-	if (ret && ret != -ENOENT)
+	ret = config_update_next_boot(&image.update, &record, &staged);
+	if (ret < 0)
 		return ret;
-	if (ret == -ENOENT)
-		next_root[0] = 0;
+	if (ret == 1)
+		hex_encode(staged.root_hash, 32, next_root);
 	else
-		hex_encode(staged.target.root_hash, 32, next_root);
+		next_root[0] = 0;
 	hex_encode(record.target.root_hash, 32, root);
 	ret = record.pending ? -EINPROGRESS : current_config();
 	if (!json) {

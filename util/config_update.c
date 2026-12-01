@@ -684,9 +684,9 @@ int config_update_stage(struct config_update *update,
 			      false);
 }
 
-int config_update_staged(struct config_update *update,
-			 const struct config_update_record *previous,
-			 __u32 reset, struct config_update_target *target)
+static int next_boot_target(struct config_update *update,
+			    const struct config_update_record *previous,
+			    struct config_update_target *target, const __u32 *reset)
 {
 	struct config_update_record staged = {};
 	int ret;
@@ -698,17 +698,31 @@ int config_update_staged(struct config_update *update,
 		return ret == -ENOENT ? 0 : ret;
 	if (staged.pending)
 		return -EBADMSG;
-	if (staged.reset_count == reset)
-		return 0;
-	if (same_target(&staged.target, &previous->target))
+	if ((reset && staged.reset_count == *reset) ||
+	    same_target(&staged.target, &previous->target))
 		return 0;
 	if (staged.sequence != previous->sequence ||
 	    !same_boot(&staged, previous)) {
-		pr_warn("image: ignoring staged config because the active selection changed");
+		if (reset)
+			pr_warn("image: ignoring staged config because the active selection changed");
 		return 0;
 	}
 	*target = staged.target;
 	return 1;
+}
+
+int config_update_next_boot(struct config_update *update,
+			    const struct config_update_record *previous,
+			    struct config_update_target *target)
+{
+	return next_boot_target(update, previous, target, NULL);
+}
+
+int config_update_staged(struct config_update *update,
+			 const struct config_update_record *previous,
+			 __u32 reset, struct config_update_target *target)
+{
+	return next_boot_target(update, previous, target, &reset);
 }
 
 static int complete_staged(struct config_update *update)
