@@ -336,6 +336,7 @@ int chain_init(const __u8 event[32],
 {
 	__u8 unwritten[TPM_NAME_LEN], written[TPM_NAME_LEN];
 	__u8 branch_written[32], branch_init[32], policy[32];
+	__u8 pcrs[TPM_PCR_COUNT][TPM_DIGEST_LEN] = {};
 	struct eventlog_init rec;
 	struct tpm_nv_info nv;
 	struct tpm *tpm = NULL;
@@ -423,12 +424,12 @@ int chain_init(const __u8 event[32],
 		pr_warn("tpm: register 0x%08x written this boot without a "
 			"record; rebinding it", NV_INDEX);
 
-	ret = tpm_pcr_read(tpm, CHAIN_PCR, info->pcr_before);
-	if (!ret)
-		ret = tpm_pcr_read(tpm, CHAIN_PHASE_PCR,
-				   info->phase_before);
+	ret = tpm_pcr_read_mask(tpm, CHAIN_PCR_MASK, pcrs);
 	if (ret)
 		goto out;
+	memcpy(info->pcr_before, pcrs[CHAIN_PCR], TPM_DIGEST_LEN);
+	memcpy(info->phase_before, pcrs[CHAIN_PHASE_PCR],
+	       TPM_DIGEST_LEN);
 	info->initrd = in_initrd();
 	ret = register_writer(tpm, info->writer_public);
 	if (ret)
