@@ -2,19 +2,14 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# Resolve the kernel pin and run the Linux guides on a prepared CI host.
-# Validate the Lima template on macOS.
+# Run the Linux guides on a prepared CI host. Validate the Lima template
+# on macOS.
 
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
 
 case "${1:-}" in
-kernel-run)
-	run_id=$(testing/vm/kernel-artifact.sh run-id)
-	printf 'Using kernel package run %s\n' "$run_id"
-	printf 'run_id=%s\n' "$run_id" >>"$GITHUB_OUTPUT"
-	;;
 run)
 	# shellcheck source=/dev/null
 	. build/vm-toolchain.env
@@ -28,7 +23,7 @@ validate-lima)
 	exec limactl validate --param "checkout=$PWD" infra/lima/shirudo.yaml
 	;;
 *)
-	printf 'usage: %s kernel-run|run|validate-lima\n' "$0" >&2
+	printf 'usage: %s run|validate-lima\n' "$0" >&2
 	exit 2
 	;;
 esac
