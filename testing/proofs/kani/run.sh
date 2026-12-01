@@ -35,10 +35,13 @@ positive_integer() {
 positive_integer KANI_MEM_KIB "$kani_mem_kib"
 positive_integer KANI_TIMEOUT "$kani_timeout"
 mkdir -p build/kani
+# A shard owns its plan files even when other shards share the checkout.
+run_dir=$(mktemp -d build/kani/run.XXXXXXXX)
+trap 'rm -rf "$run_dir"' EXIT
 # Proofs belong in kani.rs modules, where their module path is known.
 if find rust/src -name '*.rs' ! -name kani.rs -exec grep -lE '#\[kani::(proof|proof_for_contract)' {} + |
-    grep . >build/kani/unlisted-source.list; then
-    cat build/kani/unlisted-source.list >&2
+    grep . >"$run_dir/unlisted-source.list"; then
+    cat "$run_dir/unlisted-source.list" >&2
     echo 'kani: proof outside a kani.rs module' >&2
     exit 1
 fi
@@ -69,40 +72,42 @@ find rust/src -name kani.rs | while IFS= read -r source; do
             proof = 0; contract = ""; stubs = ""
         }
     ' "$source"
-done | sort >build/kani/source.names
-awk '{ print $1 }' build/kani/source.names | sort >build/kani/source.list
-awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list | sort >build/kani/declared.list
-if ! diff -u build/kani/source.list build/kani/declared.list; then
+done | sort >"$run_dir/source.names"
+awk '{ print $1 }' "$run_dir/source.names" | sort >"$run_dir/source.list"
+awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list | sort >"$run_dir/declared.list"
+if ! diff -u "$run_dir/source.list" "$run_dir/declared.list"; then
     echo 'kani: source harnesses differ from proofs.list' >&2
     exit 1
 fi
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/build/kani/target}
 if [ -n "${KANI_PROOFS:-}" ]; then
-    printf '%s\n' $KANI_PROOFS >build/kani/requested.list
+    printf '%s\n' $KANI_PROOFS >"$run_dir/requested.list"
 else
-    awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list >build/kani/requested.list
+    awk 'NF && $1 !~ /^#/ { print $1 }' testing/proofs/kani/proofs.list >"$run_dir/requested.list"
 fi
 awk -v shard="$shard" -v total="$total" \
     '((NR - 1) % total + 1) == shard { print }' \
-    build/kani/requested.list >build/kani/shard.list
+    "$run_dir/requested.list" >"$run_dir/shard.list"
 # A selected proof includes its contract proofs, even when they belong to
 # another CI shard. A failed prerequisite stops the run before its user.
-awk -f testing/proofs/kani/plan.awk build/kani/source.names \
-    testing/proofs/kani/proofs.list build/kani/shard.list >build/kani/plan.list
+awk -f testing/proofs/kani/plan.awk "$run_dir/source.names" \
+    testing/proofs/kani/proofs.list "$run_dir/shard.list" >"$run_dir/plan.list"
 ran=0
 while read -r proof mode proof_timeout; do
     duration=$kani_timeout
     [ "$proof_timeout" = - ] || duration=$proof_timeout
     positive_integer "timeout for $proof" "$duration"
-    full_name=$(awk -v name="$proof" '$1 == name { print $2 }' build/kani/source.names)
+    full_name=$(awk -v name="$proof" '$1 == name { print $2 }' "$run_dir/source.names")
     set -- -Z stubbing
     [ "$mode" != contract ] || set -- "$@" -Z function-contracts
     start=$(date +%s)
+    proof_log="$run_dir/$proof.log"
     # Limit each proof so it fits on a CI runner.
     if (cd rust && ulimit -v "$kani_mem_kib" &&
         timeout -k 15s "${duration}s" cargo kani "$@" \
             --default-unwind 16 --harness "$full_name" --exact) \
-            >"build/kani/$proof.log" 2>&1; then
+            >"$proof_log" 2>&1; then
+        cp "$proof_log" "build/kani/$proof.log"
         # Kani exits successfully when assertions hold even if a cover is
         # unsatisfiable or unreachable. Require every declared cover.
         if ! awk '
@@ -110,18 +115,19 @@ while read -r proof mode proof_timeout; do
                 if ($2 != $4) bad = 1
             }
             END { exit bad ? 1 : 0 }
-        ' "build/kani/$proof.log"; then
-            cat "build/kani/$proof.log"
+        ' "$proof_log"; then
+            cat "$proof_log"
             printf 'kani: %s has an unsatisfied cover\n' "$proof" >&2
             exit 1
         fi
         elapsed=$(($(date +%s) - start))
         printf 'kani: %s holds (%ss)\n' "$proof" "$elapsed"
     else
-        cat "build/kani/$proof.log"
+        cp "$proof_log" "build/kani/$proof.log"
+        cat "$proof_log"
         printf 'kani: %s failed\n' "$proof" >&2
         exit 1
     fi
     ran=$((ran + 1))
-done <build/kani/plan.list
+done <"$run_dir/plan.list"
 printf 'kani: %s harnesses hold in shard %s/%s\n' "$ran" "$shard" "$total"
