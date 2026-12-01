@@ -486,6 +486,13 @@ Packages, archives, and Beefiles
      - Checks brackets, blanks, item count, empty-array rejection,
        trailing bytes and exact errors against an independent cursor
        model. One and two items, ``-EINVAL`` and ``-E2BIG`` are reachable
+   * - ``bpm_beefile_array_raw_span``
+     - ``raw_array_element()`` of
+       :src:`rust/src/shirudo_build/bpm/beefile.rs`
+     - Every cursor of length 0 to 10, with the item limit reached or not
+     - Checks closing quotes, escapes, the borrowed quoted span, the
+       remaining cursor and errors against an independent escape-state
+       model. ``-ENAMETOOLONG`` is unreachable at this bound
    * - ``bpm_beefile_array_trailing_bytes``
      - ``parse_string_array()`` of
        :src:`rust/src/shirudo_build/bpm/beefile.rs`

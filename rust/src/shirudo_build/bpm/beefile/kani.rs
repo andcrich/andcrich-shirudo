@@ -2,13 +2,15 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::{
-    At, MAX_ENTRIES, MAX_POLICIES, MAX_RODATA, STRING_MAX, Spec, bare_key, fix_id_ok, header,
-    name_ok, parse_array_element, parse_string, parse_string_array, parse_string_array_with,
-    parse_value, strip_comment, table_slot, target_ok, trim,
+    At, MAX_ENTRIES, MAX_POLICIES, MAX_RODATA, MAX_VALUE, STRING_MAX, Spec, bare_key, fix_id_ok,
+    header, name_ok, parse_array_element, parse_string, parse_string_array,
+    parse_string_array_with, parse_value, raw_array_element, strip_comment, table_slot, target_ok,
+    trim,
 };
 use crate::errno::{E2BIG, EINVAL, ENAMETOOLONG};
 use crate::util::bpm_oci::package_name_ok;
 use crate::util::bpm_package::archive_rel_ok;
+use core::ffi::c_int;
 
 fn check_table_slot<const MAX: usize>() {
     let count: usize = kani::any();
@@ -618,6 +620,62 @@ fn bpm_beefile_array_value() {
             assert!(bytes.is_empty());
         }
         Err(err) => assert_eq!(expected, Err(err)),
+    }
+}
+
+// This model tracks an escaped byte explicitly, separately from the
+// parser's cursor that skips past a backslash pair.
+fn expected_raw_array_end(p: &[u8], limit_reached: bool) -> Result<usize, c_int> {
+    let Some(&quote) = p.first() else {
+        return Err(-EINVAL);
+    };
+    if quote != b'"' && quote != b'\'' {
+        return Err(-EINVAL);
+    }
+    let mut escaped = false;
+    let mut end = None;
+    for (i, &byte) in p.iter().enumerate().skip(1) {
+        if escaped {
+            escaped = false;
+        } else if quote == b'"' && byte == b'\\' {
+            escaped = true;
+        } else if byte == quote {
+            end = Some(i + 1);
+            break;
+        }
+    }
+    let Some(end) = end else {
+        return Err(-EINVAL);
+    };
+    if end >= MAX_VALUE {
+        return Err(-ENAMETOOLONG);
+    }
+    if limit_reached {
+        return Err(-E2BIG);
+    }
+    Ok(end)
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn bpm_beefile_array_raw_span() {
+    let bytes: [u8; 10] = kani::any();
+    let len: u8 = kani::any();
+    let limit_reached: bool = kani::any();
+    kani::assume(usize::from(len) <= bytes.len());
+    let input = &bytes[..usize::from(len)];
+    let expected = expected_raw_array_end(input, limit_reached);
+    let actual = raw_array_element(input, limit_reached);
+    kani::cover!(expected.is_ok());
+    kani::cover!(expected == Err(-E2BIG));
+    kani::cover!(expected == Err(-EINVAL));
+    match (actual, expected) {
+        (Ok((raw, tail)), Ok(end)) => {
+            assert_eq!(raw, &input[..end]);
+            assert_eq!(tail, &input[end..]);
+        }
+        (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+        _ => panic!("raw array span differs from escape-state model"),
     }
 }
 
