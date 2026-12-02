@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::testutil::TempDir;
+use crate::testutil::cert::{Signer, sign_detached, signer, signer_with_algorithm};
 
 fn digest(byte: u8) -> [u8; 32] {
     [byte; 32]
@@ -53,59 +54,9 @@ fn digest_der_refuses_what_is_not_a_certificate() {
     assert_eq!(digest_der(b"\x30\x03abc").err(), Some(-EINVAL));
 }
 
-/// A key and its self-signed certificate, which a vouch is signed with.
-struct Signer {
-    key: openssl::pkey::PKey<openssl::pkey::Private>,
-    cert: X509,
-    der: Vec<u8>,
-}
-
-/// A P-256 signer: the set takes any key libcrypto verifies a CMS
-/// signature with, and P-256 keys are quick to make.
-fn signer(name: &str) -> Signer {
-    use openssl::asn1::Asn1Time;
-    use openssl::ec::{EcGroup, EcKey};
-    use openssl::hash::MessageDigest;
-    use openssl::nid::Nid;
-    use openssl::pkey::PKey;
-    use openssl::x509::X509NameBuilder;
-
-    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
-    let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
-    let mut subject = X509NameBuilder::new().unwrap();
-    subject.append_entry_by_text("CN", name).unwrap();
-    let subject = subject.build();
-    let mut cert = X509::builder().unwrap();
-    cert.set_version(2).unwrap();
-    cert.set_subject_name(&subject).unwrap();
-    cert.set_issuer_name(&subject).unwrap();
-    cert.set_pubkey(&key).unwrap();
-    cert.set_not_before(&Asn1Time::days_from_now(0).unwrap())
-        .unwrap();
-    cert.set_not_after(&Asn1Time::days_from_now(1).unwrap())
-        .unwrap();
-    cert.sign(&key, MessageDigest::sha256()).unwrap();
-    let cert = cert.build();
-    let der = cert.to_der().unwrap();
-
-    Signer { key, cert, der }
-}
-
 /// `by`'s vouch for the certificate `der`.
 fn vouch(by: &Signer, der: &[u8]) -> Vec<u8> {
-    use openssl::cms::{CMSOptions, CmsContentInfo};
-
-    let payload = vouch_payload(der).unwrap();
-    CmsContentInfo::sign(
-        Some(&by.cert),
-        Some(&by.key),
-        None,
-        Some(&payload),
-        CMSOptions::BINARY | CMSOptions::DETACHED,
-    )
-    .unwrap()
-    .to_der()
-    .unwrap()
+    sign_detached(by, &vouch_payload(der).unwrap())
 }
 
 fn fingerprint(s: &Signer) -> [u8; 32] {
@@ -247,6 +198,31 @@ fn an_image_set_counts_vouches_of_the_revoked() {
 
     let alone = load_image_at(&dir.cpath("keys/cert.der"), None, true).unwrap();
     assert_eq!((alone.len(), alone.n_revoked()), (1, 0));
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
+fn image_set_refuses_non_mldsa87_primary_and_vouched_members() {
+    for algorithm in ["EC", "ML-DSA-65"] {
+        let other = signer_with_algorithm(algorithm, algorithm);
+        let dir = keys_dir(&other);
+
+        assert_eq!(
+            load_image_at(&dir.cpath("keys/cert.der"), None, true).err(),
+            Some(-EKEYREJECTED)
+        );
+        assert_eq!(load(&dir.cpath("keys"), None, false).unwrap().len(), 1);
+
+        let primary = signer("primary");
+        let dir = keys_dir(&primary);
+        trust(&dir, "other", &other, Some(&primary));
+        let host_set = load(&dir.cpath("keys"), None, true).unwrap();
+        assert_eq!((host_set.len(), host_set.n_unvouched()), (1, 1));
+        let keys = File::open(dir.join("keys")).unwrap();
+        let image_set =
+            load_image_at(&dir.cpath("keys/cert.der"), Some(keys.as_fd()), true).unwrap();
+        assert_eq!((image_set.len(), image_set.n_unvouched()), (1, 1));
+    }
 }
 
 #[test]

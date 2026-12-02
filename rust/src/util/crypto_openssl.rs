@@ -388,6 +388,11 @@ pub(crate) fn cert_is_mldsa87(cert: &Cert) -> bool {
     cert.imp.as_deref().is_some_and(x509_is_mldsa87)
 }
 
+/// Whether the DER holds an ML-DSA-87 certificate.
+pub(crate) fn cert_der_is_mldsa87(der: &[u8]) -> bool {
+    x509_from_der(der).is_ok_and(|cert| x509_is_mldsa87(&cert))
+}
+
 /// The certificate in `der` into `cert`: 0 or -EINVAL.
 ///
 /// # Safety
@@ -760,9 +765,8 @@ pub(crate) fn cms_check_signers(signature: &[u8]) -> c_int {
 }
 
 /// Whether `signature` is a detached CMS signature of `payload` by the
-/// cert. The algorithm comes from the SignerInfo, so an ML-DSA
-/// signature, with signedAttrs and SHA-512 or bare on OpenSSL 4, and an
-/// RSA one verify through one call; ML-DSA needs libcrypto >= 3.5.
+/// ML-DSA-87 certificate. OpenSSL 3 uses signed attributes and SHA-512;
+/// OpenSSL 4 signs the content directly.
 pub(crate) fn verify_detached(payload: &[u8], signature: &[u8], cert: &Cert) -> c_int {
     let Some(x509) = cert.imp.as_deref() else {
         return -EINVAL;
@@ -775,6 +779,9 @@ pub(crate) fn verify_detached(payload: &[u8], signature: &[u8], cert: &Cert) -> 
 pub(crate) fn verify_detached_x509(payload: &[u8], signature: &[u8], x509: &X509Ref) -> c_int {
     if payload.len() > c_int::MAX as usize || signature.len() > c_int::MAX as usize {
         return -EINVAL;
+    }
+    if !x509_is_mldsa87(x509) {
+        return -EKEYREJECTED;
     }
     let verified = (|| -> Result<(), ErrorStack> {
         let mut store = X509StoreBuilder::new()?;

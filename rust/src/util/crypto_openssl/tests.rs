@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::*;
+use crate::testutil::cert::{sign_detached, signer_with_algorithm};
 
 #[test]
 fn sha256_matches_fips_180_vector() {
@@ -48,6 +49,34 @@ fn signers_need_a_complete_envelope() {
     assert_eq!(cms_check_signers(&signature), -EBADMSG);
     let signed_by = cms_signed_by(&signature, &cert);
     assert_eq!(signed_by, -EINVAL);
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
+fn only_mldsa87_certificates_verify_detached_cms() {
+    assert!(!cert_is_mldsa87(&Cert::new()));
+    assert!(!cert_der_is_mldsa87(b"bad certificate"));
+
+    for algorithm in ["EC", "ML-DSA-65", "ML-DSA-87"] {
+        let signer = signer_with_algorithm(algorithm, algorithm);
+        let mut cert = Cert::new();
+        assert_eq!(cert_read_memory(&signer.der, &mut cert), 0);
+        let signature = sign_detached(&signer, b"index");
+
+        assert_eq!(cms_signed_by(&signature, &cert), 1);
+        assert_eq!(cert_is_mldsa87(&cert), algorithm == "ML-DSA-87");
+        assert_eq!(cert_der_is_mldsa87(&signer.der), algorithm == "ML-DSA-87");
+        if algorithm == "ML-DSA-87" {
+            assert_eq!(verify_detached(b"index", &signature, &cert), 0);
+            assert_eq!(verify_detached(b"other", &signature, &cert), -EINVAL);
+        } else {
+            assert_eq!(verify_detached(b"index", &signature, &cert), -EKEYREJECTED);
+            assert_eq!(
+                verify_detached_x509(b"index", &signature, &signer.cert),
+                -EKEYREJECTED
+            );
+        }
+    }
 }
 
 #[test]

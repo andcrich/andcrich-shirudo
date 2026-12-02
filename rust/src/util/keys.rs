@@ -19,7 +19,9 @@ use openssl::x509::X509;
 use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ENOKEY, ENOMEM, text};
 use crate::sys::libc::{F_OK, O_DIRECTORY, O_RDONLY, PATH_MAX, S_IFMT, S_IFREG, access, faccessat};
 use crate::text::name_has_suffix;
-use crate::util::crypto_openssl::{self, pubkey_digest, verify_detached_x509, x509_from_der};
+use crate::util::crypto_openssl::{
+    self, cert_der_is_mldsa87, pubkey_digest, verify_detached_x509, x509_from_der,
+};
 use crate::util::hex::encode;
 use crate::util::image_config;
 use crate::util::io::{dir_names, dir_names_at, open_beneath, open_trusted, read_whole, stat_fd};
@@ -208,10 +210,13 @@ pub(crate) fn cert_x509(c: &TrustedCert) -> Result<X509, c_int> {
 
 /// The digests of the certificate at `path`, its bytes kept for the
 /// set.
-fn take_file(path: &CStr) -> Result<CertDigests, c_int> {
+fn take_file(path: &CStr, require_mldsa87: bool) -> Result<CertDigests, c_int> {
     let der = read_der(path)?;
     let digests = digest_der(&der)?;
 
+    if require_mldsa87 && !cert_der_is_mldsa87(&der) {
+        return Err(-EKEYREJECTED);
+    }
     der_keep(&digests.sha256, &der)?;
     Ok(digests)
 }
@@ -465,6 +470,9 @@ fn admit_vouched(
                 c.done = true;
                 continue;
             }
+            if !cert_der_is_mldsa87(&c.der) {
+                continue;
+            }
             let Ok(sig) = read_vouch(c, trusted) else {
                 continue;
             };
@@ -571,7 +579,7 @@ fn load_set(
             default_revoked.as_c_str()
         }
     };
-    let digests = take_file(primary)?;
+    let digests = take_file(primary, false)?;
 
     if !is_revoked(revoked_dir, &digests.fingerprint) {
         set.add(primary.to_bytes(), &digests, None, None)?;
@@ -597,7 +605,7 @@ pub(crate) fn load_image_at(
     with_trusted: bool,
 ) -> Result<TrustedSet, c_int> {
     let mut set = TrustedSet::default();
-    let digests = take_file(primary)?;
+    let digests = take_file(primary, true)?;
 
     set.add(primary.to_bytes(), &digests, None, None)?;
     let Some(keys) = keys else {

@@ -5,6 +5,8 @@
 //! of testing/ in the tree, and a lock for a test that changes what every
 //! thread of the process sees.
 
+pub(crate) mod cert;
+
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
