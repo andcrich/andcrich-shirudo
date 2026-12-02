@@ -10,7 +10,11 @@
 kernel/build-kernel.sh --config-only   # patches and .config only
 kernel/build-kernel.sh --llvm 23       # as CI builds, host arch
 kernel/build-kernel.sh --llvm 23 --arch arm64
+kernel/build-kernel.sh --llvm 23 --profile full --arch riscv64
 ```
+
+`--profile ci`, the default, builds the test kernel and `--profile full`
+the production kernel ([production.md](production.md)).
 
 - Install what `.github/scripts/build-test-kernel.sh` lists, or ask the
   user to; never run that script on a host. The script checks for its
@@ -21,27 +25,36 @@ kernel/build-kernel.sh --llvm 23 --arch arm64
   `llvm-config`.
 - Every run applies every patch, `--config-only` included. No option
   skips or selects one, and a patch that touches one architecture's
-  files is applied on the others too. Only x86-64 and arm64 build.
-- The configuration is `allnoconfig`, the common and architecture
-  fragments, `olddefconfig`. Then every symbol a fragment sets is
-  checked against the result, and `CONFIG_LSM="bpf"` and
-  `CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS=y` whatever the fragments
-  say. A symbol whose dependencies are missing ends unset and fails the
-  check; a `lint:` line names one the tree does not have. Each group of
-  options carries a comment saying why the test kernel needs it.
+  files is applied on the others too. The test kernel builds for x86-64
+  and arm64, the production kernel for riscv64 too.
+- The test kernel's configuration is `allnoconfig`, the common and
+  architecture fragments, `olddefconfig`. The production kernel's is
+  the architecture's `defconfig`, its fragments, `blacklist.conf`,
+  `olddefconfig`. Then every symbol a fragment sets is checked against
+  the result, every blacklist entry is checked off, and
+  `CONFIG_LSM="bpf"` and `CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS=y`
+  whatever the fragments say. A symbol whose dependencies are missing
+  ends unset and fails the check, unless it is one of the production
+  kernel's `ALLOW_DROP`; a `lint:` line names one the tree does not
+  have. Each group of options carries a comment saying why the kernel
+  needs it.
 - Under `build/test-kernel/`, or the directory `-o` names:
   - `src/`, the bpf-next checkout with the patches as commits. Never
     edit it: every run checks out the pin there again, and an edit that
     does not conflict is built in silently.
   - `obj-<arch>/`, the object tree with `.config`, `merge.log` and the
-    module signing key, which stays there.
-  - `kernel-<arch>.config`, the verified configuration.
-  - `pkgs/<arch>/<release>-<stamp>/`, the packages, `config-<release>`,
+    module signing key, which stays there; `obj-<arch>-full/` for the
+    production kernel.
+  - `kernel-<arch>.config`, the verified configuration;
+    `kernel-<arch>-full.config` for the production kernel.
+  - `pkgs/<arch>/<release>-<stamp>/`, or `pkgs/<arch>-full/...` for the
+    production kernel, the packages, `config-<release>`,
     `System.map-<release>`, `vmlinux-<release>.btf`, the module signing
     certificate, `BUILD-INFO` and `SHA256SUMS`.
   - `kernel-ci-source.tar.zst`, the patched source with
     `kernel/`.
-- An arm64 build on an x86-64 host has no headers package.
+- A build for an architecture other than the host's has no headers
+  package.
 
 ## Stage a build for the VM
 

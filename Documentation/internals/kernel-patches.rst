@@ -9,8 +9,8 @@ Carried kernel patches
 ======================
 
 The kernel changes shirudo needs. :src:`kernel/patches/` carries
-these changes for the test suite. A production kernel needs the same
-changes.
+these changes for the test kernel and the production kernel, and a
+kernel built elsewhere needs the same changes.
 
 Summary
 -------
@@ -60,13 +60,15 @@ which bpf-next and the bpf fixes tree for 7.4 contain and which the
 tree does not carry; :doc:`/operate/plan/system-requirements` says
 why.
 
-How the test kernel includes them
----------------------------------
+How the kernels include them
+----------------------------
 
 :src:`kernel/build-kernel.sh` applies the patches to the pinned
 bpf-next commit and builds the kernel package with the configuration in
-:src:`kernel/`. CI checks the BTF ABI and LSM hooks before it
-stages the image for the test VM.
+:src:`kernel/`: the test VM's profile by default, the production
+profile with ``--profile full``. Both profiles apply every patch on every
+architecture. CI checks the BTF ABI and LSM hooks of the test kernel
+before it stages the image for the test VM.
 
 TPM command LSM hook
 --------------------

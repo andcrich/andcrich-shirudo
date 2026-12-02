@@ -51,6 +51,7 @@ git grep -n -e '<hook>' -e '<NNNN>' -e 'carried patch' -e '<12-hex pin>' \
 | File | What it holds |
 |---|---|
 | `kernel/kernel-ci.conf`, `kernel-ci.<arch>.conf` | The option, under a comment that says why the test kernel needs it |
+| `kernel/kernel.conf`, `kernel.<arch>.conf`, `blacklist.conf` | The production kernel's option or blacklist entry, under its justification ([production.md](production.md)) |
 | `Documentation/operate/plan/system-requirements.rst` | "Kernel configuration" for an option shirudo needs, with the pre-flight check that finds it missing; "Attach points for upatches" for one an attach kind needs |
 | `Documentation/operate/plan/hardening.rst` | An option the trust model assumes beyond the requirements |
 
