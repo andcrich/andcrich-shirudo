@@ -79,8 +79,8 @@ compiler inlined. `pitfalls.rst` explains each.
 ## 5. Check
 
 ```sh
-.github/scripts/check-coccinelle.sh bpf_cas_unchecked bpf_check_then_insert \
-	bpf_map_rmw bpf_map_use_after_delete bpf_publish bpf_user_double_fetch
+make coccinelle COCCI_RULES="bpf_cas_unchecked bpf_check_then_insert \
+	bpf_map_rmw bpf_map_use_after_delete bpf_publish bpf_user_double_fetch"
 ```
 
 The `bpf-coccinelle` skill shows how to run them on files the tree does

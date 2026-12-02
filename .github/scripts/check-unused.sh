@@ -19,7 +19,7 @@ cd "$(git rev-parse --show-toplevel)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The C the project writes, as check-coccinelle.sh takes it.
+# The C the project writes, as testing/coccinelle/check-coccinelle.sh takes it.
 git ls-files -- '*.c' '*.h' ':(exclude)vendor/' ':(exclude)*vmlinux.h' \
 	':(exclude)*_generated.h' >"$work/files"
 # Where an extern function is a definition to account for: not the BPF

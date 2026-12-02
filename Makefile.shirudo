@@ -1204,6 +1204,10 @@ sparse:
 		     "$$f" || exit 1; \
 	done
 
+.PHONY: coccinelle
+coccinelle:
+	$(Q)testing/coccinelle/check-coccinelle.sh $(COCCI_RULES)
+
 # ----- fuzzing ----------------------------------------------------
 
 # libFuzzer targets for the parsers of input from outside the host, built

@@ -511,10 +511,11 @@ the commit at ``HEAD`` alone without them.
        between host order and ``__le32`` or ``__be32`` without
        ``cpu_to_le32()``, ``le32_to_cpu()`` or their kin from
        ``<shirudo/byteorder.h>``. Takes no range.
-   * - ``check-coccinelle.sh [<rule>...]``
+   * - ``make coccinelle [COCCI_RULES="<rule>..."]``
      - Every semantic patch in :src:`testing/coccinelle/`, or the rules
        named, over the C the project writes, failing on any match with
-       its file, line, rule and message. Takes no range; see
+       its file, line, rule and message. Set ``COCCI_RULES`` to select
+       rules. Takes no range; see
        `Coccinelle rules`_.
    * - ``build-commits.sh <range>``
      - Builds every commit on its own: ``make``, ``make
@@ -595,7 +596,7 @@ Before you send a change, run what CI runs on a pull request:
       $ .github/scripts/check-spdx.sh
       $ .github/scripts/check-unused.sh
       $ .github/scripts/check-sparse.sh
-      $ .github/scripts/check-coccinelle.sh
+      $ make coccinelle
       $ .github/scripts/build-commits.sh origin/main..HEAD
 
 2. Run clang's static analyzer, in a throwaway container with
@@ -624,8 +625,10 @@ Coccinelle rules
 ----------------
 
 Each semantic patch in :src:`testing/coccinelle/` describes a pattern
-the tree is kept free of, and ``check-coccinelle.sh`` fails on any
-match, in the ``Coccinelle`` job of the ``Lint`` workflow. The rules
+the tree is kept free of, and ``make coccinelle`` fails on any match,
+in the ``Coccinelle`` job of the ``Lint`` workflow. The workflow calls
+:src:`.github/scripts/check-coccinelle.sh`, which invokes the Make target.
+The target runs :src:`testing/coccinelle/check-coccinelle.sh`. The rules
 cover the C the project writes, as ``check-style.sh`` takes it: not the
 vendored libbpf, the BTF dumps or the generated headers. A rule that
 can rewrite what it finds does so with ``-D patch``:
@@ -863,7 +866,8 @@ tetragon. Give it a header that says why the pattern is refused, fix the
 tree in the commits before it, and add it to the table. A rule exists
 only to run in CI. Where the tree gives it no match, add a case of what
 it refuses to ``t0006-check-coccinelle``, which shows that it matches.
-``check-coccinelle.sh`` runs a rule without the headers a file includes,
+``testing/coccinelle/check-coccinelle.sh`` runs a rule without the headers
+a file includes,
 which keeps it fast but leaves the types they declare unknown. A rule
 that needs them, as ``sizeof_ptr`` needs the type of a struct member,
 names its include options on a ``#spatch`` line. A rule whose search can

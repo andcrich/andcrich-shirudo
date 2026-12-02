@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# t0006 -- .github/scripts/check-coccinelle.sh: a rule that matches fails the
-# check with file, line, rule and message, one that does not passes it,
+# t0006 -- testing/coccinelle/check-coccinelle.sh, called by make coccinelle:
+# a rule that matches fails the check with file, line, rule and message,
+# one that does not passes it,
 # a rule that can rewrite does with -D patch, a rule reads the headers
 # its #spatch line asks for, on a throwaway repository, each rule taken
 # from CERT C, each BPF hazard rule, each scrub rule, dead_store and the
@@ -24,7 +25,7 @@ cd "$(dirname "$0")/.."
 command -v git >/dev/null 2>&1 || test_skip_all "git not installed"
 command -v spatch >/dev/null 2>&1 || test_skip_all "spatch not installed"
 ROOT=$(cd .. && pwd)
-S=$ROOT/.github/scripts/check-coccinelle.sh
+S=$ROOT/testing/coccinelle/check-coccinelle.sh
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 

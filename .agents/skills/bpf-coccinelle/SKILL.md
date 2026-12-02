@@ -1,12 +1,12 @@
 ---
 name: bpf-coccinelle
-description: Checks upatch BPF code with shirudo's Coccinelle rules for concurrency hazards, runs them on one file or package outside the tree, reads a match, and adds a rule for a pattern worth refusing for good. Use while writing or reviewing a upatch's BPF C, when check-coccinelle.sh reports a bpf_ rule, or when a hazard keeps coming back and should get a rule.
+description: Checks upatch BPF code with shirudo's Coccinelle rules for concurrency hazards, runs them on one file or package outside the tree, reads a match, and adds a rule for a pattern worth refusing for good. Use while writing or reviewing a upatch's BPF C, when make coccinelle reports a bpf_ rule, or when a hazard keeps coming back and should get a rule.
 ---
 
 # Coccinelle for upatch BPF code
 
 The rules live in `testing/coccinelle/`, each a pattern the tree is kept
-free of; `.github/scripts/check-coccinelle.sh` runs them over every
+free of; `make coccinelle` runs them over every
 tracked C file and CI fails on a match. The six `bpf_` rules catch the
 hazards of `Documentation/upatches/write/memory-consistency/hazards.rst`
 that one function shows:
@@ -25,8 +25,8 @@ that one function shows:
 On the tree, from the checkout root, by rule name:
 
 ```sh
-.github/scripts/check-coccinelle.sh bpf_map_rmw bpf_check_then_insert \
-	bpf_cas_unchecked bpf_publish bpf_user_double_fetch bpf_map_use_after_delete
+make coccinelle COCCI_RULES="bpf_map_rmw bpf_check_then_insert \
+	bpf_cas_unchecked bpf_publish bpf_user_double_fetch bpf_map_use_after_delete"
 ```
 
 On a file the tree does not track, such as a upatch under development,
@@ -98,6 +98,6 @@ branch; read GPL-only collections for ideas, never copy them. Then:
   expression and statement branches cannot be mixed.
 - Give each form the rule reports a sample: a branch that never matches
   passes every run of the tree unnoticed.
-- Run it on the tree with `check-coccinelle.sh <rule>` and on its sample
+- Run it on the tree with `make coccinelle COCCI_RULES=<rule>` and on its sample
   with `make -C testing ci-checks`, and name the rule in
   `hazards.rst` where its hazard is described.
