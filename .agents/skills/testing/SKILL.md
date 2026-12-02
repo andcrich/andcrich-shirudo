@@ -75,8 +75,10 @@ parser of input from outside the host gets a target in `testing/fuzz/`.
   skip can hide a failure. Find them with
   `grep -nE '^not ok|runtime error:|ERROR: AddressSanitizer|# SKIP'`.
   t7005 and t7006 skip when `bpm build` fails,
-  so a sanitizer abort in `shirudo-build` reads as a skip there, and
-  t3004 skips when the arena serializer does not build.
+  so a sanitizer abort in `shirudo-build` reads as a skip there.
+  shirudo needs BPF arenas, so t3004 fails when the arena serializer
+  does not build, a `vmlinux.h` without `BPF_MAP_TYPE_ARENA` included,
+  and prints the build output.
 - A family's target tests print only `[test-vm] result: PASS` or
   `FAIL`. Their TAP output is in
   `build/test-vm/vms/<name>/result/guest.log`, the exit status in
