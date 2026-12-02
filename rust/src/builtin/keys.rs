@@ -30,8 +30,8 @@ use crate::sys::openssl::{EVP_PKEY_get_base_id, X509_NAME_oneline};
 use crate::text::{cstr, name_has_suffix};
 use crate::util::chain;
 use crate::util::crypto_openssl::{
-    Cert, cert_key_algorithm, cert_read_der, complain_stack, key_type_name, openssl_complain,
-    sha256, utc, x509_from_der_bio,
+    Cert, cert_is_mldsa87, cert_key_algorithm, cert_read_der, complain_stack, key_type_name,
+    openssl_complain, sha256, utc, x509_from_der_bio,
 };
 use crate::util::eventlog;
 use crate::util::format::fputs_sanitized;
@@ -706,9 +706,9 @@ fn check_cert_algorithm(der: &[u8], what: &[u8]) -> c_int {
         error(&[b"keys add: ", what, b" is not a certificate"]);
         return ret;
     }
-    // SAFETY: the certificate and room for its algorithm's name.
-    let ret = unsafe { cert_key_algorithm(&cert, name.as_mut_ptr().cast(), name.len()) };
-    if ret != 0 || cstr(&name) != b"ML-DSA-87" {
+    if !cert_is_mldsa87(&cert) {
+        // SAFETY: the certificate and room for its algorithm's name.
+        let ret = unsafe { cert_key_algorithm(&cert, name.as_mut_ptr().cast(), name.len()) };
         let what_alg: &[u8] = if ret != 0 {
             b"of an unknown algorithm"
         } else {

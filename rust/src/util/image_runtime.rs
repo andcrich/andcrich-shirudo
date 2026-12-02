@@ -42,7 +42,7 @@ use crate::util::config_update::{
     BootIdentity, ConfigUpdate, ConfigUpdateOps, ConfigUpdateRecord, ConfigUpdateTarget,
 };
 use crate::util::crypto_openssl::{
-    key_algorithm, pubkey_digest, verify_detached_x509, x509_from_der,
+    pubkey_digest, verify_detached_x509, x509_from_der, x509_is_mldsa87,
 };
 use crate::util::dm_verity::{self, DmVerity, minor};
 use crate::util::hex;
@@ -259,7 +259,7 @@ fn read_config_certificate(s: &mut State, index: usize, device: u64) -> c_int {
     drop(fd);
     let cert = der.and_then(|der| {
         let x509 = x509_from_der(&der)?;
-        if key_algorithm(&x509, 32)?.as_bytes() != b"ML-DSA-87" {
+        if !x509_is_mldsa87(&x509) {
             return Err(-EKEYREJECTED);
         }
         let fingerprint = pubkey_digest(&x509)?;

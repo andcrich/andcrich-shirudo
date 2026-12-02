@@ -29,7 +29,7 @@ use openssl::error::ErrorStack;
 use openssl::hash::{Hasher, MessageDigest, hash};
 use openssl::md::Md;
 use openssl::nid::Nid;
-use openssl::pkey::{PKey, PKeyRef, Public};
+use openssl::pkey::{KeyType, PKey, PKeyRef, Public};
 use openssl::pkey_ctx::PkeyCtx;
 use openssl::rsa::{Padding, Rsa};
 use openssl::sign::Signer;
@@ -375,6 +375,17 @@ pub(crate) fn key_algorithm(x509: &X509Ref, room: usize) -> Result<CString, c_in
         return Err(-ENAMETOOLONG);
     }
     Ok(name)
+}
+
+/// Whether the certificate has an ML-DSA-87 public key.
+pub(crate) fn x509_is_mldsa87(x509: &X509Ref) -> bool {
+    x509.public_key()
+        .is_ok_and(|key| key.is_a(KeyType::ML_DSA_87))
+}
+
+/// Whether the parsed certificate has an ML-DSA-87 public key.
+pub(crate) fn cert_is_mldsa87(cert: &Cert) -> bool {
+    cert.imp.as_deref().is_some_and(x509_is_mldsa87)
 }
 
 /// The certificate in `der` into `cert`: 0 or -EINVAL.

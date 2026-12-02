@@ -20,7 +20,7 @@ use super::{KeyFiles, error, hex, print, strerr};
 use crate::errno::{EBADF, EINTR, EINVAL, EIO, EKEYREJECTED, ENOENT};
 use crate::sys::libc::{F_SETFD, O_NOFOLLOW, O_NONBLOCK, fcntl, pread};
 use crate::util::config_image::{self, ConfigImageOpen};
-use crate::util::crypto_openssl::{cert_key_algorithm, cms_signed_by, verify_detached};
+use crate::util::crypto_openssl::{cert_is_mldsa87, cms_signed_by, verify_detached};
 use crate::util::help::{Help, HelpSection, is_help, print_help};
 use crate::util::hex::is_lower_hex;
 use crate::util::io;
@@ -124,13 +124,7 @@ fn verify_root_signature(
     cert: &super::Certificate,
 ) -> Result<(), c_int> {
     let cert = cert.as_cert();
-    let mut alg = [0u8; 32];
-    // SAFETY: cert is live and alg has the stated writable capacity.
-    let ret = unsafe { cert_key_algorithm(cert, alg.as_mut_ptr().cast(), alg.len()) };
-    if ret != 0 {
-        return Err(ret);
-    }
-    if crate::text::cstr(&alg) != b"ML-DSA-87" {
+    if !cert_is_mldsa87(cert) {
         return Err(-EKEYREJECTED);
     }
     if cms_signed_by(signature, cert) != 1 {

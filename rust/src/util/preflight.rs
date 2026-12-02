@@ -17,7 +17,7 @@ use crate::sys::libc::{
 };
 use crate::text::{cstr, decimal, strscpy, strsprintf};
 use crate::util::config::{self, Scrubbed};
-use crate::util::crypto_openssl::key_algorithm;
+use crate::util::crypto_openssl::{key_algorithm, x509_is_mldsa87};
 use crate::util::initrd;
 use crate::util::kernel_abi;
 use crate::util::kernel_btf;
@@ -329,20 +329,19 @@ fn check_cert_algorithm(r: &mut PreflightResult) {
             r.fail(i, &[path, b": cannot parse"]);
             return;
         };
-        let Ok(name) = key_algorithm(&x509, ALGORITHM_NAME_ROOM) else {
-            r.fail(i, &[path, b": cannot determine public-key algorithm"]);
-            return;
-        };
-        if name.to_bytes() != b"ML-DSA-87" {
-            r.fail(
-                i,
-                &[
-                    path,
-                    b" is ",
-                    name.to_bytes(),
-                    b"; shirudo accepts only ML-DSA-87 certificates (re-key with shirudo genkey)",
-                ],
-            );
+        if !x509_is_mldsa87(&x509) {
+            match key_algorithm(&x509, ALGORITHM_NAME_ROOM) {
+                Ok(name) => r.fail(
+                    i,
+                    &[
+                        path,
+                        b" is ",
+                        name.to_bytes(),
+                        b"; shirudo accepts only ML-DSA-87 certificates (re-key with shirudo genkey)",
+                    ],
+                ),
+                Err(_) => r.fail(i, &[path, b": cannot determine public-key algorithm"]),
+            }
             return;
         }
     }
