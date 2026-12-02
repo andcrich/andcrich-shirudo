@@ -28,6 +28,7 @@
 #define PR_SET_MM_MAP		14
 
 #include <shirudo/enforcement.h>
+#include <shirudo/permission.h>
 
 #include "identity.h"
 #include "integrity.h"
@@ -37,12 +38,20 @@
 #define TASK_TRUSTED	1
 #define TASK_BOOTSTRAP	2
 
+/*
+ * permissions are what a labelled program on a program image holds, and
+ * image_diskseq names that image; a task with runtime authority has none.
+ */
 struct task_authority {
 	__u8	trusted;
 	__u8	candidate_valid;
 	__u8	candidate_trusted;
 	__u8	revoked;
 	__u32	pad2;
+	__u64	permissions;
+	__u64	candidate_permissions;
+	__u64	image_diskseq;
+	__u64	candidate_image_diskseq;
 };
 
 struct {
@@ -73,6 +82,15 @@ static __always_inline bool shirudo_marked(struct task_struct *task)
 
 	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL, 0);
 	return authority && authority->trusted;
+}
+
+/* What a task may do rests on its memory, with authority or a permission. */
+static __always_inline bool shirudo_protected(struct task_struct *task)
+{
+	struct task_authority *authority;
+
+	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL, 0);
+	return authority && (authority->trusted || authority->permissions);
 }
 
 #endif /* SHIRUDO_LSM_H */

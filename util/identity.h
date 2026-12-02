@@ -46,21 +46,25 @@ struct identity {
 
 #define DEVICE_RUNTIME	1
 #define DEVICE_CONFIG	2
+#define DEVICE_PROGRAM	3
 
 struct device_authority {
 	__u32	dev;
 	__u32	kind;
 	__u8		root[32];
 	__u64	diskseq;
+	__u64	allow;
 };
 
-/* Task storage for one config mapping preparation. */
+/* Task storage for the preparation of one config or program mapping. */
 struct expected_root {
 	__u8	root[32];
 	__u32 valid;
+	__u32 kind;
+	__u64 allow;
 };
 
-BUILD_BUG_ON(sizeof(struct expected_root) != 36);
+BUILD_BUG_ON(sizeof(struct expected_root) != 48);
 
 struct task_authority {
 	__u8	trusted;
@@ -68,6 +72,10 @@ struct task_authority {
 	__u8	candidate_trusted;
 	__u8	revoked;
 	__u32	pad2;
+	__u64	permissions;
+	__u64	candidate_permissions;
+	__u64	image_diskseq;
+	__u64	candidate_image_diskseq;
 };
 
 struct task_policy {
@@ -75,8 +83,8 @@ struct task_policy {
 	__u64	candidate;
 };
 
-BUILD_BUG_ON(sizeof(struct device_authority) != 48);
-BUILD_BUG_ON(sizeof(struct task_authority) != 8);
+BUILD_BUG_ON(sizeof(struct device_authority) != 56);
+BUILD_BUG_ON(sizeof(struct task_authority) != 40);
 BUILD_BUG_ON(sizeof(struct identity) != 664);
 BUILD_BUG_ON(sizeof(struct task_policy) != 16);
 

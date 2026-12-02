@@ -190,7 +190,9 @@ one usually still compiles and passes tests.
   signatures through its dm-verity trust path; runtime acceptance requires
   the exact UKI root. A strict read-only mapping is read completely before
   parsing contents or extending the activation PCR. Config signatures cover
-  exactly the 64 lowercase ASCII root bytes and never authorize executables.
+  exactly the 64 lowercase ASCII root bytes and give no executable authority:
+  a config can only name the program images whose labelled programs get the
+  permissions the runtime image allows them.
   Do not add a target shell-out or a custom userspace verity hash-tree
   implementation.
 - **Operator code does not ship to targets.** Signing (`util/sign.c`)
@@ -277,7 +279,9 @@ one usually still compiles and passes tests.
   the pending initrd event. Missing images or settings are errors. No mode
   selector, executable inode identity or unsealed fallback may be added.
 - **Seal labels mark targets, not caller authority.** Only successful exec
-  from the authenticated runtime grants the committed task mark. Fork inherits
+  from the authenticated runtime grants the committed task mark. The allow
+  label of a program on a recorded program image gives no authority, only
+  the permissions the runtime image allows that image. Fork inherits
   it, successful exec re-evaluates it and failed exec preserves it. Writable
   state retains its seal xattrs; runtime and config files use dm-verity. Only
   an authorized caller may set or remove the exact seal xattr. Both rename

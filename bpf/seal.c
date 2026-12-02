@@ -48,7 +48,9 @@ int bpf_inode_init_xattr(struct xattr *xattrs, int *xattr_count__ctx_out,
 
 /*
  * Labels identify protected writable targets. Caller authority comes from
- * successful runtime exec, never from a label on the caller's binary.
+ * successful runtime exec, never from a label on the caller's binary. The
+ * allow label of a program on a program image gives no authority, only
+ * the permissions the runtime image allows that image.
  */
 static __always_inline int seal_caller(enum tamper_point point)
 {
@@ -195,9 +197,15 @@ void BPF_PROG(shirudo_seal_bprm_committed_creds,
 		return;
 	authority->trusted = authority->candidate_valid &&
 			     authority->candidate_trusted;
+	authority->permissions = authority->candidate_valid ?
+				 authority->candidate_permissions : 0;
+	authority->image_diskseq = authority->candidate_valid ?
+				   authority->candidate_image_diskseq : 0;
 	authority->revoked = 0;
 	authority->candidate_valid = 0;
 	authority->candidate_trusted = 0;
+	authority->candidate_permissions = 0;
+	authority->candidate_image_diskseq = 0;
 }
 
 SEC("lsm/task_alloc")
@@ -223,18 +231,24 @@ int BPF_PROG(shirudo_seal_task_alloc, struct task_struct *child,
 	}
 	parent_authority = bpf_task_storage_get(&shirudo_tasks, parent,
 						NULL, 0);
-	if (!parent_authority || !parent_authority->trusted)
+	if (!parent_authority ||
+	    (!parent_authority->trusted && !parent_authority->permissions))
 		return 0;
 	authority = bpf_task_storage_get(&shirudo_tasks, child, NULL,
 					 BPF_LOCAL_STORAGE_GET_F_CREATE);
 	if (!authority)
 		return -ENOMEM;
 	authority->trusted = parent_authority->trusted;
+	authority->permissions = parent_authority->permissions;
+	authority->image_diskseq = parent_authority->image_diskseq;
 	authority->revoked = parent_authority->revoked;
 	return 0;
 }
 
-/* Protect tasks marked by successful exec from the runtime image. */
+/*
+ * Protect tasks marked by successful exec from the runtime image or, with
+ * permissions, from a program image.
+ */
 SEC("lsm/perf_event_alloc")
 int BPF_PROG(shirudo_seal_perf_event_alloc,
 	     struct perf_event *event, int ret)
@@ -248,7 +262,7 @@ int BPF_PROG(shirudo_seal_perf_event_alloc,
 	if (!target)
 		return 0; /* CPU-wide events have no task target to inspect. */
 
-	if (shirudo_marked(target))
+	if (shirudo_protected(target))
 		return shirudo_tamper_deny(TAMPER_SEAL_PERF, -EACCES);
 
 	return 0;
@@ -266,7 +280,7 @@ int BPF_PROG(shirudo_seal_ptrace_access_check,
 {
 	if (ret)
 		return ret;
-	if (!shirudo_marked(child))
+	if (!shirudo_protected(child))
 		return 0;
 	if (mode & PTRACE_MODE_ATTACH)
 		return shirudo_tamper_deny(TAMPER_SEAL_PTRACE, -EACCES);
@@ -285,7 +299,7 @@ int BPF_PROG(shirudo_seal_mm_read_access, struct task_struct *task,
 {
 	if (ret)
 		return ret;
-	return shirudo_marked(task) ? -EACCES : 0;
+	return shirudo_protected(task) ? -EACCES : 0;
 }
 
 /*
@@ -744,10 +758,42 @@ int BPF_PROG(shirudo_seal_bprm_creds_for_exec, struct linux_binprm *bprm,
 #define LSM_UNSAFE_SHARE	1
 
 /*
- * shirudo grants authority only to a direct file on the verified runtime.
+ * What the allow label of a program asks for, cut to what the runtime
+ * image allows its program image, with that image's disk sequence. Nothing
+ * for a file anywhere else, whatever label it carries. A label that cannot
+ * be read is not taken for none.
+ */
+static __always_inline int program_permissions(struct linux_binprm *bprm,
+					       struct seal_scratch *scratch,
+					       __u64 *permissions,
+					       __u64 *diskseq)
+{
+	struct verity_device *device;
+	struct bpf_dynptr ldp;
+	__u64 label;
+	int len;
+
+	device = shirudo_inode_device(BPF_CORE_READ(bprm, file, f_inode));
+	if (!device || device->kind != DEVICE_PROGRAM)
+		return 0;
+	bpf_dynptr_from_mem(scratch->target, sizeof(label), 0, &ldp);
+	len = bpf_get_file_xattr(bprm->file, XATTR_ALLOW, &ldp);
+	if (len == -ENODATA || len == -EOPNOTSUPP)
+		return 0;
+	if (len != sizeof(label))
+		return -EACCES;
+	__builtin_memcpy(&label, scratch->target, sizeof(label));
+	*permissions = label & device->allow;
+	*diskseq = device->diskseq;
+	return 0;
+}
+
+/*
+ * shirudo grants authority only to a direct file on the verified runtime,
+ * and permissions only to a direct, labelled file on a program image.
  * Overlay copies cannot qualify. Ptrace or seccomp supplied before exec must
- * not control the new trusted process, nor a process that shares its root
- * and working directory, which exec does not unshare. A failed exec retains
+ * not control the new process, nor a process that shares its root and
+ * working directory, which exec does not unshare. A failed exec retains
  * the old mark.
  */
 SEC("lsm.s/bprm_check_security")
@@ -758,9 +804,10 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 	struct task_authority *authority;
 	struct seal_scratch *scratch;
 	struct task_policy *policy;
+	__u64 permissions = 0, diskseq = 0;
 	struct inode *real_inode;
 	struct bpf_dynptr tdp;
-	bool trusted;
+	bool direct, trusted;
 	__u64 value;
 	int len;
 
@@ -784,19 +831,30 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 		return -ENOMEM;
 	policy->candidate |= value;
 	real_inode = bpf_real_data_inode(bprm->file);
-	trusted = real_inode == BPF_CORE_READ(bprm, file, f_inode) &&
-		  shirudo_file_runtime(bprm->file);
-	if (trusted && BPF_CORE_READ(task, ptrace))
+	direct = real_inode == BPF_CORE_READ(bprm, file, f_inode);
+	trusted = direct && shirudo_file_runtime(bprm->file);
+	if (direct && !trusted) {
+		ret = program_permissions(bprm, scratch, &permissions,
+					  &diskseq);
+		if (ret)
+			return ret;
+	}
+	if ((trusted || permissions) && BPF_CORE_READ(task, ptrace))
 		return shirudo_tamper_deny(TAMPER_EXEC_TRACED, -EACCES);
-	if (trusted && (BPF_CORE_READ(bprm, unsafe) & LSM_UNSAFE_SHARE))
+	if ((trusted || permissions) &&
+	    (BPF_CORE_READ(bprm, unsafe) & LSM_UNSAFE_SHARE))
 		return shirudo_tamper_deny(TAMPER_EXEC_SHARED, -EACCES);
-	if (trusted && shirudo_task_has_seccomp(task))
+	if ((trusted || permissions) && shirudo_task_has_seccomp(task))
 		return -EACCES;
+	if (permissions)
+		bpf_bprm_opts_set(bprm, BPF_F_BPRM_SECUREEXEC);
 	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL,
 					 BPF_LOCAL_STORAGE_GET_F_CREATE);
 	if (!authority)
 		return -ENOMEM;
 	authority->candidate_trusted = trusted;
+	authority->candidate_permissions = permissions;
+	authority->candidate_image_diskseq = permissions ? diskseq : 0;
 	authority->candidate_valid = 1;
 	return 0;
 }
@@ -805,20 +863,53 @@ int BPF_PROG(shirudo_seal_bprm_check_security,
 #define PROT_EXEC	4
 #define VM_EXEC		4
 
-/* Executable mappings in a trusted process must come from its runtime image. */
+enum code_source {
+	CODE_ANY,
+	CODE_OWN,
+	CODE_FOREIGN,
+};
+
+/*
+ * Where file stands as code for the calling task: a task with authority
+ * runs its runtime image and one with permissions its program image, the
+ * rest is foreign to them. Every other task runs what it likes.
+ */
+static __always_inline enum code_source seal_code_source(const struct sb_id *id,
+							 struct file *file)
+{
+	struct task_authority *authority;
+
+	if (shirudo_bootstrap_task())
+		return CODE_ANY;
+	if (shirudo_task_is_self(id))
+		return shirudo_file_runtime(file) ? CODE_OWN : CODE_FOREIGN;
+	authority = shirudo_task_permissions();
+	if (!authority)
+		return CODE_ANY;
+	return shirudo_file_program(file, authority->image_diskseq) ?
+	       CODE_OWN : CODE_FOREIGN;
+}
+
+/*
+ * Executable mappings in a process with authority or permissions must come
+ * from its own image.
+ */
 SEC("lsm/mmap_file")
 int BPF_PROG(shirudo_seal_mmap_file, struct file *file,
 	     unsigned long reqprot, unsigned long prot,
 	     unsigned long flags, int ret)
 {
 	struct sb_id *id = shirudo_policy();
+	enum code_source source;
 
 	if (ret)
 		return ret;
-	if (!id || !shirudo_task_is_self(id) ||
-	    shirudo_bootstrap_task() || !(prot & PROT_EXEC))
+	if (!id || !(prot & PROT_EXEC))
 		return 0;
-	if ((prot & PROT_WRITE) || !shirudo_file_runtime(file))
+	source = seal_code_source(id, file);
+	if (source == CODE_ANY)
+		return 0;
+	if ((prot & PROT_WRITE) || source == CODE_FOREIGN)
 		return -EACCES;
 	return 0;
 }
@@ -829,20 +920,22 @@ int BPF_PROG(shirudo_seal_file_mprotect, struct vm_area_struct *vma,
 	     unsigned long reqprot, unsigned long prot, int ret)
 {
 	struct sb_id *id = shirudo_policy();
+	enum code_source source;
 	unsigned long old_flags;
 
 	if (ret)
 		return ret;
-	old_flags = BPF_CORE_READ(vma, vm_flags);
-	if (!id || !shirudo_task_is_self(id) ||
-	    shirudo_bootstrap_task())
+	if (!id)
 		return 0;
+	source = seal_code_source(id, BPF_CORE_READ(vma, vm_file));
+	if (source == CODE_ANY)
+		return 0;
+	old_flags = BPF_CORE_READ(vma, vm_flags);
 	if ((old_flags & VM_EXEC) && (prot & PROT_WRITE))
 		return -EACCES;
 	if (!(prot & PROT_EXEC))
 		return 0;
-	if (!(old_flags & VM_EXEC) ||
-	    !shirudo_file_runtime(BPF_CORE_READ(vma, vm_file)))
+	if (!(old_flags & VM_EXEC) || source == CODE_FOREIGN)
 		return -EACCES;
 	return 0;
 }

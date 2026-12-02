@@ -3,7 +3,8 @@
 
 /*
  * shirudo authorizes tasks marked after exec from the authenticated runtime.
- * These hooks track verity devices, restrict DM controls, and protect the
+ * These hooks track verity devices, restrict DM controls to those tasks and
+ * to programs holding the device-mapper permission, and protect the
  * runtime/config mounts alongside the shared bpffs and BPF admission checks.
  */
 #include "verity.h"
@@ -1292,8 +1293,9 @@ struct dm_verity_digest___shirudo {
 } __attribute__((preserve_access_index));
 
 /*
- * Runtime roots match the frozen UKI value. Config roots must match the current
- * trusted task's one-use expectation; unrelated mappings gain no status.
+ * Runtime roots match the frozen UKI value. Config and program roots must
+ * match the current trusted task's one-use expectation, which also carries
+ * what a program image is allowed; unrelated mappings gain no status.
  */
 SEC("lsm.s/bdev_setintegrity")
 int BPF_PROG(shirudo_lsm_bdev_setintegrity, struct block_device *bdev,
@@ -1350,7 +1352,11 @@ int BPF_PROG(shirudo_lsm_bdev_setintegrity, struct block_device *bdev,
 		if (diff)
 			return 0;
 		expected->valid = 0;
-		device.kind = DEVICE_CONFIG;
+		if (expected->kind == DEVICE_PROGRAM)
+			device.allow = expected->allow;
+		else if (expected->kind != DEVICE_CONFIG)
+			return 0;
+		device.kind = expected->kind;
 	}
 	device.dev = BPF_CORE_READ(bdev, bd_dev);
 	device.diskseq = BPF_CORE_READ(bdev, bd_disk, diskseq);
@@ -1385,6 +1391,8 @@ static __always_inline int shirudo_dm_ioctl(struct file *file,
 	inode = BPF_CORE_READ(file, f_inode);
 	if ((BPF_CORE_READ(inode, i_mode) & 0170000) != 0020000 ||
 	    BPF_CORE_READ(inode, i_rdev) != DM_CONTROL_DEV)
+		return 0;
+	if (shirudo_task_permitted(PERMISSION_DEVICE_MAPPER))
 		return 0;
 	if (((cmd >> 8) & 0xff) != DM_IOCTL_TYPE)
 		return -EPERM;

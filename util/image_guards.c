@@ -155,7 +155,10 @@ shirudo_gate_guards[GATE_HOOK_COUNT] = {
 int config_root_begin(const __u8 root[32],
 		      struct config_root_guard *guard)
 {
-	struct expected_root previous = {}, expected = { .valid = 1 };
+	struct expected_root previous = {}, expected = {
+		.valid = 1,
+		.kind = DEVICE_CONFIG,
+	};
 	const struct guard_map *map =
 		&shirudo_guard_maps[GUARD_ROOTS];
 	int mode, ret;

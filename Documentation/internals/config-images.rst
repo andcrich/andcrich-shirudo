@@ -237,6 +237,10 @@ images or 8192 bytes, or one that names an image or a root twice, makes
 the config invalid, which every activation refuses. A config without the
 file lists no program image.
 
+The image builder labels each program that asks for permissions with
+``security.bpf.shirudo.allow``. :doc:`seal` explains the label and what
+a task with permissions may do.
+
 Activation
 ----------
 

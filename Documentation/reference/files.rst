@@ -462,6 +462,12 @@ Extended attributes
        bitset. Exec ORs the original file and interpreter values into
        task storage. Only a task with runtime authority may set, update
        or remove it (``SealLabel``).
+   * - ``security.bpf.shirudo.allow``
+     - Executables of a program image that ask for permissions.
+     - Exactly 8 bytes, a little-endian ``__u64`` bitset; bit 0 is
+       ``device-mapper``. ``shirudo-gen-image --label`` writes it into
+       the image. It counts only on a recorded program image, where
+       dm-verity keeps it; no guard covers the name anywhere else.
    * - ``security.bpf.shirudo.ancestor``
      - Each directory above ``/var/lib/shirudo`` on its file system,
        ``/var/lib`` and ``/var`` when the state is on the root file

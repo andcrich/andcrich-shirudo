@@ -8,12 +8,15 @@
 
 #define DEVICE_RUNTIME		1
 #define DEVICE_CONFIG		2
+#define DEVICE_PROGRAM		3
 
+/* allow is the most a labelled program of a program image may hold. */
 struct verity_device {
 	__u32	dev;
 	__u32	kind;
 	__u8	root[32];
 	__u64	diskseq;
+	__u64	allow;
 };
 
 struct {
@@ -27,6 +30,8 @@ struct {
 struct expected_root {
 	__u8	root[32];
 	__u32	valid;
+	__u32	kind;
+	__u64	allow;
 };
 
 struct {
@@ -80,19 +85,47 @@ static __always_inline bool shirudo_mm_has_uprobes(struct task_struct *task)
  * the dump runs as the task and unlinks and creates the file
  * core_pattern names, which is root's choice, not the program's.
  */
-static __always_inline bool shirudo_task_is_self(const struct sb_id *id)
+static __always_inline bool
+shirudo_authority_intact(struct task_struct *task,
+			 struct task_authority *authority)
 {
-	struct task_struct *task = bpf_get_current_task_btf();
-	struct task_authority *authority;
-
-	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL, 0);
-	if (!authority || !authority->trusted || authority->revoked)
+	if (authority->revoked)
 		return false;
 	if (BPF_CORE_READ(task, flags) & PF_DUMPCORE)
 		return shirudo_revoke(authority, TAMPER_SEAL_CORE_DUMP);
 	if (shirudo_mm_has_uprobes(task))
 		return shirudo_revoke(authority, TAMPER_SEAL_UPROBE);
 	return true;
+}
+
+static __always_inline bool shirudo_task_is_self(const struct sb_id *id)
+{
+	struct task_struct *task = bpf_get_current_task_btf();
+	struct task_authority *authority;
+
+	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL, 0);
+	return authority && authority->trusted &&
+	       shirudo_authority_intact(task, authority);
+}
+
+/* The permissions the calling task holds now, lost as authority is. */
+static __always_inline struct task_authority *shirudo_task_permissions(void)
+{
+	struct task_struct *task = bpf_get_current_task_btf();
+	struct task_authority *authority;
+
+	authority = bpf_task_storage_get(&shirudo_tasks, task, NULL, 0);
+	if (!authority || !authority->permissions ||
+	    !shirudo_authority_intact(task, authority))
+		return NULL;
+	return authority;
+}
+
+static __always_inline bool shirudo_task_permitted(__u64 permission)
+{
+	struct task_authority *authority = shirudo_task_permissions();
+
+	return authority && (authority->permissions & permission);
 }
 
 static __always_inline bool
@@ -143,6 +176,18 @@ static __always_inline bool shirudo_file_runtime(struct file *file)
 		return false;
 	device = shirudo_inode_device(BPF_CORE_READ(file, f_inode));
 	return device && device->kind == DEVICE_RUNTIME;
+}
+
+static __always_inline bool shirudo_file_program(struct file *file,
+						 __u64 diskseq)
+{
+	struct verity_device *device;
+
+	if (!file)
+		return false;
+	device = shirudo_inode_device(BPF_CORE_READ(file, f_inode));
+	return device && device->kind == DEVICE_PROGRAM &&
+	       device->diskseq == diskseq;
 }
 
 #endif /* SHIRUDO_BPF_VERITY_H */

@@ -151,6 +151,35 @@ holds the ``shirudo`` binary, its loader and libraries when it is linked
 dynamically, and any ``--extra-binary`` the operator added; each extra
 binary is a further holder of runtime authority.
 
+Permissions
+~~~~~~~~~~~
+
+A program that needs one guarded action does not have to hold the whole
+of the runtime authority. On a program image (:doc:`config-images`) an
+executable may carry ``security.bpf.shirudo.allow``, an 8-byte
+little-endian bitset of the permissions it asks for. The exec check
+stages them with the mark candidate: when the file is a direct inode on
+a device recorded as a program image, the candidate's permissions are
+the bits that are in both the label and the device record, which holds
+what the runtime image allows that image. A file anywhere else gets
+none, whatever label it carries. A label of another size, or one that
+cannot be read, refuses the exec.
+
+``device-mapper``, bit 0, is the one permission. It opens the
+device-mapper control commands that ``lsm/file_ioctl`` refuses to a task
+without authority.
+
+A task with permissions has no authority: every guard that asks for the
+mark refuses it as before. What protects a marked task protects it too,
+because its memory decides what it does with a permission. Its exec is
+refused when it is traced, shares its ``fs_struct`` or has a seccomp
+filter, and is a secure exec. A fork keeps the permissions and the next
+successful exec decides them again. Ptrace, the read-mode ``/proc``
+files and perf events are refused from outside. A core dump or a uprobe
+revokes the permissions. Executable memory must come from the task's
+own program image and must not be writable. Signals and resource limits
+from outside are neither refused nor counted for it.
+
 Bootstrap seed
 ~~~~~~~~~~~~~~
 

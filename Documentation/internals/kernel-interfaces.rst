@@ -313,6 +313,9 @@ Extended attributes
    * - ``security.bpf.shirudo.ancestor``
      - The mark on each directory between the state root and the root
        of its file system, which the seal guards against a rename.
+   * - ``security.bpf.shirudo.allow``
+     - The 8-byte permission bitset of an executable on a program image,
+       which the seal cuts to what the image is allowed at exec.
 
 LSM hooks
 ---------

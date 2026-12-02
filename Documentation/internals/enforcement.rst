@@ -81,11 +81,13 @@ The objects share eight maps, which ``init`` hands from ``bpf2`` to
        to accepted sockets.
    * - ``shirudo_devices``
      - ``devices``
-     - The dm-verity devices recorded as runtime or config, up to 128.
+     - The dm-verity devices recorded as runtime, config or program
+       image, up to 128, a program image with what its programs are
+       allowed.
    * - ``shirudo_roots``
      - ``config_roots``
-     - Task storage with the config root an authorized task expects to
-       map next.
+     - Task storage with the config or program root an authorized task
+       expects to map next, and what a program image is allowed.
    * - ``shirudo_tamper``
      - ``tamper``
      - One counter per refusal point, see :doc:`/security/tamper-counters`.
@@ -186,9 +188,11 @@ Keyrings and the register
 
 Images and device mapper
     ``lsm.s/bdev_setintegrity`` records which dm-verity devices hold the
-    runtime image and the config image, the mount hooks refuse to unmount,
-    move or cover them, and ``lsm/file_ioctl`` allows a task without
-    runtime authority only the read-only device-mapper control commands.
+    runtime image, the config image and the program images, the mount
+    hooks refuse to unmount, move or cover the first two, and
+    ``lsm/file_ioctl`` allows a task with neither runtime authority nor
+    the ``device-mapper`` permission only the read-only device-mapper
+    control commands.
 
 Exec and processes
     ``seal`` grants and inherits the task mark, keeps ptrace and
@@ -372,7 +376,8 @@ Hooks in bpf2
        ``DM_DEV_STATUS``, ``DM_DEV_WAIT``, ``DM_TABLE_DEPS``,
        ``DM_TABLE_STATUS``, ``DM_LIST_VERSIONS`` and
        ``DM_GET_TARGET_VERSION`` on the control device (10:236), to a
-       task without authority.
+       task without authority. A task that holds the ``device-mapper``
+       permission may issue every device-mapper control command.
      - ``EACCES``: ``PerfAttach``, ``XattrHandle``. ``EPERM``
        for DM, uncounted
      - Closed: unknown DM commands are refused.
@@ -442,9 +447,11 @@ Hooks in bpf2
      - Closed.
    * - ``lsm.s/bdev_setintegrity``
      - Records a dm-verity device as runtime when its SHA-256 root equals
-       the frozen runtime root, or as config when it equals the root an
-       authorized task staged for this mapping; the staged root is used
-       once. Refuses a second record for a recorded device, a root it
+       the frozen runtime root, or as config or program image when it
+       equals the root an authorized task staged as that kind for this
+       mapping, a program image with the permissions staged beside the
+       root; the staged root is used once. Refuses a second record for a
+       recorded device, a root it
        cannot read, disk sequence 0 and a full record map.
      - ``EPERM``, ``EACCES``, ``ENOMEM``, uncounted
      - Other mappings get no record and so no authority.
@@ -504,14 +511,19 @@ Hooks in seal
      - Cannot decide
    * - ``lsm.s/bprm_check_security``
      - Stages the mark candidate: trusted when the file is a direct, not
-       overlay, inode on a recorded runtime device. Refuses a trusted
-       candidate that is traced, shares its ``fs_struct`` with another
-       process or has a seccomp filter.
+       overlay, inode on a recorded runtime device. For a direct inode
+       on a recorded program image it stages the permissions that the
+       file's ``security.bpf.shirudo.allow`` label and the device record
+       both name, and makes the exec a secure exec. Refuses a candidate
+       with authority or permissions that is traced, shares its
+       ``fs_struct`` with another process or has a seccomp filter, and
+       an allow label that is not 8 bytes or cannot be read.
      - ``EACCES``: ``ExecTraced``, ``ExecShared``;
        seccomp uncounted
      - Closed: no task storage refuses the exec with ``ENOMEM``.
    * - ``lsm.s/bprm_committed_creds``
-     - Commits the staged candidate as the task's mark when an exec
+     - Commits the staged candidate as the task's mark, with its
+       permissions and the program image they came from, when an exec
        succeeds, and clears a revocation.
      - None
      - No task storage leaves the task without authority.
@@ -529,8 +541,8 @@ Hooks in seal
      - ``ENOMEM``, uncounted
      - No storage is needed when the task has no policy bits.
    * - ``lsm/task_alloc``
-     - Copies a marked parent's mark, with its revocation, and any
-       committed policy bits to the child.
+     - Copies a parent's mark and permissions, with its revocation, and
+       any committed policy bits to the child.
      - ``ENOMEM``, uncounted
      - Closed: no storage for the mark or the bits refuses the fork.
    * - ``lsm/task_kill``
@@ -550,33 +562,37 @@ Hooks in seal
      - ``EPERM``: ``SealRlimit``
      - Closed.
    * - ``lsm/ptrace_access_check``
-     - Every ptrace access mode against a marked task, which covers
+     - Every ptrace access mode against a task with a mark or
+       permissions, which covers
        attach, ``/proc/<pid>/mem``, ``pidfd_getfd()``,
        ``process_vm_readv()`` and the read-mode ``/proc`` files such as
        ``exe``, ``environ`` and ``maps``.
      - ``EACCES``: ``SealPtrace``, attach mode only
      - Closed.
    * - ``lsm/mm_read_access``
-     - A read-only access to a marked task's memory that
+     - A read-only access to the memory of a task with a mark or
+       permissions that
        ``mm_access()`` would grant ``CAP_PERFMON`` after the ptrace check
        refused it: ``environ``, ``maps``, ``smaps``, ``pagemap``.
      - ``EACCES``, uncounted
      - Closed, with carried patch 0024.
    * - ``lsm/perf_event_alloc``
-     - A perf event bound to a marked task. CPU-wide events have no task
+     - A perf event bound to a task with a mark or permissions.
+       CPU-wide events have no task
        and are not checked.
      - ``EACCES``: ``SealPerf``
      - Not applicable.
    * - ``lsm/mmap_file``
      - An executable mapping in a task with runtime authority, other
        than the bootstrap task, that is writable or does not come from a
-       runtime file.
+       runtime file, and one in a task with permissions that is writable
+       or does not come from its own program image.
      - ``EACCES``, uncounted
      - Closed.
    * - ``lsm/file_mprotect``
      - In the same tasks: making an executable mapping writable, or making
        executable a mapping that was not, or that is not from a runtime
-       file.
+       file or, for a task with permissions, its own program image.
      - ``EACCES``, uncounted
      - Closed.
    * - ``lsm.s/file_open``
