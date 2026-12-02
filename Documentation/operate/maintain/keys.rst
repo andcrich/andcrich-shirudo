@@ -90,8 +90,9 @@ table lists every key.
    * - Repository index certificates
      - ``etc/shirudo/bpm/keys/`` in the config image, named by
        ``key_file`` in ``etc/shirudo/bpm/registries.d/``
-     - The package index of that repository. shirudo does not require
-       ML-DSA-87 for them.
+     - The package index of that repository, which verifies under an
+       ML-DSA-87 certificate alone. ``bpm config register add`` and the
+       image generators refuse a certificate with any other key.
    * - Attestation key (AK) and endorsement key (EK)
      - The TPM. Both are primaries under the endorsement hierarchy with
        fixed templates, so one TPM always yields the same keys.
