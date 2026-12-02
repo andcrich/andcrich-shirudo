@@ -4,8 +4,9 @@
 
 """Exercise BPM keys without modifying the host's trust store.
 
---isolated-keys also tests writes, for a harness whose compiled key paths
-point to BPM_TEST_KEYS_DIR. Never use this flag with the production binary.
+--isolated-keys also installs a key and a repository certificate. Each
+command then runs in a private mount namespace with temporary directories
+bound over /var/lib and /etc, which takes the privilege to make one.
 """
 
 import hashlib
@@ -27,17 +28,30 @@ def main():
     isolated = sys.argv[2:] == ["--isolated-keys"]
     with tempfile.TemporaryDirectory(prefix="shirudo-bpm-key-test-") as tmp:
         root = Path(tmp)
-        keys = root / "keys"
-        env = dict(os.environ, BPM_TEST_KEYS_DIR=str(keys),
-                   BPM_OCI_SCHEME="http", NO_PROXY="127.0.0.1",
+        var_lib = root / "var-lib"
+        etc = root / "etc"
+        keys = var_lib / "shirudo/keys"
+        source_dir = etc / "shirudo/bpm"
+        prefix = []
+        if isolated:
+            var_lib.mkdir()
+            etc.mkdir()
+            enter = ('mount --bind "$1" /var/lib && mount --bind "$2" /etc && '
+                     'shift 2 && exec "$@"')
+            prefix = ["unshare", "--mount", "--propagation", "private",
+                      "sh", "-ec", enter, "test-bpm-key", str(var_lib), str(etc)]
+        env = dict(os.environ, BPM_OCI_SCHEME="http", NO_PROXY="127.0.0.1",
                    no_proxy="127.0.0.1",
                    REGISTRY_AUTH_FILE=str(root / "absent-auth.json"))
         for name in ("BPM_OCI_CA_FILE", "BPM_OCI_USERNAME", "BPM_OCI_PASSWORD"):
             env.pop(name, None)
 
+        def shirudo(*args):
+            return subprocess.run([*prefix, binary, *args], cwd=root, env=env,
+                                  capture_output=True, text=True)
+
         def run(*args, ok=True, error=None):
-            result = subprocess.run([binary, "bpm", "key", *args], cwd=root,
-                                    env=env, capture_output=True, text=True)
+            result = shirudo("bpm", "key", *args)
             assert (result.returncode == 0) == ok, (args, result)
             assert error is None or error in result.stderr, (args, result)
             return result.stdout.strip()
@@ -67,6 +81,7 @@ def main():
             return path
 
         pem, der, fingerprint = certificate("first")
+        installed = keys / f"{fingerprint}.der"
         _, other, other_fp = certificate("second")
         _, rsa, rsa_fp = certificate("rsa", "rsa:2048")
         bee = package("package.bee", der.read_bytes())
@@ -103,11 +118,30 @@ def main():
         print("certificate and package fingerprints, help, and invalid inputs: passed")
 
         if isolated:
-            assert run("list") == ""
-            assert run("add", str(bee)) == fingerprint
-            assert (keys / "cert.der").read_bytes() == der.read_bytes()
+            def listed():
+                return json.loads(run("list", "--json"))["fingerprints"]
+
+            register = ("bpm", "config", "register", "add", "src",
+                        "oci://registry.example", "--cert")
+            assert listed() == []
+            # A refused certificate leaves nothing behind.
+            refused = shirudo(*register, str(pem))
+            assert refused.returncode == 1, refused
+            assert "is not a DER certificate" in refused.stderr, refused
+            assert not any(var_lib.iterdir()) and not any(etc.iterdir())
+            added = shirudo(*register, str(der))
+            assert added.returncode == 0, added
+            assert (source_dir / "keys/src.der").read_bytes() == der.read_bytes()
+            assert (source_dir / "registries.d/src.conf").is_file()
             assert run("add", str(der)) == fingerprint
-            assert (keys / "cert.der").read_bytes() == der.read_bytes()
+            assert os.readlink(keys / "cert.der") == \
+                f"/var/lib/shirudo/keys/{fingerprint}.der"
+            assert installed.read_bytes() == der.read_bytes()
+            # The trusted set loads from what add installed.
+            shown = shirudo("keys")
+            assert shown.returncode == 0 and fingerprint in shown.stdout, shown
+            assert run("add", str(bee)) == fingerprint
+            assert installed.read_bytes() == der.read_bytes()
             run("add", str(other), ok=False)
             assert not (keys / f"{other_fp}.der").exists()
             shutil.copyfile(other, keys / f"{other_fp}.der")
@@ -115,11 +149,12 @@ def main():
             (keys / ("1" * 64 + ".der")).write_text("invalid")
             (keys / ("2" * 64 + ".der")).symlink_to(der)
             (keys / ("3" * 64 + ".der")).mkdir()
-            assert run("list").splitlines() == sorted([fingerprint, other_fp])
+            assert listed() == sorted([fingerprint, other_fp])
             (keys / f"{other_fp}.der").unlink()
             (keys / f"{other_fp.upper()}.DER").write_bytes(other.read_bytes())
-            assert run("list").splitlines() == sorted([fingerprint, other_fp])
-            print("isolated key installation, repeat add, replacement refusal, sorted listing: passed")
+            assert listed() == sorted([fingerprint, other_fp])
+            print("a key and a source installed in private directories, repeat add, "
+                  "replacement refusal, sorted listing: passed")
 
         payload = bee.read_bytes()
         digest = hashlib.sha256(payload).hexdigest()
@@ -165,12 +200,12 @@ def main():
             assert run("fingerprint", reference + "valid") == fingerprint
             if isolated:
                 assert run("add", reference + "valid") == fingerprint
-                assert (keys / "cert.der").read_bytes() == der.read_bytes()
+                assert installed.read_bytes() == der.read_bytes()
             for tag in ("bad-digest", "bad-size", "missing-layer"):
                 run("fingerprint", reference + tag, ok=False)
                 if isolated:
                     run("add", reference + tag, ok=False)
-                    assert (keys / "cert.der").read_bytes() == der.read_bytes()
+                    assert installed.read_bytes() == der.read_bytes()
             def pull(tag):
                 return subprocess.run([binary, "bpm", "pull", reference + tag],
                                       cwd=root, env=env, capture_output=True,
