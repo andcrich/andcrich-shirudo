@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use openssl::x509::X509;
+use openssl::x509::{X509, X509Ref};
 
 use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ENOKEY, ENOMEM, text};
 use crate::sys::libc::{F_OK, O_DIRECTORY, O_RDONLY, PATH_MAX, S_IFMT, S_IFREG, access, faccessat};
@@ -150,21 +150,13 @@ fn der_size(file: &File) -> Result<usize, c_int> {
         .ok_or(-EINVAL)
 }
 
-/// Require the certificate kind Shirudo trusts. Invalid DER keeps its
-/// parsing error; another key type is -EKEYREJECTED. Each failure names
-/// `what` in a diagnostic.
-pub(crate) fn require_mldsa87(der: &[u8], what: &[u8]) -> c_int {
-    let cert = match x509_from_der(der) {
-        Ok(cert) => cert,
-        Err(err) => {
-            crate::log::err(&[b"keys: ", what, b" is not a certificate"].concat());
-            return err;
-        }
-    };
-    if crypto_openssl::x509_is_mldsa87(&cert) {
+/// Require the key type Shirudo trusts from an already parsed certificate.
+/// Another key type is -EKEYREJECTED and names the offending input.
+pub(crate) fn require_mldsa87_cert(cert: &X509Ref, what: &[u8]) -> c_int {
+    if crypto_openssl::x509_is_mldsa87(cert) {
         return 0;
     }
-    let name = crypto_openssl::key_algorithm(&cert, 64);
+    let name = crypto_openssl::key_algorithm(cert, 64);
     let algorithm = name
         .as_ref()
         .map_or(&b"of an unknown algorithm"[..], |name| name.as_bytes());
@@ -179,6 +171,18 @@ pub(crate) fn require_mldsa87(der: &[u8], what: &[u8]) -> c_int {
         .concat(),
     );
     -EKEYREJECTED
+}
+
+/// Parse a DER certificate, then apply the same key-type check.
+pub(crate) fn require_mldsa87(der: &[u8], what: &[u8]) -> c_int {
+    let cert = match x509_from_der(der) {
+        Ok(cert) => cert,
+        Err(err) => {
+            crate::log::err(&[b"keys: ", what, b" is not a certificate"].concat());
+            return err;
+        }
+    };
+    require_mldsa87_cert(&cert, what)
 }
 
 /// The SHA-256 of a certificate's DER, and its fingerprint: the SHA-256
