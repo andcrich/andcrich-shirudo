@@ -213,6 +213,16 @@ watch list instead, and DNS on ports other than 53 is not looked at.
 IPv6 extension headers are not walked. Forwarded traffic does not pass
 the cgroup hooks and is not counted.
 
+The `priv` table records mounts only at `lsm.s/sb_mount`. Mounts made
+through `fsopen`, `fsmount`, and `move_mount` are not recorded. The
+`setuid` hook checks transitions of `euid` to `0` and does not record
+`setfsuid(0)`. The `bpf()` hook skips `BPF_PROG_TEST_RUN` alongside
+read-only commands.
+
+The `file` table matches only `lsm.s/file_open` by base name and parent
+directory. Replacing a watched path with `renameat2` or opening a
+watched file through a hardlink under another name is not recorded.
+
 ## Open work
 
 The DNS parser correlates a UDP response with its request by network
