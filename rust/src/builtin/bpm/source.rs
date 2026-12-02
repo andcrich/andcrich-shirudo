@@ -5,9 +5,11 @@
 //! /etc/shirudo/bpm/registries.d or held by the config image, and the
 //! tree it syncs.
 
-use core::ffi::c_int;
+use core::ffi::{CStr, c_int};
 use std::ffi::CString;
 use std::os::fd::{AsFd, FromRawFd, IntoRawFd, OwnedFd};
+
+use openssl::x509::X509;
 
 use super::{
     BPM_KEYS_DIR, DirStream, INDEX_REPOSITORY_NAME, REGISTRIES_DIR, Result, Stream, TREE_ETC_PATH,
@@ -19,10 +21,10 @@ use crate::text::{contains, cstr, name_has_suffix, strscpy, strsprintf};
 use crate::util::bpm_oci::{Client, MAX_DIGEST, MAX_ENDPOINT, MAX_NAME, name_ok};
 use crate::util::bpm_package::{verify_cms, verify_cms_fd};
 use crate::util::bpm_source_config::{parse_source_line, parse_tree_line};
-use crate::util::crypto_openssl::{Cert, cert_read_file};
 use crate::util::image_config::{self, REGISTRIES, TREE_CONF};
 use crate::util::io::open_trusted;
 use crate::util::json::JsonEmit;
+use crate::util::keys::read_der;
 use crate::util::seal;
 
 /// `BPM_MAX_KEY`: the longest key file path, its NUL included.
@@ -280,6 +282,30 @@ pub(super) fn fits(name: &[u8], endpoint: &[u8]) -> bool {
     name.len() < s.name.len() && endpoint.len() < s.endpoint.len()
 }
 
+/// Read the certificate once and verify that its bytes parse. The
+/// same bytes are installed after the source options pass validation.
+fn source_cert_read(path: &CStr) -> Result<Vec<u8>> {
+    let der = read_der(path)?;
+    X509::from_der(&der)
+        .or_else(|_| X509::from_pem(&der))
+        .map_err(|_| -EINVAL)?;
+    Ok(der)
+}
+
+/// Install the checked certificate under the source name, then write
+/// the source record that names it.
+fn source_install(s: &mut Source, der: &[u8]) -> Result {
+    seal::mkdir_p(REGISTRIES_DIR.as_bytes(), 0o700)?;
+    seal::mkdir_p(BPM_KEYS_DIR.as_bytes(), 0o700)?;
+    let managed = path(&[BPM_KEYS_DIR.as_bytes(), b"/", cstr(&s.name), b".der"])?;
+    if managed.to_bytes().len() >= s.key_file.len() {
+        return Err(-ENAMETOOLONG);
+    }
+    seal::write_file(managed.to_bytes(), der, 0o644)?;
+    strscpy(&mut s.key_file, managed.to_bytes()).map_err(|_| -ENAMETOOLONG)?;
+    save(s)
+}
+
 /// `bpm config register add`: the source `name` at `endpoint`, its
 /// index at `index_repository` or else <name>/bpm-index, signed for the
 /// certificate at `cert`.
@@ -305,12 +331,7 @@ pub(super) fn register(
     if !indexed {
         return 2;
     }
-    let key = super::message(&[cert]);
-    let mut read = Cert::new();
-    // SAFETY: a C string and a certificate to fill.
-    let cert_ok = unsafe { cert_read_file(key.as_ptr(), &mut read) } == 0;
-    let valid = cert_ok
-        && name_ok(cstr(&s.name))
+    let valid = name_ok(cstr(&s.name))
         && Client::new().parse_endpoint(s.endpoint()).is_ok()
         && index_repository_valid(s.endpoint(), s.index_repository()).is_ok();
     if !valid {
@@ -319,21 +340,21 @@ pub(super) fn register(
         ]);
         return 2;
     }
-    for dir in [REGISTRIES_DIR, BPM_KEYS_DIR] {
-        if seal::mkdir_p(dir.as_bytes(), 0o700).is_err() {
-            return 1;
+    let key = super::message(&[cert]);
+    let der = match source_cert_read(&key) {
+        Ok(der) => der,
+        Err(_) => {
+            error(&[
+                b"bpm: register add requires a valid endpoint, index repository and --cert certificate",
+            ]);
+            return 2;
         }
-    }
-    let Ok(managed) = path(&[BPM_KEYS_DIR.as_bytes(), b"/", cstr(&s.name), b".der"]) else {
-        return 1;
     };
-    if super::package::copy_file(&key, &managed, 0o644, false).is_err() {
-        return 1;
+    if source_install(&mut s, &der).is_err() {
+        1
+    } else {
+        0
     }
-    if strscpy(&mut s.key_file, managed.to_bytes()).is_err() {
-        return 1;
-    }
-    if save(&s).is_err() { 1 } else { 0 }
 }
 
 /// Where the tree is published: the endpoint of its repository and the

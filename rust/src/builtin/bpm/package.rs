@@ -5,23 +5,18 @@
 //! reference, upgrading to newer cached versions, uninstalling and
 //! listing them.
 
-use core::ffi::{CStr, c_int};
-use std::ffi::{CString, OsStr};
-use std::fs;
-use std::io::{Read, Write};
+use core::ffi::c_int;
+use std::ffi::CString;
 use std::os::fd::AsRawFd;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 
 use super::cleanup;
 use super::fetch;
 use super::source::{self, Source};
 use super::{
     PACKAGE_MEDIA, PACKAGES_DIR, Result, curl_ready, error, fail, finish, lock, needs_enforcement,
-    os_err, path, print, remove,
+    path, print,
 };
-use crate::errno::{E2BIG, EEXIST, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT};
-use crate::sys::libc::{O_CREAT, O_EXCL, O_TRUNC, O_WRONLY};
+use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT};
 use crate::text::{cstr, strscpy, strsprintf};
 use crate::util::bpm_oci::{
     Client, MAX_NAME, digest_matches, manifest_layers, name_ok, version_ok,
@@ -30,57 +25,9 @@ use crate::util::bpm_package::{IndexEntry, semver_compare};
 use crate::util::bpm_state::{self, BpmStateEntry};
 use crate::util::format::name_column_width;
 use crate::util::json::JsonEmit;
-use crate::util::seal;
 
 /// `BPM_MAX_STATE`: the most packages the state records.
 const MAX_STATE: usize = 256;
-
-fn os(path: &CStr) -> &OsStr {
-    OsStr::from_bytes(path.to_bytes())
-}
-
-/// Copies the file at `src` to `dst`, created as output to /var/lib may
-/// be, with `mode`: exclusive, or replacing what is there. A copy onto
-/// itself is a copy already made, or -EEXIST when exclusive.
-pub(super) fn copy_file(src: &CStr, dst: &CStr, mode: u32, exclusive: bool) -> Result {
-    let mut input = fs::File::open(os(src)).map_err(os_err)?;
-    let same = match (input.metadata(), fs::metadata(os(dst))) {
-        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
-        _ => false,
-    };
-
-    // O_TRUNC on a destination that is the source would empty both.
-    if same {
-        return if exclusive { Err(-EEXIST) } else { Ok(()) };
-    }
-    let flags = O_WRONLY | O_CREAT | if exclusive { O_EXCL } else { O_TRUNC };
-    let mut output = fs::File::from(seal::open(dst.to_bytes(), flags, mode)?);
-    let mut buf = vec![0u8; 65536];
-    let mut ret = Ok(());
-    loop {
-        match input.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => {
-                if let Err(e) = output.write_all(&buf[..n]) {
-                    ret = Err(os_err(e));
-                    break;
-                }
-            }
-            Err(e) => {
-                ret = Err(os_err(e));
-                break;
-            }
-        }
-    }
-    if let Err(e) = output.sync_all() {
-        ret = ret.and(Err(os_err(e)));
-    }
-    drop(output);
-    if ret.is_err() {
-        remove(dst);
-    }
-    ret
-}
 
 /// Fetch and install the package version through one opened archive and
 /// directories beneath this boot's checked state root.
