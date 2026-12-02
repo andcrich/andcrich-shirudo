@@ -726,18 +726,6 @@ static int key_fingerprint(const __u8 *der, size_t len, char hex[65])
 	return 0;
 }
 
-static int key_require_mldsa87(const __u8 *der, size_t len, const char *source)
-{
-	struct cert cert = {};
-	int ret;
-
-	ret = cert_read_memory(der, len, &cert);
-	if (!ret)
-		ret = keys_cert_require_mldsa87(&cert, source);
-	cert_free(&cert);
-	return ret;
-}
-
 static int key_file_fingerprint(const char *path, char hex[65])
 {
 	size_t len = 0;
@@ -1415,25 +1403,6 @@ static int bpm_register_remove(int argc, const char **argv,
 	return 0;
 }
 
-/*
- * The certificate a source is registered with, read once so that the
- * bytes installed are the ones checked.
- */
-static int source_cert_read(const char *path, __u8 **der, size_t *len)
-{
-	struct cert cert = {};
-	int ret;
-
-	ret = keys_read_der(path, der, len);
-	if (ret)
-		return ret;
-	ret = cert_read_memory(*der, *len, &cert);
-	cert_free(&cert);
-	if (ret)
-		xfree(*der, *len);
-	return ret;
-}
-
 /* The certificate under the source's name, then the file that names it. */
 static int source_install(struct bpm_source *s, const __u8 *der, size_t len)
 {
@@ -1500,12 +1469,16 @@ static int bpm_register_add(int argc, const char **argv)
 	if (!bpm_name_ok(s.name) ||
 	    bpm_oci_parse_endpoint(s.endpoint, &probe) ||
 	    source_index_repository_valid(s.endpoint, s.index_repository) ||
-	    source_cert_read(key, &der, &len)) {
+	    keys_read_der(key, &der, &len)) {
 		pr_err("bpm: register add requires a valid endpoint, index repository and --cert certificate");
 		return EXIT_USAGE;
 	}
-	/* An index verifies under no other, so such a source never updates. */
-	ret = key_require_mldsa87(der, len, key);
+	/*
+	 * Read once, so the bytes installed are the ones checked. A config
+	 * image's reader takes DER alone, and an index verifies under an
+	 * ML-DSA-87 key alone.
+	 */
+	ret = keys_require_mldsa87(der, len, key);
 	if (!ret)
 		ret = source_install(&s, der, len);
 	xfree(der, len);
@@ -2886,13 +2859,14 @@ static int cmd_bpm_key(int argc, const char **argv)
 		return bpm_fail("initialize curl", -EIO);
 	ret = key_source_read(source, &der, &len, &cap);
 	if (!ret) {
-		ret = key_fingerprint(der, len, hex);
 		/*
-		 * add installs what a trusted set takes, and a set takes no
-		 * other key.
+		 * add installs what a trusted set takes: a DER certificate
+		 * with an ML-DSA-87 key. fingerprint reads any certificate.
 		 */
-		if (!ret && !strcmp(sub, "add"))
-			ret = key_require_mldsa87(der, len, source);
+		if (!strcmp(sub, "add"))
+			ret = keys_require_mldsa87(der, len, source);
+		if (!ret)
+			ret = key_fingerprint(der, len, hex);
 		if (!ret && !strcmp(sub, "add"))
 			ret = install_key(der, len);
 		if (!ret)

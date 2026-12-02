@@ -137,12 +137,16 @@ image, the image's ``etc/shirudo/bpm/registries.d/`` is used instead, and
    image mode: change repository definitions and keys in a signed config image, then run `shirudo image update`
 
 - ``add`` checks that the endpoint is ``oci://<host>[:<port>]`` without a
-  path, checks ``--index-repository`` and that ``--cert`` is a
-  certificate, and refuses any other option. It refuses a certificate
-  whose key is not ML-DSA-87, under which no index verifies, with
-  ``keys: <certificate> is <algorithm>; shirudo accepts only ML-DSA-87``,
-  before it writes anything. It copies the certificate to
-  ``/etc/shirudo/bpm/keys/<source>.der`` and writes the source file.
+  path, checks ``--index-repository`` and that it can read the file
+  ``--cert`` names, and refuses any other option. ``--cert`` takes a DER
+  certificate, as ``shirudo genkey`` writes it. ``add`` refuses a file
+  in any other encoding, a PEM certificate included, with
+  ``keys: <file> is not a certificate``, and a certificate whose key is
+  not ML-DSA-87, under which no index verifies, with
+  ``keys: <certificate> is <algorithm>; shirudo accepts only ML-DSA-87``.
+  Either way it exits with status 1 and writes nothing. It copies an
+  accepted certificate to ``/etc/shirudo/bpm/keys/<source>.der`` and
+  writes the source file.
 - ``list`` prints the registered source names, one per line.
 - ``remove`` and ``rm`` delete the source file and its certificate.
 
@@ -435,16 +439,20 @@ key
 
 - ``key fingerprint`` prints the SHA-256 fingerprint of a certificate's
   public key (SPKI). The argument is a DER certificate, a ``.bee`` package
-  (its ``cert.der``) or an ``oci://`` package reference. The certificate
+  (its ``cert.der``) or an ``oci://`` package reference. ``fingerprint``
+  also reads a PEM certificate, which ``add`` refuses. The certificate
   is read once, so ``key add`` installs the bytes it fingerprints.
 - ``key add`` prints the same fingerprint and installs the certificate in
   ``/var/lib/shirudo/keys/<fingerprint>.der``. When
   ``/var/lib/shirudo/keys/cert.der`` does not exist, it links ``cert.der``
   to the new file, which makes it the host's primary BPF signing
   certificate. When ``cert.der`` exists with another public key, ``add``
-  refuses with ``EPERM``. It refuses a certificate whose key is not
-  ML-DSA-87, which no trusted set takes, with the message of ``config
-  register add``. On a target with a config image ``add`` is refused.
+  refuses with ``EPERM``. It refuses a file that is not a DER
+  certificate, a PEM certificate included, and a certificate whose key
+  is not ML-DSA-87: a trusted set reads DER alone and takes no other
+  key. Each refusal has the message of ``config register add`` and
+  comes before ``add`` writes anything. On a target with a config image
+  ``add`` is refused.
 - ``key list`` prints the fingerprints of the certificates in
   ``/var/lib/shirudo/keys`` under the heading ``Package certificates:``,
   or ``none``. With ``--json`` it prints one object with ``schema`` and
@@ -622,7 +630,8 @@ Exit status
    * - 1
      - Failure, printed as ``bpm <action>: <error>``. Also ``config
        register add`` or ``remove`` and ``key add`` on a target with a
-       config image.
+       config image, and ``config register add`` for a certificate it
+       refuses.
    * - 2
      - A usage error, printed as ``bpm <subcommand>: <what is wrong>``:
        an unknown subcommand, action or option, an option given twice, a

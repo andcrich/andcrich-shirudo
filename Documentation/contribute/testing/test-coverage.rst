@@ -742,8 +742,8 @@ signed config image.
    * - ``t7001-bpm-cli``
      - Subcommands, reference validation before network access, source
        and tree configuration lines, ``config register add`` refusing a
-       certificate that is not ML-DSA-87, ``install``, ``upgrade`` and
-       ``uninstall`` refused without enforcement
+       certificate that is not ML-DSA-87 or not DER, ``install``,
+       ``upgrade`` and ``uninstall`` refused without enforcement
    * - ``t7002-bpm-info``
      - READMEs of local and OCI packages, archive integrity, a download
        kept in a memory file rather than in ``/tmp``, one key
@@ -752,7 +752,7 @@ signed config image.
        ``?`` by ``info``, ``info upatches`` and ``info data``
    * - ``t7003-bpm-key``
      - ``bpm key`` from files and OCI references, ``key add`` refusing a
-       certificate that is not ML-DSA-87, ``bpm pull``, which
+       certificate that is not ML-DSA-87 or not DER, ``bpm pull``, which
        replaces no file, not even after a failed digest, and names none
        after a layer title that is not a package name
    * - ``t7004-bpm-repo-update``
