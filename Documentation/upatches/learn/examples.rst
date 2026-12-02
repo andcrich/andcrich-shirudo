@@ -45,7 +45,8 @@ kernel-obs
        ``priv`` and ``file``: one ``obs_table.h`` instance each, all in the
        arena ``obs_i_arena``, each with a serializer and a log decoder
    * - Counters
-     - ``watch_stat``, a per-CPU array with a metric decoder
+     - ``watch_stat`` in ``kernel-obs`` and ``userns_unshare`` in
+       ``userns-unshare-counter``: per-CPU maps with metric decoders
    * - Test-run program
      - ``shirudo_test__kernel_obs`` allocates every table in the arena at
        load
