@@ -107,9 +107,6 @@ full)
 		ALLOW_DROP=(
 			# no HAVE_LIVEPATCH on riscv
 			LIVEPATCH
-			# riscv's defconfig sets CHECKPOINT_RESTORE, which
-			# MSEAL_SYSTEM_MAPPINGS excludes
-			MSEAL_SYSTEM_MAPPINGS
 			# clang 23 takes Zicfiss only as an experimental
 			# extension, so the Kconfig probe fails
 			RISCV_USER_CFI
