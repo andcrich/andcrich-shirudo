@@ -192,8 +192,9 @@ trip. The handshake fails with a server that supports none of the
 three.
 
 ``tls.classical_hosts`` lists exact DNS names for which shirudo also
-offers ``X25519`` and ``secp256r1``, for servers that do not support
-hybrid groups yet. Wildcards and IP addresses are refused, a redirect
+offers ``secp384r1`` and ``secp521r1``, then ``X25519`` and
+``secp256r1``, for servers that do not support hybrid groups yet.
+Wildcards and IP addresses are refused, a redirect
 must reach a listed host itself, and shirudo logs a warning when such a
 connection negotiates a classical group. On a target the list comes
 from the runtime image's ``etc/shirudo/shirudo.conf``, on the operator

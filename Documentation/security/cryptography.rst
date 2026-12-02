@@ -187,8 +187,9 @@ collector, uses the same policy:
   ML-KEM-768. The client sends key shares for the first two, and the
   server selects the group.
 - ``tls.classical_hosts`` in the runtime image's bootstrap settings
-  lists exact host names that may also use ``X25519`` and
-  ``secp256r1``. Each host of a redirect must be listed itself, and
+  lists exact host names that may also use ``secp384r1`` and
+  ``secp521r1``, offered first, then ``X25519`` and ``secp256r1``; the
+  server picks. Each host of a redirect must be listed itself, and
   shirudo logs a warning when a classical group is negotiated.
 - Cipher suites: OpenSSL's TLS 1.3 defaults; shirudo does not set them.
 - The peer certificate is verified against the system's certificate

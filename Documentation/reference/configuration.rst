@@ -233,10 +233,11 @@ Settings
        that does not begin with ``device:`` is refused with ``EACCES``.
        Read from the same two files as ``tpm.owner_auth``.
    * - ``tls.classical_hosts``
-     - HTTPS hosts that may negotiate ``X25519`` or ``secp256r1`` key
-       exchange in addition to the hybrid ML-KEM groups. Every other
-       host is held to ``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and
-       ``SecP256r1MLKEM768``.
+     - HTTPS hosts that may negotiate a classical key exchange in addition
+       to the hybrid ML-KEM groups: ``secp384r1`` and ``secp521r1`` are
+       offered first, then ``X25519`` and ``secp256r1``, and the server
+       picks. Every other host is held to ``SecP384r1MLKEM1024``,
+       ``X25519MLKEM768`` and ``SecP256r1MLKEM768``.
        Each host, redirect targets included, must be listed by its exact
        name, compared without case. IP addresses cannot be listed. A
        classical handshake is logged as a warning.

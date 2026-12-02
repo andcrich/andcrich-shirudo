@@ -106,7 +106,8 @@ int cmd_config(int argc, const char **argv)
 		printf("# tpm.tcti = (unset, using device:/dev/tpmrm0)\n\n");
 	}
 
-	printf("# Exact DNS hosts that may use classical TLS key exchange.\n"
+	printf("# Exact DNS hosts that may use classical TLS key exchange,\n"
+	       "# P-384 and P-521 offered before X25519 and P-256.\n"
 	       "# Targets honor this only from the immutable runtime image;\n"
 	       "# operators use the root-managed /etc/shirudo/shirudo.conf.\n"
 	       "# Leave empty for hybrid-only TLS.\n");

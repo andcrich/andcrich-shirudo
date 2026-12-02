@@ -59,8 +59,9 @@ Transport
      - TLS 1.3 only, hybrid ML-KEM key exchange
        (``SecP384r1MLKEM1024``, ``X25519MLKEM768``,
        ``SecP256r1MLKEM768``). A host listed in
-       ``tls.classical_hosts`` may also use ``X25519`` and
-       ``secp256r1``, see :doc:`/reference/configuration`.
+       ``tls.classical_hosts`` may also use ``secp384r1`` and
+       ``secp521r1``, then ``X25519`` and ``secp256r1``, see
+       :doc:`/reference/configuration`.
    * - Cleartext
      - ``http://`` only to ``localhost``, ``127.0.0.1`` or ``[::1]``,
        unless insecure mode is on. Other schemes are refused.
