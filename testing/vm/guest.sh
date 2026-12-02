@@ -380,6 +380,28 @@ prepare_operator()
 	shirudo version
 }
 
+# The suite's target tests on its first or second boot. The program-images
+# suite has no family of its own: it runs one test of the image family in
+# a VM whose boot config lists program images.
+target_tests()
+{
+	(
+		cd testing
+		. /etc/shirudo-test-vm.env
+		if [[ "$TEST_VM_SUITE" == program-images ]]; then
+			. ./test-filter.sh
+			for t in functional/image/t5012-*.sh; do
+				test_matches "$t" || continue
+				SHIRUDO_TEST_PROGRAM_IMAGES_VM=1 \
+					SHIRUDO_TEST_BOOT="$1" sh "$t"
+			done
+		else
+			SHIRUDO_TEST_BOOT="$1" \
+				./run-target-tests.sh "$TEST_VM_SUITE"
+		fi
+	)
+}
+
 # The second boot of a family that reboots. The first boot prepared the
 # guest and the initrd has run init again; only what a boot loses is redone.
 second_boot()
@@ -393,11 +415,7 @@ second_boot()
 	journalctl -b -u shirudo-initrd.service --no-pager | tail -40 || true
 	/usr/local/bin/shirudo-runtime init
 	log "running target tests: $TEST_VM_SUITE, second boot"
-	(
-		cd testing
-		. /etc/shirudo-test-vm.env
-		SHIRUDO_TEST_BOOT=2 ./run-target-tests.sh "$TEST_VM_SUITE"
-	)
+	target_tests 2
 	log "integration suite passed"
 }
 
@@ -692,11 +710,7 @@ if [[ "$VM_MODE" == serve ]]; then
 fi
 
 log "running target tests: $TEST_VM_SUITE"
-(
-	cd testing
-	. /etc/shirudo-test-vm.env
-	./run-target-tests.sh "$TEST_VM_SUITE"
-)
+target_tests 1
 if [[ "${TEST_VM_BOOTS:-1}" == 2 ]]; then
 	request_second_boot
 	log "first boot passed; rebooting for the second"

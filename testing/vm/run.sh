@@ -232,15 +232,15 @@ validate_mode()
 		[[ "$VM_MODE" == test && "$VM_INITRD" == 0 && "$SKIP_SEAL" == 0 ]] ||
 			die "register suite requires test mode without a production initrd"
 		;;
-	signer-algorithm)
+	signer-algorithm|program-images)
 		[[ "$VM_MODE" == test ]] ||
-			die "signer-algorithm suite requires test mode"
+			die "$VM_SUITE suite requires test mode"
 		;;
 	end2end) ;;
 	*)
 		[[ "$VM_SUITE" =~ ^[a-z0-9-]+$ &&
 		   -d "$REPO_ROOT/testing/functional/$VM_SUITE" ]] ||
-			die "TEST_VM_SUITE must be register, signer-algorithm, end2end or a directory of testing/functional: $VM_SUITE"
+			die "TEST_VM_SUITE must be register, signer-algorithm, program-images, end2end or a directory of testing/functional: $VM_SUITE"
 		;;
 	esac
 	case "$SKIP_SEAL" in
@@ -1402,9 +1402,14 @@ build_initrd()
 		"$seed/shirudo-test-images/"
 	# The runtime image names its boot config, and nothing but the
 	# signature binds the config's content to that name.
-	if [[ "$VM_SUITE" == signer-algorithm ]]; then
+	boot_config=
+	case "$VM_SUITE" in
+	signer-algorithm) boot_config=config-rsa-signer ;;
+	program-images) boot_config=config-programs ;;
+	esac
+	if [[ -n "$boot_config" ]]; then
 		for suffix in img verity roothash p7s; do
-			cp "$TEST_VM_HOST_BUNDLE/verity/config-rsa-signer.$suffix" \
+			cp "$TEST_VM_HOST_BUNDLE/verity/$boot_config.$suffix" \
 				"$seed/shirudo-test-images/config-boot-keys.$suffix"
 		done
 	fi
@@ -1446,7 +1451,8 @@ initrd_cache_key()
 		die "cannot read the kernel release from $KERNEL"
 	{
 		printf '%s\n' "$kver" "$(dracut --version)"
-		[[ "$VM_SUITE" != signer-algorithm ]] || printf '%s\n' "$VM_SUITE"
+		[[ "$VM_SUITE" != signer-algorithm && "$VM_SUITE" != program-images ]] ||
+			printf '%s\n' "$VM_SUITE"
 		sha256sum "$KERNEL"
 		if [[ -n "$KERNEL_ARTIFACT_DIR" ]]; then
 			sha256sum "$KERNEL_ARTIFACT_DIR/${TEST_VM_ARCH_KIMAGE}.sha256sum"
@@ -1819,7 +1825,9 @@ EOF
 # The image-reboot family runs its target tests over two boots of one VM:
 # the guest reboots between them, which keeps the disk and resets the TPM.
 VM_BOOTS=1
-[[ "$VM_MODE" != test || "$VM_SUITE" != image-reboot ]] || VM_BOOTS=2
+[[ "$VM_MODE" != test ||
+   ( "$VM_SUITE" != image-reboot && "$VM_SUITE" != program-images ) ]] ||
+	VM_BOOTS=2
 
 cat >"$USER_DATA" <<'EOF'
 #cloud-config

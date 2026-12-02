@@ -497,6 +497,19 @@ signed config image.
        ``init`` refuses the trusted set and names the certificate,
        ``.bpf`` stays empty and the target runs without enforcement.
        Runs in the signer-algorithm VM
+   * - ``t5012-program-permissions``
+     - With a boot config that lists two program images: the one the
+       runtime image allows something is mapped and the other is not, a
+       labelled program holds ``device-mapper`` while an unlabelled one
+       and a labelled copy outside the image do not, a fork keeps the
+       permission and the next exec decides it again, executable memory
+       comes from the program's own image alone, memory reads from
+       outside and a traced exec are refused, and a live update keeps
+       the image list. ``image add`` refuses a damaged image and keeps a
+       sound one, a config that lists an image the cache lacks is not
+       staged, and after a reboot into the staged config the added image
+       is mapped and its program holds the permission. Runs in the
+       program-images VM, over two boots
    * - ``t5100-verity-stage``
      - A new signer may be staged without live enrollment, activation or
        measurement; same-boot init leaves it staged and cancellation is

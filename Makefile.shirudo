@@ -769,7 +769,14 @@ TPMSIM_LIBS := $(shell pkg-config --libs libtpms 2>/dev/null)
 TPMSIM_HELPER := $(if $(TPMSIM_LIBS),testing/helper/tpmsim-cmd,)
 
 # Target fixtures must run without the host ELF interpreter or sanitizer.
-VERITY_TEST_HELPERS := build/verity-tests/shirudo-policy-probe
+VERITY_TEST_HELPERS := build/verity-tests/shirudo-policy-probe \
+		       build/verity-tests/shirudo-permission-probe
+
+build/verity-tests/shirudo-permission-probe: testing/helper/permission-probe.c
+	@printf '  CC      $@\n'
+	$(Q)mkdir -p $(dir $@)
+	$(Q)$(CC) -O2 $(DEBUG_CFLAGS) -std=gnu11 $(WARNINGS) \
+	    -Iinclude -D_GNU_SOURCE -static -o $@ $<
 
 build/verity-tests/shirudo-policy-probe: \
 		testing/helper/policy-probe.c util/identity.h util/paths.h

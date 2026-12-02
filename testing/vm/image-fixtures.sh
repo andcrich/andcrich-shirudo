@@ -89,6 +89,41 @@ for name in config-c config-d config-untrusted; do
 	cp "$output/private/$name/cert.der" "$output/public/$name.der"
 done
 
+# Three program images that hold the permission probe, labelled and not.
+# Their names in a config's list are probe, unallowed and added; the
+# runtime image of the bundle allows the first and the last something,
+# and the last is not seeded into the image cache.
+probe="$source_dir/build/verity-tests/shirudo-permission-probe"
+programs=no
+if [ -x "$probe" ]; then
+	for name in program-probe program-unallowed program-added; do
+		root="$output/source/$name"
+		mkdir -p "$root/usr/bin"
+		install -m 0755 "$probe" "$root/usr/bin/probe"
+		install -m 0755 "$probe" "$root/usr/bin/plain"
+		printf '%s\n' "$name" >"$root/name"
+		"$source_dir/tools/gen-image/shirudo-gen-image" --source "$root" \
+			--output "$output/public/$name" --keys-dir "$keys_dir" \
+			--kind program --size 8 --label usr/bin/probe=device-mapper \
+			--builder "$builder" >"$output/$name-build.log" 2>&1
+	done
+	programs=yes
+fi
+
+# The image list of a config: a name and the root of its fixture each.
+image_list()
+{
+	local separator= entry
+
+	printf '{"format":"shirudo.images.v1","images":['
+	for entry in "$@"; do
+		printf '%s{"name":"%s","root_hash":"%s"}' "$separator" "$entry" \
+			"$(cat "$output/public/program-$entry.roothash")"
+		separator=,
+	done
+	printf ']}\n'
+}
+
 # The image of $root signed with the key and certificate given, without
 # the generator and its checks of the source.
 build_image()
@@ -110,8 +145,13 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa
 	config-tree-java-deleted config-tree-segments config-tree-segments-other \
 	config-tree-segments-none \
 	config-otel config-jsonl config-jsonl-bad config-interrupted config-end2end \
-	config-edge config-core config-local-stack config-builtin config-untrusted; do
+	config-edge config-core config-local-stack config-builtin config-untrusted \
+	config-programs config-programs-same config-programs-other \
+	config-programs-added; do
 	[ "$name" != config-builtin ] || [ -n "$builtin_key" ] || continue
+	case $name in
+	config-programs*) [ "$programs" = yes ] || continue ;;
+	esac
 	case $name in
 	config-tree-segments*) [ -n "$segments_port" ] || continue ;;
 	esac
@@ -147,6 +187,15 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa
 		;;
 	config-otel)
 		cp "$templates/otel.conf" "$root/etc/shirudo/shirudo.conf"
+		;;
+	config-programs|config-programs-same)
+		image_list probe unallowed >"$root/etc/shirudo/images.json"
+		;;
+	config-programs-other)
+		image_list probe >"$root/etc/shirudo/images.json"
+		;;
+	config-programs-added)
+		image_list probe unallowed added >"$root/etc/shirudo/images.json"
 		;;
 	config-jsonl|config-jsonl-bad)
 		cp "$templates/${name#config-}.conf" "$root/etc/shirudo/shirudo.conf"

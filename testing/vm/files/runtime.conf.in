@@ -3,4 +3,6 @@
 config.image = /var/lib/shirudo/images/@config_image@
 config.verification_key = /run/shirudo/runtime/etc/shirudo/config-cert.der
 config.pcr = 14
+image.probe.allow = device-mapper
+image.added.allow = device-mapper
 tpm.tcti = device:/dev/tpmrm0
