@@ -4,6 +4,8 @@
 //! `shirudo-build keys vouch`: the operator key signs a vouch for
 //! another certificate, which `shirudo keys add --vouch` takes on the
 //! targets that enrol this key.
+//! `keys check` verifies that certificates in an image hold an
+//! ML-DSA-87 key.
 
 use core::ffi::{CStr, c_int};
 use std::ffi::CString;
@@ -254,4 +256,42 @@ pub(super) fn run(args: &[&CStr]) -> c_int {
     } else {
         0
     }
+}
+
+/// The image generators check every certificate a target would trust
+/// while the image is still being made.
+pub(super) fn check(args: &[&CStr]) -> c_int {
+    let mut p = OptParser::new(c"keys check", &[], None, args, 1);
+    let mut refused = false;
+    let mut n = 0usize;
+
+    loop {
+        match p.next() {
+            OPT_END => break,
+            OPT_ARG => {
+                n += 1;
+                let path = p.value().unwrap_or_default();
+                match read_der(path) {
+                    Ok(der) => {
+                        if require_mldsa87(&der, path.to_bytes()) != 0 {
+                            refused = true;
+                        }
+                    }
+                    Err(err) => {
+                        error(
+                            &[b"keys check: read ", path.to_bytes(), b": ", strerr(-err)].concat(),
+                        );
+                        refused = true;
+                    }
+                }
+            }
+            OPT_DONE => return 0,
+            _ => return EXIT_USAGE,
+        }
+    }
+    if n == 0 {
+        p.usage(b"takes <cert.der>...");
+        return EXIT_USAGE;
+    }
+    c_int::from(refused)
 }

@@ -622,6 +622,7 @@ fn run(args: &[&CStr]) -> c_int {
         Some(b"bpm") => return bpm::run(&args[1..]),
         Some(b"skeleton") => return skeleton::run(&args[1..]),
         Some(b"keys") if word(2) == Some(b"vouch") => return vouch::run(&args[2..]),
+        Some(b"keys") if word(2) == Some(b"check") => return vouch::check(&args[2..]),
         _ => {}
     }
 

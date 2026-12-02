@@ -197,8 +197,9 @@ signed config image.
        refused for a primary or a vouched certificate whose key is not
        ML-DSA-87, and a revoked certificate of any key
    * - ``t2004-keys-vouch``
-     - ``keys vouch``, and ``keys add`` admitting only vouched
-       certificates
+     - ``keys vouch``, ``keys add`` admitting only vouched
+       certificates, and the helper's ``keys check`` taking ML-DSA-87
+       certificates alone
    * - ``t2005-keys-signer``
      - Signer identification for a revocation purge, prediction of a
        revoke event
@@ -464,7 +465,8 @@ signed config image.
    * - ``t5001-config-image``
      - Image builder and ``veritysetup`` format, superblock and size
        checks, the ML-DSA-87 root signature, runtime acceptance by the
-       exact root, the generator scripts and multiple config certificates
+       exact root, the generator scripts and their refusal of a
+       certificate that is not ML-DSA-87, and multiple config certificates
    * - ``t5002-image-config``
      - Settings a config may set, symbolic links and special files
    * - ``t5003-image-keys``

@@ -66,6 +66,8 @@ check_inputs()
 		done
 	done
 	check_image_options "$output" "$keys_dir" "$size"
+	require_command "$builder" 'shirudo-build not found; use --builder'
+	check_certificates "$builder" "$cert" "${config_certs[@]}"
 	require_command readelf 'install binutils (readelf)'
 	require_command ldd 'ldd is required on the operator'
 	require_command llvm-strip 'install LLVM (llvm-strip)'
