@@ -232,7 +232,8 @@ pub(super) fn upgrade() -> c_int {
         Err(err) => return finish(Some(held), Err(err), b"read state"),
     };
     let mut ret = Ok(());
-    for st in &mut state {
+    for i in 0..state.len() {
+        let st = &state[i];
         if cstr(&st.source) == b"direct" {
             continue;
         }
@@ -252,24 +253,24 @@ pub(super) fn upgrade() -> c_int {
         if semver_compare(cstr(&entry.version), cstr(&st.version)) <= 0 {
             continue;
         }
-        if let Err(err) = package_install(&s, &entry, Some(cstr(&st.version))) {
-            ret = Err(err);
-            break;
-        }
-        set(&mut st.version, cstr(&entry.version));
-        match package_path(cstr(&st.name), cstr(&entry.version)) {
-            Ok(dir) => set(&mut st.path, &dir),
+        let dir = match package_path(cstr(&st.name), cstr(&entry.version)) {
+            Ok(dir) => dir,
             Err(err) => {
                 ret = Err(err);
                 break;
             }
+        };
+        if let Err(err) = package_install(&s, &entry, Some(cstr(&st.version))) {
+            ret = Err(err);
+            break;
+        }
+        set(&mut state[i].version, cstr(&entry.version));
+        set(&mut state[i].path, &dir);
+        if let Err(err) = bpm_state::write(&state) {
+            return finish(Some(held), Err(err), b"write state");
         }
     }
-    let written = bpm_state::write(&state);
-    match ret {
-        Err(_) => finish(Some(held), ret, b"upgrade"),
-        Ok(()) => finish(Some(held), written, b"write state"),
-    }
+    finish(Some(held), ret, b"upgrade")
 }
 
 /// `s` left-justified in `width` bytes, as printf's "%-*s".
