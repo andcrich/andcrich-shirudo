@@ -374,8 +374,8 @@ Config input and journal checks
      - Properties
    * - ``config_owner_auth_short``
      - ``set_owner_auth()`` of :src:`rust/src/util/config.rs`
-     - Every C string of 0 to 16 bytes; any earlier length from 0 to
-       256 and one arbitrary earlier byte at any index
+     - Every C string of 0 to 16 bytes, any earlier length from 0 to
+       256 and any earlier 256-byte buffer
      - Stores a literal passphrase or the bytes of an even ``hex:``
        run. Invalid hex preserves the earlier length and sampled byte.
        Warning formatting and emission, and cleanup of the temporary
@@ -383,8 +383,8 @@ Config input and journal checks
        and checks the stored value, not scratch erasure
    * - ``config_owner_auth_len_255``
      - The same setter
-     - 255 bytes: eight arbitrary non-NUL bytes then ``p``; any
-       earlier length and one arbitrary earlier byte
+     - 255 bytes containing eight arbitrary non-NUL bytes then
+       ``p``, an earlier length of 0 to 256 and any earlier buffer
      - Stores the literal text unless it begins ``hex:``, which the
        following ``p`` bytes make invalid; refusal preserves the value
    * - ``config_owner_auth_len_256``
@@ -475,9 +475,9 @@ scratch cleanup, as the short-input proof does.
 
 Against the 10 config harnesses on main:
 
-- ``config-auth``: partial at 0 to 16 bytes. The prior length and one
-  prior byte vary. An arbitrary prior buffer remains open.
-- ``config-auth-long``: the same prestate limitation at 255 to 258 bytes.
+- ``config-auth``: covered at 0 to 16 bytes with arbitrary prior
+  lengths and buffers.
+- ``config-auth-long``: the same prior states at 255 to 258 bytes.
 - ``config-update-follows``: covered for decoded records with a PCR below
   16 and the zeroed predecessor, including the modeled equality.
 - ``config-hosts``: open. The full 0-to-7-byte comparison with the DNS

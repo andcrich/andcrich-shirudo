@@ -25,8 +25,8 @@ fn model_hex_byte(hex: &[u8], index: usize) -> Option<u8> {
 // Main's config-auth harness makes its first eight bytes symbolic and
 // fills the rest with 'p' at longer lengths. This Rust proof for port
 // 281dbdef4 covers every C string of length 0..16, using interior
-// NULs to select shorter inputs. It samples an arbitrary earlier
-// owner-auth byte. Warnings are outside this state property, as in
+// NULs to select shorter inputs. It checks a sampled byte of an
+// arbitrary earlier buffer. Warnings are outside this state property, as in
 // main's pr_warn stub.
 fn ignore_warning(_msg: &[u8]) {}
 
@@ -52,13 +52,12 @@ fn config_owner_auth_short() {
     let mut cfg = Config::zeroed();
     let index: usize = kani::any();
     kani::assume(index < OWNER_AUTH_MAX);
-    // The setter never reads the old bytes, so only the sampled byte
-    // needs an arbitrary earlier value.
-    cfg.tpm_owner_auth[index] = kani::any();
+    let old_auth = kani::any();
+    cfg.tpm_owner_auth = old_auth;
     cfg.tpm_owner_auth_len = kani::any();
     kani::assume(cfg.tpm_owner_auth_len <= OWNER_AUTH_MAX);
     let old_len = cfg.tpm_owner_auth_len;
-    let old_byte = cfg.tpm_owner_auth[index];
+    let old_byte = old_auth[index];
 
     set_owner_auth(&mut cfg, val);
 
@@ -105,11 +104,12 @@ fn check_owner_auth_long<const LEN: usize>() {
     let mut cfg = Config::zeroed();
     let index: usize = kani::any();
     kani::assume(index < OWNER_AUTH_MAX);
-    cfg.tpm_owner_auth[index] = kani::any();
+    let old_auth = kani::any();
+    cfg.tpm_owner_auth = old_auth;
     cfg.tpm_owner_auth_len = kani::any();
     kani::assume(cfg.tpm_owner_auth_len <= OWNER_AUTH_MAX);
     let old_len = cfg.tpm_owner_auth_len;
-    let old_byte = cfg.tpm_owner_auth[index];
+    let old_byte = old_auth[index];
 
     set_owner_auth(&mut cfg, val);
 
