@@ -421,8 +421,6 @@ Runtime image
      - The first config verification certificate (``--config-cert``).
    * - ``etc/shirudo/config-cert-2.der`` and on
      - Additional config verification certificates (repeat ``--config-cert``).
-   * - The ELF interpreter and libraries
-     - Copied at their own paths for a dynamic binary.
 
 shirudo's part of the initrd
 ----------------------------

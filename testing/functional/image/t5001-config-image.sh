@@ -312,24 +312,67 @@ if command -v mkfs.ext4 >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; t
 		! test -e "$W/other-runtime.img"
 	'
 
-	test_expect_success 'runtime generator includes interpreter, public keys and trusted probe' '
+	test_expect_success 'runtime generator includes public keys and a static extra binary' '
 		cp fixtures/image-runtime.conf "$W/bootstrap.conf" &&
 		${CC:-cc} -static fixtures/image-static-probe.c -o "$W/static-probe" &&
-		../tools/gen-image/shirudo-gen-runtime --binary "$S" \
+		cp "$W/static-probe" "$W/static-extra" &&
+		../tools/gen-image/shirudo-gen-runtime --binary "$W/static-probe" \
 			--bootstrap-conf "$W/bootstrap.conf" --cert "$W/keys/cert.der" \
 			--config-cert "$W/other/cert.der" --keys-dir "$W/keys" --builder "$B" \
-			--extra-binary /bin/true --extra-binary "$W/static-probe" \
+			--extra-binary "$W/static-extra" \
 			--unit-output "$W/runtime-service.conf" \
-			--output "$W/generated-runtime" --size 128 &&
+			--output "$W/generated-runtime" --size 8 &&
 		verify "$W/generated-runtime" "$W/keys/cert.der" &&
-		grep -q -- "--inhibit-cache --library-path /run/shirudo/runtime/" "$W/runtime-service.conf" &&
-		debugfs -R "stat /usr/bin/true" "$W/generated-runtime.img" 2>/dev/null |
-			grep -q "Type: regular" &&
-		debugfs -R "stat /usr/bin/static-probe" "$W/generated-runtime.img" 2>/dev/null |
+		grep -qx "ExecStart=/run/shirudo/runtime/usr/bin/shirudo init" \
+			"$W/runtime-service.conf" &&
+		debugfs -R "stat /usr/bin/static-extra" "$W/generated-runtime.img" 2>/dev/null |
 			grep -q "Type: regular" &&
 		debugfs -R "cat /etc/shirudo/config-cert.der" "$W/generated-runtime.img" \
 			>"$W/extracted.der" 2>/dev/null &&
 		cmp "$W/extracted.der" "$W/other/cert.der"
+	'
+
+	# A loader or shared library in the verified image could start another
+	# binary with the role the image's executables receive.
+	test_expect_success 'runtime generator refuses dynamic executables and loaders before any image' '
+		loader=$(LC_ALL=C readelf -lW /bin/true |
+			sed -n "s/.*program interpreter: \(.*\)]/\1/p") &&
+		test -n "$loader" &&
+		! ../tools/gen-image/shirudo-gen-runtime --binary /bin/true \
+			--bootstrap-conf "$W/bootstrap.conf" --cert "$W/keys/cert.der" \
+			--config-cert "$W/other/cert.der" --keys-dir "$W/keys" --builder "$B" \
+			--output "$W/dynamic-binary" 2>"$W/dynamic-binary.err" &&
+		grep -q "target binary is dynamically linked" "$W/dynamic-binary.err" &&
+		! test -e "$W/dynamic-binary.img" &&
+		! ../tools/gen-image/shirudo-gen-runtime --binary "$W/static-probe" \
+			--bootstrap-conf "$W/bootstrap.conf" --cert "$W/keys/cert.der" \
+			--config-cert "$W/other/cert.der" --keys-dir "$W/keys" --builder "$B" \
+			--extra-binary /bin/true \
+			--output "$W/dynamic-extra" 2>"$W/dynamic-extra.err" &&
+		grep -q "extra binary is dynamically linked" "$W/dynamic-extra.err" &&
+		! test -e "$W/dynamic-extra.img" &&
+		! ../tools/gen-image/shirudo-gen-runtime --binary "$W/static-probe" \
+			--bootstrap-conf "$W/bootstrap.conf" --cert "$W/keys/cert.der" \
+			--config-cert "$W/other/cert.der" --keys-dir "$W/keys" --builder "$B" \
+			--extra-binary "$loader" \
+			--output "$W/loader-extra" 2>"$W/loader-extra.err" &&
+		grep -q "extra binary is a shared object" "$W/loader-extra.err" &&
+		! test -e "$W/loader-extra.img"
+	'
+
+	test_expect_success 'runtime image builder refuses a dynamic executable in its source' '
+		mkdir -p "$W/dynamic-source/usr/bin" &&
+		cp /bin/true "$W/dynamic-source/usr/bin/true" &&
+		! ../tools/gen-image/shirudo-gen-image --source "$W/dynamic-source" \
+			--output "$W/dynamic-source-image" --keys-dir "$W/keys" \
+			--kind runtime --builder "$B" 2>"$W/dynamic-source.err" &&
+		grep -q "runtime image file usr/bin/true is dynamically linked" \
+			"$W/dynamic-source.err" &&
+		! test -e "$W/dynamic-source-image.img" &&
+		../tools/gen-image/shirudo-gen-image --source "$W/dynamic-source" \
+			--output "$W/dynamic-config-image" --keys-dir "$W/keys" \
+			--kind config --builder "$B" &&
+		verify "$W/dynamic-config-image" "$W/keys/cert.der"
 	'
 	test_expect_success 'runtime generator packages both config verification keys and their settings' '
 		../tools/gen-image/shirudo-gen-runtime --binary "$W/static-probe" \

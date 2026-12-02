@@ -16,9 +16,10 @@ usage: shirudo-gen-runtime --binary <shirudo-target> --bootstrap-conf <file>
        [--extra-binary <trusted-ELF>] [--config-cert <additional-cert.der>]
 
 Package the trusted executable without its symbols, bootstrap settings and
-public certificates. Static targets run directly. Dynamic executables bring
-their loader and libraries. Repeat --config-cert to allow overlapping keys.
-Use trusted inputs: ldd invokes dynamic loaders on the operator.
+public certificates. The runtime starts directly. Every executable must be
+static: a dynamically linked --binary or --extra-binary is refused, so the
+image holds no loader and no shared library. Repeat --config-cert to allow
+overlapping keys.
 EOF
 }
 
@@ -42,12 +43,6 @@ parse_args()
 	done
 }
 
-elf_interpreter()
-{
-	LC_ALL=C readelf -l "$1" |
-		sed -n 's/.*Requesting program interpreter: \([^]]*\)].*/\1/p'
-}
-
 check_inputs()
 {
 	local file i j
@@ -69,14 +64,12 @@ check_inputs()
 	require_command "$builder" 'shirudo-build not found; use --builder'
 	check_certificates "$builder" "$cert" "${config_certs[@]}"
 	require_command readelf 'install binutils (readelf)'
-	require_command ldd 'ldd is required on the operator'
 	require_command llvm-strip 'install LLVM (llvm-strip)'
-	LC_ALL=C readelf -h "$binary" >/dev/null || die 'target binary is not ELF'
-	interpreter=$(elf_interpreter "$binary")
-	if [ -n "$interpreter" ]; then
-		[ "${interpreter:0:1}" = / ] && [ -f "$interpreter" ] ||
-			die "interpreter not found: $interpreter"
-	fi
+	check_static_executable "$binary" 'target binary'
+	for file in "${extra_binaries[@]}"; do
+		[ -f "$file" ] && [ -x "$file" ] || die "extra binary not executable: $file"
+		check_static_executable "$file" 'extra binary'
+	done
 }
 
 stage_config_certificates()
@@ -106,51 +99,17 @@ stage_files()
 	chmod 0755 "$work/root/usr/bin/shirudo"
 	install -m 0644 "$cert" "$work/root/keys/cert.der"
 	stage_config_certificates
-	: >"$work/ldd"
-	: >"$work/interpreters"
-	if [ -n "$interpreter" ]; then
-		LC_ALL=C ldd "$binary" >"$work/ldd" || die 'could not resolve target libraries'
-		printf '%s\n' "$interpreter" >"$work/interpreters"
-	fi
 }
 
 stage_extra_binaries()
 {
-	local extra name extra_interpreter
+	local extra name
 
 	for extra in "${extra_binaries[@]}"; do
-		[ -f "$extra" ] && [ -x "$extra" ] || die "extra binary not executable: $extra"
 		name=$(basename "$extra")
 		[ ! -e "$work/root/usr/bin/$name" ] || die "duplicate executable name: $name"
 		install -m 0755 "$extra" "$work/root/usr/bin/$name"
-		LC_ALL=C readelf -h "$extra" >/dev/null || die "extra binary is not ELF: $extra"
-		extra_interpreter=$(elf_interpreter "$extra")
-		if [ -n "$extra_interpreter" ]; then
-			printf '%s\n' "$extra_interpreter" >>"$work/interpreters"
-		fi
-		if LC_ALL=C readelf -d "$extra" | grep '(NEEDED)' >/dev/null; then
-			LC_ALL=C ldd "$extra" >>"$work/ldd" || die "could not resolve libraries: $extra"
-		fi
 	done
-}
-
-stage_libraries()
-{
-	local lib directory
-
-	! grep -q 'not found' "$work/ldd" || die 'target libraries are missing'
-	cp "$work/interpreters" "$work/libraries"
-	awk '/^[[:space:]]*\// { print $1 } /=> \// { print $3 }' \
-		"$work/ldd" >>"$work/libraries"
-	sort -u "$work/libraries" -o "$work/libraries"
-	while IFS= read -r lib; do
-		[ -f "$lib" ] && [ "${lib:0:1}" = / ] || die "bad library path: $lib"
-		mkdir -p "$work/root$(dirname "$lib")"
-		cp -L "$lib" "$work/root$lib"
-		directory="/run/shirudo/runtime$(dirname "$lib")"
-		case ":$library_path:" in *":$directory:"*) ;;
-		*) library_path=${library_path:+$library_path:}$directory ;; esac
-	done <"$work/libraries"
 }
 
 build_runtime_image()
@@ -158,34 +117,14 @@ build_runtime_image()
 	"$here/shirudo-gen-image" --source "$work/root" --output "$output" \
 		--keys-dir "$keys_dir" --kind runtime --size "$size" --builder "$builder"
 	printf 'Runtime invocation (after the authenticated image is mounted):\n' >&2
-	if [ -n "$interpreter" ]; then
-		printf '%q --inhibit-cache --library-path %q %q init\n' \
-			"/run/shirudo/runtime$interpreter" "$library_path" \
-			/run/shirudo/runtime/usr/bin/shirudo >&2
-	else
-		printf '/run/shirudo/runtime/usr/bin/shirudo init\n' >&2
-	fi
+	printf '/run/shirudo/runtime/usr/bin/shirudo init\n' >&2
 }
 
 write_service()
 {
-	local interpreter_escaped library_path_escaped
-
 	[ -n "$unit_output" ] || return 0
 	require_new_output "$unit_output" 'unit output'
-	case "$interpreter$library_path" in *[[:space:]\\\"%]*) die 'runtime paths cannot be encoded in a systemd ExecStart' ;; esac
-	interpreter_escaped=$(escape_sed_replacement "$interpreter")
-	library_path_escaped=$(escape_sed_replacement "$library_path")
-	if [ -z "$interpreter" ]; then
-		(set -o noclobber; cat "$here/runtime-service-static.conf.in" >"$unit_output")
-		return
-	fi
-	(
-		set -o noclobber
-		sed -e "s|@interpreter@|$interpreter_escaped|g" \
-			-e "s|@library_path@|$library_path_escaped|g" \
-			"$here/runtime-service.conf.in" >"$unit_output"
-	)
+	(set -o noclobber; cat "$here/runtime-service-static.conf.in" >"$unit_output")
 }
 
 main()
@@ -196,7 +135,6 @@ main()
 	trap 'rm -rf "$work"' EXIT
 	stage_files
 	stage_extra_binaries
-	stage_libraries
 	build_runtime_image
 	write_service
 }
@@ -212,6 +150,5 @@ keys_dir=
 size=15
 builder=${SHIRUDO_BUILD:-shirudo-build}
 unit_output=
-library_path=
 extra_binaries=()
 main "$@"

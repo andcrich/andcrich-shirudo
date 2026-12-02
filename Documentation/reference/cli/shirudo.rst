@@ -154,18 +154,9 @@ Runtime binary
 ~~~~~~~~~~~~~~
 
 On a production target, run every target command with the binary on the
-authenticated runtime image, ``/run/shirudo/runtime/usr/bin/shirudo``. A
-dynamically linked build runs through the loader and libraries on the
-same image:
-
-.. code-block:: none
-
-   /run/shirudo/runtime<interpreter> --inhibit-cache --library-path <library-path> \
-       /run/shirudo/runtime/usr/bin/shirudo <command> [<args>]
-
-``<interpreter>`` and ``<library-path>`` are the values
-``shirudo-gen-runtime`` prints when it builds the image (see
-:doc:`gen-tools`). The examples in this reference show the runtime binary
+authenticated runtime image, ``/run/shirudo/runtime/usr/bin/shirudo``.
+The image holds static executables only (see :doc:`gen-tools`). The
+examples in this reference show the runtime binary
 as ``shirudo``.
 
 The LSM grants runtime authority only to a process that executed the

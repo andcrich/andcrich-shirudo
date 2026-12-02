@@ -140,7 +140,7 @@ Runtime drop-in
 ``shirudo-gen-runtime --unit-output <file>`` writes a drop-in for
 ``shirudo.service`` to ``<file>`` when it builds the runtime image. It
 clears ``EnvironmentFile=`` and ``ExecStart=`` and runs ``init`` from the
-runtime image. For a static target binary:
+runtime image, whose binary is static:
 
 .. code-block:: ini
 
@@ -149,18 +149,7 @@ runtime image. For a static target binary:
    ExecStart=
    ExecStart=/run/shirudo/runtime/usr/bin/shirudo init
 
-For a dynamic binary the drop-in starts the image's own ELF interpreter:
-
-.. code-block:: ini
-
-   [Service]
-   EnvironmentFile=
-   ExecStart=
-   ExecStart=/run/shirudo/runtime<interpreter> --inhibit-cache --library-path <library-path> /run/shirudo/runtime/usr/bin/shirudo init
-
-``<interpreter>`` is the binary's ELF interpreter path and
-``<library-path>`` the colon-separated library directories under
-``/run/shirudo/runtime`` that the generator copied. With the drop-in
+With the drop-in
 installed, ``/etc/shirudo/init.env`` and ``SHIRUDO_INIT_ARGS`` have no
 effect.
 

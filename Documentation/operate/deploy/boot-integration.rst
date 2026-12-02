@@ -367,10 +367,6 @@ the initrd, from the binary the UKI authenticates.
 
       target# systemctl daemon-reload
 
-For a dynamically linked binary, use the invocation that
-``shirudo-gen-runtime`` printed, which runs the binary through the
-image's own loader and libraries, in place of
-``/run/shirudo/runtime/usr/bin/shirudo``.
 :doc:`/reference/systemd-units` lists the units and their schedules.
 
 The deb and rpm packages enable ``shirudo.service`` and the five timers
@@ -473,9 +469,7 @@ alias in your root shell:
 
    target# alias shirudo=/run/shirudo/runtime/usr/bin/shirudo
 
-The operate pages write ``target# shirudo`` for this binary. A
-dynamically linked runtime binary runs through the image's loader, with
-the invocation that ``shirudo-gen-runtime`` prints. Of the target
+The operate pages write ``target# shirudo`` for this binary. Of the target
 commands, only ``version`` and ``help`` work from another copy.
 
 Boot and verify

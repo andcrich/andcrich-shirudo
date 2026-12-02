@@ -470,9 +470,9 @@ keyrings. Any Linux kernel on which the tools below run serves.
    * - ``veritysetup`` (``cryptsetup-bin`` or ``cryptsetup``),
        ``mkfs.ext4`` (``e2fsprogs``), Bash and GNU coreutils
      - Building runtime and config images, and ``shirudo image verify``.
-   * - ``llvm-strip`` (LLVM), ``readelf`` (binutils) and ``ldd``
+   * - ``llvm-strip`` (LLVM) and ``readelf`` (binutils)
      - ``shirudo-gen-runtime`` strips the target binary it puts on the
-       runtime image and resolves the libraries of a dynamic one.
+       runtime image and checks that every executable on it is static.
    * - ``CAP_IPC_LOCK`` or an ``RLIMIT_MEMLOCK`` large enough for the
        process
      - ``shirudo`` and ``shirudo-build`` lock all their memory before

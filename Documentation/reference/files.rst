@@ -303,7 +303,7 @@ to ``/run/shirudo/runtime/``.
      - The runtime binary. ``shirudo.service`` runs it through the
        generated drop-in.
    * - ``usr/bin/<name>``
-     - Binaries added with ``--extra-binary``.
+     - Static binaries added with ``--extra-binary``.
    * - ``etc/shirudo/shirudo.conf``
      - Runtime settings.
    * - ``etc/shirudo/config-cert.der``
@@ -313,9 +313,6 @@ to ``/run/shirudo/runtime/``.
        all allowed certificates.
    * - ``keys/cert.der``
      - The initial BPF signing certificate.
-   * - Library paths
-     - The interpreter and shared libraries of a dynamically linked
-       binary.
 
 Config image
 ~~~~~~~~~~~~

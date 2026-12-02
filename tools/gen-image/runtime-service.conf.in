@@ -1,6 +1,0 @@
-# SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 Authors of shirudo
-[Service]
-EnvironmentFile=
-ExecStart=
-ExecStart=/run/shirudo/runtime@interpreter@ --inhibit-cache --library-path @library_path@ /run/shirudo/runtime/usr/bin/shirudo init

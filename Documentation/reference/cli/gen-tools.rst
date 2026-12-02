@@ -117,21 +117,26 @@ settings pin. It holds:
 - ``etc/shirudo/config-cert.der``: the first ``--config-cert``;
   additional certificates are ``config-cert-2.der``, ``config-cert-3.der``
   and on. Any of them may sign a config image
-- for a dynamically linked binary, its ELF interpreter and libraries
-  under their own paths, found with ``ldd``
-- each ``--extra-binary`` under ``usr/bin/`` with its libraries
+- each ``--extra-binary`` under ``usr/bin/``
+
+Every executable must be static: an executable, or a PIE with the PIE
+flag, without a program interpreter, ``NEEDED`` entries or a library
+search path. The generator refuses a dynamically linked ``--binary`` or
+``--extra-binary``, and a shared object such as the dynamic loader,
+before it writes an image. The image therefore holds no loader and no
+shared library that could start another binary with the role of its
+executables.
 
 It refuses a ``--cert`` or a ``--config-cert`` whose key is not
 ML-DSA-87, as ``shirudo-gen-image`` does, before it stages a file.
 
-It prints the runtime invocation on standard error, for example
-``/run/shirudo/runtime/usr/bin/shirudo init`` for a static binary. With
+It prints the runtime invocation on standard error,
+``/run/shirudo/runtime/usr/bin/shirudo init``. With
 ``--unit-output`` it writes a systemd drop-in for ``shirudo.service``
 that clears ``EnvironmentFile=`` and ``ExecStart=`` and runs the runtime
 binary with ``init``. No drop-in is written for the other units.
 
-``ldd`` runs the inputs' dynamic loader on the operator host: pass only
-trusted binaries. Requires ``readelf``, ``ldd`` and ``llvm-strip``.
+Requires ``readelf`` and ``llvm-strip``.
 
 .. list-table::
    :header-rows: 1
@@ -165,8 +170,8 @@ trusted binaries. Requires ``readelf``, ``ldd`` and ``llvm-strip``.
    * - ``--size``
      - 15
      - File system size in MiB, 1 to 1048576. The default holds the
-       stripped static target binary and its certificates. A dynamic
-       binary with its libraries or an ``--extra-binary`` may need more.
+       stripped static target binary and its certificates. An
+       ``--extra-binary`` may need more.
    * - ``--builder``
      - ``$SHIRUDO_BUILD``, else ``shirudo-build``
      - The signing helper.
@@ -175,7 +180,7 @@ trusted binaries. Requires ``readelf``, ``ldd`` and ``llvm-strip``.
      - Write the ``shirudo.service`` drop-in to this new file.
    * - ``--extra-binary``
      - none
-     - A further trusted executable for the image. Repeatable.
+     - A further trusted static executable for the image. Repeatable.
 
 shirudo-gen-verity
 ------------------

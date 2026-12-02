@@ -17,6 +17,7 @@ Build an ext4 image and detached signed dm-verity metadata on the operator.
 Writes <prefix>.img, <prefix>.verity, <prefix>.roothash and <prefix>.p7s.
 The source directory is the filesystem root; it is not the host rootfs.
 No existing output file is replaced. The private key never enters the image.
+A runtime image takes static executables only, like shirudo-gen-runtime.
 EOF
 }
 
@@ -88,6 +89,21 @@ check_source()
 	fi
 	mapfile -d '' certificates < <(source_certificates)
 	check_certificates "$builder" "${certificates[@]}"
+	[ "$kind" != runtime ] || check_runtime_executables
+}
+
+# The rule shirudo-gen-runtime applies, for a runtime image built directly
+# from a source tree: every ELF file in it is a static executable.
+check_runtime_executables()
+{
+	local file magic
+
+	require_command readelf 'install binutils (readelf)'
+	while IFS= read -r -d '' file; do
+		magic=$(LC_ALL=C od -An -N4 -tx1 "$file" | tr -d ' \n')
+		[ "$magic" = 7f454c46 ] || continue
+		check_static_executable "$file" "runtime image file ${file#"$source_dir"/}"
+	done < <(find "$source_dir" -type f -print0)
 }
 
 build_filesystem()

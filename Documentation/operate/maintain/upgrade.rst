@@ -152,10 +152,9 @@ it.
    ``/usr/bin/shirudo``, which must be the same build as the binary in
    ``runtime-2``.
 
-3. For a dynamically linked binary, install ``runtime-service-2.conf`` as
-   ``/etc/systemd/system/shirudo.service.d/runtime.conf`` and update the
-   other drop-ins from :ref:`unit-drop-ins` to its invocation. For the
-   static binary the drop-ins stay as they are.
+3. Keep the installed drop-ins from :ref:`unit-drop-ins`. The runtime
+   binary is static and starts the same way from every runtime image, so
+   ``runtime-service-2.conf`` matches the installed drop-in.
 
 4. Generate the initrd with the new bootstrap file:
 

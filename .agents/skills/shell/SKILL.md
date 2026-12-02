@@ -152,8 +152,8 @@ its traps, messages and exit status: start a script from it.
   `read` in the tree does.
 - Set `LC_ALL=C` where bytes matter: a bracket range in `grep` or `sed`
   (`check-dco.sh`), a sort order `comm` or a later compare relies on
-  (`check-style.sh`), the output of a tool parsed as text (`readelf` and
-  `ldd` in `tools/gen-image/shirudo-gen-runtime`).
+  (`check-style.sh`), the output of a tool parsed as text (`readelf` in
+  `tools/gen-image/common.sh`).
 - `command -v`, never `which`. `$(...)` drops every trailing newline,
   and a number with a leading zero is octal in `$((...))`.
 
