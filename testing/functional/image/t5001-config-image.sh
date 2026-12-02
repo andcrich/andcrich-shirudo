@@ -395,6 +395,39 @@ if command -v mkfs.ext4 >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; t
 		debugfs -R "ls /" "$W/static-runtime.img" >"$W/static-root" 2>/dev/null &&
 		! grep -Eq "(lib|lib64)" "$W/static-root"
 	'
+	test_expect_success 'program image builder labels the programs it is told to' '
+		mkdir -p "$W/program/usr/bin" &&
+		cp "$W/static-probe" "$W/program/usr/bin/agent" &&
+		cp "$W/static-probe" "$W/program/usr/bin/plain" &&
+		../tools/gen-image/shirudo-gen-image --source "$W/program" \
+			--output "$W/program-image" --keys-dir "$W/keys" --kind program \
+			--size 8 --label usr/bin/agent=device-mapper --builder "$B" &&
+		debugfs -R "ea_get -x /usr/bin/agent security.bpf.shirudo.allow" \
+			"$W/program-image.img" >"$W/label" 2>/dev/null &&
+		grep -q "(8) = 01 00 00 00 00 00 00 00" "$W/label" &&
+		debugfs -R "ea_get -x /usr/bin/plain security.bpf.shirudo.allow" \
+			"$W/program-image.img" >"$W/no-label" 2>&1 &&
+		! grep -q "(8)" "$W/no-label"
+	'
+
+	test_expect_success 'program image builder refuses a label it cannot give before any image' '
+		for label in usr/bin/agent=dm-verity \
+			usr/bin/agent=device-mapper,device-mapper \
+			usr/bin/missing=device-mapper ../agent=device-mapper \
+			usr/bin/agent; do
+			! ../tools/gen-image/shirudo-gen-image --source "$W/program" \
+				--output "$W/bad-label" --keys-dir "$W/keys" \
+				--kind program --size 8 --label "$label" \
+				--builder "$B" 2>/dev/null || exit 1
+			! test -e "$W/bad-label.img" || exit 1
+		done &&
+		! ../tools/gen-image/shirudo-gen-image --source "$W/program" \
+			--output "$W/bad-label" --keys-dir "$W/keys" --kind config \
+			--size 8 --label usr/bin/agent=device-mapper \
+			--builder "$B" 2>"$W/bad-label.err" &&
+		grep -q "label needs --kind program" "$W/bad-label.err" &&
+		! test -e "$W/bad-label.img"
+	'
 	test_expect_success 'the runtime image holds the binary without its symbols' '
 		LC_ALL=C readelf -S "$W/static-probe" | grep -q "\.symtab" &&
 		! LC_ALL=C readelf -S "$W/extracted-static" | grep -q "\.symtab"

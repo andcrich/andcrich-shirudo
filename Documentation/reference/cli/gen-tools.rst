@@ -49,7 +49,9 @@ shirudo-gen-image
 .. code-block:: none
 
    shirudo-gen-image --source <directory> --output <prefix> --keys-dir <dir>
-                     [--kind config|runtime] [--size <mib>] [--builder <helper>]
+                     [--kind config|runtime|program] [--size <mib>]
+                     [--label <path>=<permission>[,<permission>...]]...
+                     [--builder <helper>]
 
 Builds an ext4 file system of ``--size`` MiB from ``<directory>`` (owner
 root, no journal, 4096-byte blocks) and signs it with
@@ -69,6 +71,16 @@ not fit ``--size`` make it fail with ``<n> KiB of files do not fit an
 image of <size> MiB; raise --size``. Requires ``mkfs.ext4`` and
 ``veritysetup``.
 
+For ``--kind program`` each ``--label`` names a program below the source
+and the permissions it asks for, ``device-mapper`` for one. The script
+writes them as the program's ``security.bpf.shirudo.allow`` label into
+the file system with ``debugfs``, which needs no privilege, and reads
+the label back before it builds the hash tree. It refuses an unknown
+permission, one named twice, a path that is no executable regular file
+below the source and a second label for one file, before it writes an
+image. A target reads no signature of a program image: the ``.p7s`` is
+written and not used. ``--label`` requires ``debugfs``.
+
 .. list-table::
    :header-rows: 1
    :widths: 20 30 50
@@ -87,7 +99,11 @@ image of <size> MiB; raise --size``. Requires ``mkfs.ext4`` and
      - Operator keys directory, outside ``--source``.
    * - ``--kind``
      - ``config``
-     - ``config`` or ``runtime``.
+     - ``config``, ``runtime`` or ``program``.
+   * - ``--label``
+     - none
+     - ``<path>=<permission>[,<permission>...]``, with ``--kind
+       program``. Repeatable, one for each program.
    * - ``--size``
      - 1
      - File system size in MiB, 1 to 1048576.

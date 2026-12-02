@@ -10,13 +10,17 @@ usage()
 {
 	cat <<'EOF'
 usage: shirudo-gen-image --source <directory> --output <prefix>
-       --keys-dir <operator-key-directory> [--kind config|runtime] [--size <MiB>]
+       --keys-dir <operator-key-directory> [--kind config|runtime|program]
+       [--size <MiB>] [--label <path>=<permission>[,<permission>...]]...
        [--builder <shirudo-build>]
 
 Build an ext4 image and detached signed dm-verity metadata on the operator.
 Writes <prefix>.img, <prefix>.verity, <prefix>.roothash and <prefix>.p7s.
 The source directory is the filesystem root; it is not the host rootfs.
 No existing output file is replaced. The private key never enters the image.
+A program image takes --label for each program that asks for permissions:
+the path below the source and the permissions, device-mapper for one. A
+target reads no signature of a program image; its config lists the root.
 EOF
 }
 
@@ -29,6 +33,7 @@ parse_args()
 		--keys-dir) keys_dir=${2:?}; shift 2 ;;
 		--kind) kind=${2:?}; shift 2 ;;
 		--size) size=${2:?}; shift 2 ;;
+		--label) labels+=("${2:?}"); shift 2 ;;
 		--builder) builder=${2:?}; shift 2 ;;
 		-h|--help) usage; exit 0 ;;
 		*) usage >&2; die "unknown option: $1" ;;
@@ -41,7 +46,14 @@ check_inputs()
 	[ -n "$source_dir" ] && [ -d "$source_dir" ] ||
 		die '--source needs a directory'
 	check_image_options "$output" "$keys_dir" "$size"
-	case "$kind" in config|runtime) ;; *) die '--kind must be config or runtime' ;; esac
+	case "$kind" in
+	config|runtime|program) ;;
+	*) die '--kind must be config, runtime or program' ;;
+	esac
+	[ "${#labels[@]}" -eq 0 ] || [ "$kind" = program ] ||
+		die '--label needs --kind program'
+	[ "${#labels[@]}" -eq 0 ] ||
+		require_command debugfs 'install e2fsprogs (debugfs)'
 	require_command veritysetup 'install veritysetup (cryptsetup-bin or cryptsetup)'
 	require_command mkfs.ext4 'install e2fsprogs (mkfs.ext4)'
 	require_command "$builder" 'shirudo-build not found; use --builder'
@@ -72,6 +84,75 @@ source_certificates()
 	esac
 }
 
+# The mask of the permissions a --label names, separated by commas. The
+# names and their bits are those of util/permission.c.
+permission_mask()
+{
+	local name bit mask=0
+	local -a names
+
+	IFS=, read -r -a names <<<"$1"
+	[ "${#names[@]}" -gt 0 ] || return 1
+	for name in "${names[@]}"; do
+		case "$name" in
+		device-mapper) bit=1 ;;
+		*) return 1 ;;
+		esac
+		[ $((mask & bit)) -eq 0 ] || return 1
+		mask=$((mask | bit))
+	done
+	printf '%s\n' "$mask"
+}
+
+check_labels()
+{
+	local label path seen
+	local -a paths=()
+
+	for label in "${labels[@]}"; do
+		path=${label%%=*}
+		[ "$path" != "$label" ] ||
+			die "--label needs <path>=<permission>: $label"
+		[[ $path =~ ^[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)*$ ]] &&
+			[[ $path != *..* ]] ||
+			die "--label takes a path below the source: $path"
+		[ -f "$source_dir/$path" ] && [ ! -L "$source_dir/$path" ] &&
+			[ -x "$source_dir/$path" ] ||
+			die "--label needs an executable regular file: $path"
+		permission_mask "${label#*=}" >/dev/null ||
+			die "--label names an unknown permission, or one twice: ${label#*=}"
+		for seen in "${paths[@]}"; do
+			[ "$seen" != "$path" ] || die "--label names a file twice: $path"
+		done
+		paths+=("$path")
+	done
+}
+
+# The label is the mask in eight little-endian bytes, as the exec check
+# reads it. debugfs writes it into the image without root's help.
+label_programs()
+{
+	local label path mask i
+
+	for label in "${labels[@]}"; do
+		path=${label%%=*}
+		mask=$(permission_mask "${label#*=}")
+		: >"$work/label"
+		for i in 0 1 2 3 4 5 6 7; do
+			printf "\\x$(printf '%02x' $(((mask >> (8 * i)) & 0xff)))" \
+				>>"$work/label"
+		done
+		rm -f "$work/label.read"
+		(cd "$work" &&
+		 debugfs -w -R "ea_set -f label /$path security.bpf.shirudo.allow" \
+			filesystem.img &&
+		 debugfs -R "ea_get -f label.read /$path security.bpf.shirudo.allow" \
+			filesystem.img) >/dev/null 2>&1 || true
+		cmp -s "$work/label" "$work/label.read" ||
+			die "cannot label $path in the image"
+	done
+}
+
 check_source()
 {
 	local -a certificates
@@ -88,6 +169,7 @@ check_source()
 	fi
 	mapfile -d '' certificates < <(source_certificates)
 	check_certificates "$builder" "${certificates[@]}"
+	check_labels
 }
 
 build_filesystem()
@@ -98,7 +180,10 @@ build_filesystem()
 	mkfs.ext4 -q -F -b 4096 -O '^has_journal' -E root_owner=0:0 \
 		-d "$source_dir" "$work/filesystem.img" 2>"$work/mkfs.err" || rc=$?
 	cat "$work/mkfs.err" >&2
-	[ "$rc" -eq 0 ] && return
+	if [ "$rc" -eq 0 ]; then
+		label_programs
+		return
+	fi
 	if grep -q 'Could not allocate' "$work/mkfs.err"; then
 		files=$(du -s -k --apparent-size "$source_dir" | cut -f1)
 		die "$files KiB of files do not fit an image of $size MiB; raise --size"
@@ -108,8 +193,12 @@ build_filesystem()
 
 build_signed_image()
 {
+	local verity_kind=$kind
+
+	# Like a runtime image, a program image is named by its exact root.
+	[ "$kind" != program ] || verity_kind=runtime
 	"$here/shirudo-gen-verity" --builder "$builder" "$work/filesystem.img" -o "$output" \
-		--kind "$kind" --keys-dir "$keys_dir"
+		--kind "$verity_kind" --keys-dir "$keys_dir"
 }
 
 main()
@@ -128,5 +217,6 @@ output=
 keys_dir=
 kind=config
 size=1
+labels=()
 builder=${SHIRUDO_BUILD:-shirudo-build}
 main "$@"
