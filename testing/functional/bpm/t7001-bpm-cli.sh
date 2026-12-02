@@ -83,6 +83,26 @@ test_expect_success 'bpm config register add refuses a certificate that is not M
 	! test -e /etc/shirudo/bpm/registries.d/t7001-rsa.conf
 '
 
+# A config image's repository certificates are read as DER alone, so a
+# PEM one under a .der name would be a source no image can use.
+test_expect_success 'bpm config register add refuses a certificate that is not DER' '
+	work=$(mktemp -d) &&
+	$SHIRUDO genkey --keys-dir "$work" >/dev/null 2>&1 &&
+	{
+		printf "%s\n" "-----BEGIN CERTIFICATE-----" &&
+		base64 -w 64 "$work/cert.der" &&
+		printf "%s\n" "-----END CERTIFICATE-----"
+	} >"$work/cert.pem" &&
+	rc=0 &&
+	out=$($SHIRUDO bpm config register add t7001-pem oci://registry.example \
+		--cert "$work/cert.pem" 2>&1) || rc=$? &&
+	rm -rf "$work" &&
+	[ "$rc" -eq 1 ] &&
+	echo "$out" | grep -q "cert.pem is not a certificate" &&
+	! test -e /etc/shirudo/bpm/registries.d/t7001-pem.conf &&
+	! test -e /etc/shirudo/bpm/keys/t7001-pem.der
+'
+
 test_expect_success 'bpm uninstall and list validate their arguments' '
 	! $SHIRUDO bpm uninstall >/dev/null 2>&1 &&
 	! $SHIRUDO bpm uninstall ../etc >/dev/null 2>&1 &&

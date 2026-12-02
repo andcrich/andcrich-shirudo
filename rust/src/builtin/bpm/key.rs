@@ -11,16 +11,14 @@ use std::io::Write;
 use std::os::fd::{AsFd, BorrowedFd, IntoRawFd};
 use std::os::unix::ffi::OsStrExt;
 
-use openssl::x509::X509;
-
 use super::{CERT_PATH, KEYS_DIR, Result, last_err, message, os_err, path, print, remove, status};
-use crate::errno::{EEXIST, EINVAL, EKEYREJECTED, ENOENT, EPERM};
+use crate::errno::{EEXIST, EKEYREJECTED, ENOENT, EPERM};
 use crate::sys::libc::{O_CREAT, O_EXCL, O_WRONLY, close};
 use crate::text::name_has_suffix;
 use crate::util::bpm_package::read_member_fd;
 use crate::util::crypto_openssl::{Cert, cert_pubkey_digest, cert_read_file, cert_read_memory};
 use crate::util::json::JsonEmit;
-use crate::util::keys::{DER_MAX, read_der, read_der_fd, require_mldsa87_cert};
+use crate::util::keys::{DER_MAX, read_der, read_der_fd, require_mldsa87};
 use crate::util::seal;
 
 fn os(path: &CStr) -> &OsStr {
@@ -149,7 +147,7 @@ fn install(der: &[u8]) -> Result {
     ret
 }
 
-/// The DER certificate a key command takes, read once so that the key
+/// The certificate a key command takes, read once so that the key
 /// installed is the one fingerprinted: the file named, or the cert.der
 /// of a package, a download read in memory.
 fn source_read(source: &[u8]) -> Result<Vec<u8>> {
@@ -231,13 +229,12 @@ pub(super) fn list(json: bool) -> Result {
 /// printed, once add installed it.
 pub(super) fn show(source: &[u8], add: bool) -> Result {
     let der = source_read(source)?;
-    let hex = fingerprint(&der)?;
 
     if add {
-        let cert = X509::from_der(&der)
-            .or_else(|_| X509::from_pem(&der))
-            .map_err(|_| -EINVAL)?;
-        status(require_mldsa87_cert(&cert, source))?;
+        status(require_mldsa87(&der, source))?;
+    }
+    let hex = fingerprint(&der)?;
+    if add {
         install(&der)?;
     }
     print(&[&hex[..], b"\n"].concat());

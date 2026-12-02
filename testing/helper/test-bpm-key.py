@@ -68,7 +68,7 @@ def main():
 
         pem, der, fingerprint = certificate("first")
         _, other, other_fp = certificate("second")
-        rsa_pem, rsa, rsa_fp = certificate("rsa", "rsa:2048")
+        _, rsa, rsa_fp = certificate("rsa", "rsa:2048")
         bee = package("package.bee", der.read_bytes())
         assert run("--list-cmds").splitlines() == ["add", "fingerprint", "list"]
         for command in ("add", "fingerprint", "list"):
@@ -93,16 +93,20 @@ def main():
         # A certificate of any key has a fingerprint; add takes ML-DSA-87
         # alone, and refuses before it writes.
         assert run("fingerprint", str(rsa)) == rsa_fp
-        for source in (rsa, rsa_pem, package("rsa.bee", rsa.read_bytes())):
+        for source in (rsa, package("rsa.bee", rsa.read_bytes())):
             run("add", str(source), ok=False,
                 error="is RSA; shirudo accepts only ML-DSA-87")
+        # The trusted-set loader reads DER alone, so add installs no
+        # other encoding, whatever fingerprint reads.
+        for source in (pem, package("pem.bee", pem.read_bytes())):
+            run("add", str(source), ok=False, error="is not a certificate")
         print("certificate and package fingerprints, help, and invalid inputs: passed")
 
         if isolated:
             assert run("list") == ""
             assert run("add", str(bee)) == fingerprint
             assert (keys / "cert.der").read_bytes() == der.read_bytes()
-            assert run("add", str(pem)) == fingerprint
+            assert run("add", str(der)) == fingerprint
             assert (keys / "cert.der").read_bytes() == der.read_bytes()
             run("add", str(other), ok=False)
             assert not (keys / f"{other_fp}.der").exists()

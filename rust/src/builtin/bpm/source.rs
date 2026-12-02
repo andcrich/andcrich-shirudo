@@ -5,11 +5,9 @@
 //! /etc/shirudo/bpm/registries.d or held by the config image, and the
 //! tree it syncs.
 
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
 use std::ffi::CString;
 use std::os::fd::{AsFd, FromRawFd, IntoRawFd, OwnedFd};
-
-use openssl::x509::X509;
 
 use super::{
     BPM_KEYS_DIR, DirStream, INDEX_REPOSITORY_NAME, REGISTRIES_DIR, Result, Stream, TREE_ETC_PATH,
@@ -24,7 +22,7 @@ use crate::util::bpm_source_config::{parse_source_line, parse_tree_line};
 use crate::util::image_config::{self, REGISTRIES, TREE_CONF};
 use crate::util::io::open_trusted;
 use crate::util::json::JsonEmit;
-use crate::util::keys::{read_der, require_mldsa87_cert};
+use crate::util::keys::{read_der, require_mldsa87};
 use crate::util::seal;
 
 /// `BPM_MAX_KEY`: the longest key file path, its NUL included.
@@ -282,16 +280,6 @@ pub(super) fn fits(name: &[u8], endpoint: &[u8]) -> bool {
     name.len() < s.name.len() && endpoint.len() < s.endpoint.len()
 }
 
-/// Read the certificate once and verify that its bytes parse. The
-/// same bytes are installed after the source options pass validation.
-fn source_cert_read(path: &CStr) -> Result<(Vec<u8>, X509)> {
-    let der = read_der(path)?;
-    let cert = X509::from_der(&der)
-        .or_else(|_| X509::from_pem(&der))
-        .map_err(|_| -EINVAL)?;
-    Ok((der, cert))
-}
-
 /// Install the checked certificate under the source name, then write
 /// the source record that names it.
 fn source_install(s: &mut Source, der: &[u8]) -> Result {
@@ -341,7 +329,7 @@ pub(super) fn register(
         return 2;
     }
     let key = super::message(&[cert]);
-    let (der, parsed) = match source_cert_read(&key) {
+    let der = match read_der(&key) {
         Ok(read) => read,
         Err(_) => {
             error(&[
@@ -350,7 +338,7 @@ pub(super) fn register(
             return 2;
         }
     };
-    if require_mldsa87_cert(&parsed, key.to_bytes()) != 0 {
+    if require_mldsa87(&der, key.to_bytes()) != 0 {
         return 1;
     }
     if source_install(&mut s, &der).is_err() {
