@@ -14,6 +14,7 @@ use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
+use openssl::rsa::Rsa;
 use openssl::x509::{X509, X509Extension, X509NameBuilder};
 use openssl_sys as ffi;
 
@@ -29,6 +30,9 @@ fn key_for(algorithm: &str) -> PKey<Private> {
     if algorithm == "EC" {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
         return PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    }
+    if algorithm == "RSA" {
+        return PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
     }
     let name = CString::new(algorithm).unwrap();
     // SAFETY: the name is NUL terminated and no library context is needed.
@@ -66,7 +70,7 @@ pub(crate) fn signer_with_algorithm(name: &str, algorithm: &str) -> Signer {
         .unwrap();
     cert.set_not_after(&Asn1Time::days_from_now(1).unwrap())
         .unwrap();
-    let digest = if algorithm == "EC" {
+    let digest = if algorithm == "EC" || algorithm == "RSA" {
         MessageDigest::sha256()
     } else {
         // SAFETY: X509_sign takes a null digest for a key that hashes internally.
@@ -118,12 +122,15 @@ pub(crate) fn sign_detached(by: &Signer, payload: &[u8]) -> Vec<u8> {
     let mut digest = MessageDigest::sha256();
     if by.key.is_a(openssl::pkey::KeyType::ML_DSA_87)
         || by.key.is_a(openssl::pkey::KeyType::ML_DSA_65)
+        || by.key.is_a(openssl::pkey::KeyType::ML_DSA_44)
     {
         if (0x3000_0000..0x4000_0000).contains(&openssl::version::number()) {
             digest = MessageDigest::sha512();
         } else {
             flags |= ffi::CMS_NOATTR;
         }
+    } else if by.key.is_a(openssl::pkey::KeyType::ED25519) {
+        digest = MessageDigest::sha512();
     } else {
         flags |= ffi::CMS_NOATTR;
     }

@@ -68,6 +68,10 @@ results when root changes an outcome, and unshare a private mount
 namespace before a test changes mounts. An LSM decision belongs in a
 target functional test, where enforcement is active.
 
+Certificate and signature fixtures live in `rust/src/testutil/cert.rs`.
+The shared helper makes self-signed certificates with each named algorithm
+and detached CMS signatures for accepted and rejected algorithm tests.
+
 ## The remaining C suite
 
 `testing/unit/pin_grant.c` tests the helper used by BPF code. It keeps

@@ -57,7 +57,14 @@ fn only_mldsa87_certificates_verify_detached_cms() {
     assert!(!cert_is_mldsa87(&Cert::new()));
     assert!(!cert_der_is_mldsa87(b"bad certificate"));
 
-    for algorithm in ["EC", "ML-DSA-65", "ML-DSA-87"] {
+    for algorithm in [
+        "ML-DSA-87",
+        "ML-DSA-65",
+        "ML-DSA-44",
+        "RSA",
+        "EC",
+        "ED25519",
+    ] {
         let signer = signer_with_algorithm(algorithm, algorithm);
         let mut cert = Cert::new();
         assert_eq!(cert_read_memory(&signer.der, &mut cert), 0);
