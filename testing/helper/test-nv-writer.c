@@ -41,10 +41,10 @@ static int sign_once(ESYS_CONTEXT *esys, ESYS_TR key)
 	};
 	TPMT_SIG_SCHEME scheme = { .scheme = TPM2_ALG_ECDSA };
 	TPMT_SIGNATURE *signature = NULL;
-	TPM2B_DIGEST digest = { .size = 32 };
+	TPM2B_DIGEST digest = { .size = 48 };
 	TSS2_RC ret;
 
-	scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA256;
+	scheme.details.ecdsa.hashAlg = TPM2_ALG_SHA384;
 	memset(digest.buffer, 0x5a, digest.size);
 	ret = Esys_Sign(esys, key, ESYS_TR_PASSWORD, ESYS_TR_NONE,
 			ESYS_TR_NONE, &digest, &scheme, &validation, &signature);
@@ -88,8 +88,8 @@ static int sign_check(const char *device, bool inherited)
 	in_public.publicArea.parameters.eccDetail.scheme.scheme =
 		TPM2_ALG_ECDSA;
 	in_public.publicArea.parameters.eccDetail.scheme.details.ecdsa.hashAlg =
-		TPM2_ALG_SHA256;
-	in_public.publicArea.parameters.eccDetail.curveID = TPM2_ECC_NIST_P256;
+		TPM2_ALG_SHA384;
+	in_public.publicArea.parameters.eccDetail.curveID = TPM2_ECC_NIST_P384;
 	in_public.publicArea.parameters.eccDetail.kdf.scheme = TPM2_ALG_NULL;
 	trc = Esys_CreatePrimary(esys, ESYS_TR_RH_NULL, ESYS_TR_PASSWORD,
 				 ESYS_TR_NONE, ESYS_TR_NONE, &sensitive,

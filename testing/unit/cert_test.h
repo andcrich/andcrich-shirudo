@@ -42,7 +42,7 @@ static inline EVP_PKEY *test_key(const char *algorithm)
 	if (!strcmp(algorithm, "RSA-1024"))
 		return EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)1024);
 	if (!strcmp(algorithm, "EC"))
-		return EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+		return EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-384");
 	return EVP_PKEY_Q_keygen(NULL, NULL, algorithm);
 }
 

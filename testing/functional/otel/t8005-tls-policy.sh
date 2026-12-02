@@ -37,7 +37,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 printf '{"schema":"shirudo.keepalive/1"}' >"$WORK/body"
 
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 	-subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
 	-days 2 -keyout "$WORK/key.pem" -out "$WORK/cert.pem" >/dev/null 2>&1 ||
 	test_skip_all "openssl could not mint a test certificate"

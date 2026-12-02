@@ -35,11 +35,11 @@ cd "$W"
 # A CA, the collector's certificate and two client certificates it
 # issued, and a second CA that issued nothing here.
 ca() {
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 		-keyout "$1.key" -out "$1.pem" -days 1 -subj "/CN=$1" 2>/dev/null
 }
 issue() {
-	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 		-keyout "$1.key" -out "$1.csr" -subj "/CN=$1" 2>/dev/null &&
 	printf '%s\n' "$2" >"$1.ext" &&
 	openssl x509 -req -in "$1.csr" -CA ca.pem -CAkey ca.key \

@@ -73,7 +73,7 @@ printf '{"source": "test-vm", "nodes": [{"ak_name": "%s", "ek_name": "%s", "node
 # has not yet locked; the CA's key is thrown away with $work.
 tpm2_print -t TPM2B_PUBLIC -f pem ek.pub >ek.pem
 if ! LD_LIBRARY_PATH="$openssl_library_path" \
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 		-keyout ca.key -out ca.pem -days 3650 \
 		-subj "/CN=shirudo test endorsement CA $(od -An -N8 -tx1 /dev/urandom | tr -d ' ')" \
 		2>openssl-req.log; then

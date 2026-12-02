@@ -379,7 +379,7 @@ class MemoryTests(BpmTestCase):
         key, cert = self.root / "key.pem", self.root / "cert.der"
         made = subprocess.run(
             ["openssl", "req", "-x509", "-newkey", "ec",
-             "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+             "-pkeyopt", "ec_paramgen_curve:secp384r1", "-nodes",
              "-keyout", str(key), "-outform", "DER", "-out", str(cert),
              "-days", "1", "-subj", "/CN=bpm-info"],
             capture_output=True)

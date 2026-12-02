@@ -18,12 +18,12 @@ stack_prepare()
 	   [ -s "$TLS_DIR/server.key" ]; then
 		return 0
 	fi
-	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 		-keyout "$TLS_DIR/ca.key" -out "$W/ca.pem" -days 3650 \
 		-subj /CN=shirudo-end2end-ca \
 		-addext 'basicConstraints=critical,CA:TRUE' \
 		-addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
-	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
 		-keyout "$TLS_DIR/server.key" -out "$TLS_DIR/server.csr" \
 		-subj /CN=shirudo-end2end 2>/dev/null
 	# The end-to-end VMs name the registry registry.test; guests reach the
