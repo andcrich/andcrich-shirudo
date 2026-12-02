@@ -754,7 +754,10 @@ signed config image.
      - ``bpm key`` from files and OCI references, ``key add`` refusing a
        certificate that is not ML-DSA-87 or not DER, ``bpm pull``, which
        replaces no file, not even after a failed digest, and names none
-       after a layer title that is not a package name
+       after a layer title that is not a package name; as root, in a
+       private mount namespace, ``key add`` and ``config register add``
+       installing the DER certificate they read and nothing for one
+       they refuse, and the trusted set loading from the installed key
    * - ``t7004-bpm-repo-update``
      - The repository update unit and timer and their package
        scriptlets, as text
