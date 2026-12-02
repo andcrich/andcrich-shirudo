@@ -97,6 +97,9 @@ full)
 	ALLOW_DROP=(
 		# clang 21 or later
 		KSTACK_ERASE
+		# arm64 refuses kernel BTI with clang 21 or later,
+		# https://github.com/llvm/llvm-project/issues/215547
+		ARM64_BTI_KERNEL
 		# needs HAVE_LIVEPATCH, absent on riscv
 		LIVEPATCH
 		# needs ARCH_SUPPORTS_MSEAL_SYSTEM_MAPPINGS
