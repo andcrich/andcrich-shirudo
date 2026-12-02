@@ -152,7 +152,7 @@ fn der_size(file: &File) -> Result<usize, c_int> {
 
 /// Require the key type Shirudo trusts from an already parsed certificate.
 /// Another key type is -EKEYREJECTED and names the offending input.
-pub(crate) fn require_mldsa87_cert(cert: &X509Ref, what: &[u8]) -> c_int {
+fn require_mldsa87_cert(cert: &X509Ref, what: &[u8]) -> c_int {
     if crypto_openssl::x509_is_mldsa87(cert) {
         return 0;
     }
