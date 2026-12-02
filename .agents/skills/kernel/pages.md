@@ -41,7 +41,7 @@ git grep -n -e '<hook>' -e '<NNNN>' -e 'carried patch' -e '<12-hex pin>' \
 
 | File | What names the pin | Changes with |
 |---|---|---|
-| `testing/kernel/bpf-next.commit` | The bpf-next commit | The pin |
+| `kernel/bpf-next.commit` | The bpf-next commit | The pin |
 | `Documentation/internals/kernel-patches.rst` | The commit "In bpf-next" was checked at | The pin |
 | `testing/vm/kernel-artifact.sh` | `PINNED_RUN_ID`, `PINNED_AMD64_SHA256`, `PINNED_ARM64_SHA256` | The artifact pin |
 | `Documentation/operate/plan/system-requirements.rst` | "The test suite runs bpf-next commit", and the release the test kernel reports under "Target kernel" | The artifact pin |
@@ -50,7 +50,7 @@ git grep -n -e '<hook>' -e '<NNNN>' -e 'carried patch' -e '<12-hex pin>' \
 
 | File | What it holds |
 |---|---|
-| `testing/kernel/kernel-ci.conf`, `kernel-ci.<arch>.conf` | The option, under a comment that says why the test kernel needs it |
+| `kernel/kernel-ci.conf`, `kernel-ci.<arch>.conf` | The option, under a comment that says why the test kernel needs it |
 | `Documentation/operate/plan/system-requirements.rst` | "Kernel configuration" for an option shirudo needs, with the pre-flight check that finds it missing; "Attach points for upatches" for one an attach kind needs |
 | `Documentation/operate/plan/hardening.rst` | An option the trust model assumes beyond the requirements |
 
@@ -60,11 +60,11 @@ Every patch has its section in `kernel-patches.rst`, and every hook a
 patch adds has a program:
 
 ```sh
-for p in testing/kernel/patches/*.patch; do
+for p in kernel/patches/*.patch; do
 	p=${p##*/}
 	grep -qF "$p" Documentation/internals/kernel-patches.rst || echo "undocumented $p"
 done
-for h in $(sed -n 's/^+LSM_HOOK([^,]*, [^,]*, \([a-z_]*\),.*/\1/p' testing/kernel/patches/*.patch); do
+for h in $(sed -n 's/^+LSM_HOOK([^,]*, [^,]*, \([a-z_]*\),.*/\1/p' kernel/patches/*.patch); do
 	git grep -qE "SEC\(\"lsm(\.s)?/$h\"\)" -- bpf upatches || echo "unused hook $h"
 done
 ```

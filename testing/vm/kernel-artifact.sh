@@ -51,7 +51,7 @@ require_lsm_hooks() {
 		done)
 	rm -f "$names"
 	[ -z "$missing" ] && return 0
-	printf 'kernel BTF lacks the LSM hooks%s: use a build from testing/kernel\n' \
+	printf 'kernel BTF lacks the LSM hooks%s: use a build from kernel/\n' \
 		"$missing" >&2
 	return 1
 }

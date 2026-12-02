@@ -100,7 +100,7 @@ mechanism and its limits.
 - Test on the kernel it ships to: the load, the refused call with its
   error as user space sees it, the calls that must keep working, and a
   workload around the function. The test VM's kernel is built with
-  `CONFIG_BPF_FMODRET_SCAN` (`testing/kernel/kernel-ci.conf`). A kernel
+  `CONFIG_BPF_FMODRET_SCAN` (`kernel/kernel-ci.conf`). A kernel
   artifact staged before that has no tags, and only declared targets
   load on it: look at its BTF as above.
 

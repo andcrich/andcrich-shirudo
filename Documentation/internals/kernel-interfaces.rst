@@ -54,7 +54,7 @@ Kernel baseline
      - 7.4 cycle
 
 bpf-next contains the signed-loader ABI at merge ``0867b7bfa9de``.
-The test suite uses the pinned artifact built from :src:`testing/kernel/`.
+The test suite uses the pinned artifact built from :src:`kernel/`.
 shirudo defines ``KEY_SPEC_DM_VERITY_KEYRING`` (-10) itself when
 the UAPI headers lack it. The ``tpm_command`` LSM hook, the label reads
 without the calling task's permission, the sleepable form of six inode

@@ -8,7 +8,7 @@
 Carried kernel patches
 ======================
 
-The kernel changes shirudo needs. :src:`testing/kernel/patches/` carries
+The kernel changes shirudo needs. :src:`kernel/patches/` carries
 these changes for the test suite. A production kernel needs the same
 changes.
 
@@ -63,9 +63,9 @@ why.
 How the test kernel includes them
 ---------------------------------
 
-:src:`testing/kernel/build-kernel.sh` applies the patches to the pinned
+:src:`kernel/build-kernel.sh` applies the patches to the pinned
 bpf-next commit and builds the kernel package with the configuration in
-:src:`testing/kernel/`. CI checks the BTF ABI and LSM hooks before it
+:src:`kernel/`. CI checks the BTF ABI and LSM hooks before it
 stages the image for the test VM.
 
 TPM command LSM hook

@@ -159,7 +159,7 @@ without the protection.
        ``inode_remove_acl``, ``inode_file_setattr`` and
        ``inode_copy_up``, a ``dentry->d_parent`` the verifier trusts,
        and the ``mm_read_access`` LSM hook. Upstream has none of these,
-       and :src:`testing/kernel/` carries them in the
+       and :src:`kernel/` carries them in the
        target kernel build.
      - T1 needs the ABI, T5 the hook, T3 the label read, the sleepable
        hooks, the trusted parent and the read-only mm access hook.

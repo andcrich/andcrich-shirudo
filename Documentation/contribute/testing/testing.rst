@@ -77,8 +77,8 @@ The ``CI suite`` workflow uses the x86-64 CI kernel package.
 :src:`testing/vm/kernel-artifact.sh` pins its build run ID and checksums.
 When a change touches the kernel build inputs, CI builds packages for
 x86-64 and arm64 using the bpf-next commit recorded in
-:src:`testing/kernel/bpf-next.commit` and the patches and configuration in
-:src:`testing/kernel/`. Both builds must pass and the test VM uses the
+:src:`kernel/bpf-next.commit` and the patches and configuration in
+:src:`kernel/`. Both builds must pass and the test VM uses the
 x86-64 package from that run. For a manual CI run, set ``kernel_run_id``
 to use a ``kernel-packages-x86-64-ci`` artifact from a shirudo Actions run.
 Setup extracts the packages, checks BTF for the signed-loader ABI and

@@ -36,7 +36,7 @@ host_arch() {
 }
 
 ARCH="$(host_arch)"
-OUT="$(cd "$REPO/../.." && pwd)/build/test-kernel"
+OUT="$(cd "$REPO/.." && pwd)/build/test-kernel"
 JOBS="$(nproc)"
 LLVM_VER=""
 CONFIG_ONLY=0
@@ -274,7 +274,7 @@ rm -f "$OBJ/.vmlinux.btf-tmp"
 # so both architecture jobs can verify the same source archive.
 git -C "$SRC" archive --format=tar --prefix=linux/ HEAD >"$OUT/kernel-ci-source.tar"
 tar --append --file="$OUT/kernel-ci-source.tar" --sort=name --owner=0 --group=0 \
-	--numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$REPO/../.." testing/kernel
+	--numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$REPO/.." kernel
 zstd -q -f "$OUT/kernel-ci-source.tar" -o "$OUT/kernel-ci-source.tar.zst"
 rm -f "$OUT/kernel-ci-source.tar"
 source_sha256=$(sha256sum "$OUT/kernel-ci-source.tar.zst")
