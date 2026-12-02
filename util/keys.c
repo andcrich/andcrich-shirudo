@@ -104,7 +104,7 @@ int keys_read_der(const char *path, __u8 **out,
 	return 0;
 }
 
-int keys_cert_require_mldsa87(const struct cert *cert, const char *what)
+static int keys_cert_require_mldsa87(const struct cert *cert, const char *what)
 {
 	char name[64] = {};
 	bool named;

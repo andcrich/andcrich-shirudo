@@ -95,10 +95,9 @@ int keys_read_der_fd(int fd, __u8 **out, size_t *out_sz);
  * 0 for a certificate that holds an ML-DSA-87 key, the only kind shirudo
  * trusts. -EKEYREJECTED for any other, and the error of cert_read_der()
  * for bytes that are no certificate, each after a message that names
- * what. The second takes a certificate read from another encoding.
+ * what.
  */
 int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what);
-int keys_cert_require_mldsa87(const struct cert *cert, const char *what);
 
 int keys_digest_der(const __u8 *der, size_t der_sz,
 		    __u8 sha256[32], __u8 fingerprint[32]);
