@@ -32,7 +32,7 @@ pub(crate) const DER_MAX: usize = 1024 * 1024;
 /// `KEYS_VOUCH_PREFIX` with the NUL sizeof() counts, which the payload
 /// of a vouch starts with.
 const VOUCH_PREFIX: &[u8] = b"shirudo-key-vouch\0";
-/// Files under trusted/ a load looks at, members or not.
+/// Candidates under trusted/ a load may collect.
 const SCAN_MAX: usize = 64;
 /// KEYS_DIR, the runtime's keys and RUNTIME_CERT_PATH of util/paths.h.
 const KEYS_DIR: &[u8] = b"/var/lib/shirudo/keys";
@@ -534,9 +534,10 @@ fn candidates() -> Result<Vec<Candidate>, c_int> {
     Ok(cands)
 }
 
-/// Read at most SCAN_MAX .der files under `<keys_dir>/trusted`, including
-/// revoked ones. Nonrevoked files become candidates for admission.
-/// -E2BIG when the scan limit is exceeded, or what reading a file failed with.
+/// Read .der files under `<keys_dir>/trusted`. Nonrevoked files become
+/// candidates for admission; revoked files do not fill candidate slots.
+/// -E2BIG when another file follows a full candidate list, or what
+/// reading a file failed with.
 fn scan_trusted(keys_dir: &[u8], revoked_dir: &CStr) -> Result<Vec<Candidate>, c_int> {
     let mut cands = candidates()?;
     let dir = path_of(&[keys_dir, b"/trusted"])?;
@@ -545,8 +546,8 @@ fn scan_trusted(keys_dir: &[u8], revoked_dir: &CStr) -> Result<Vec<Candidate>, c
         names => names?,
     };
 
-    for (index, name) in names.into_iter().enumerate() {
-        if index >= SCAN_MAX {
+    for name in names {
+        if cands.len() >= SCAN_MAX {
             return Err(-E2BIG);
         }
         let path = path_of(&[dir.to_bytes(), b"/", &name])?;

@@ -308,7 +308,7 @@ fn a_scan_looks_at_scan_max_certificates() {
 
 #[test]
 #[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
-fn revoked_certificates_count_toward_both_scan_limits() {
+fn revoked_certificate_does_not_fill_a_host_scan_candidate_slot() {
     let [a, b, c, ..] = signers();
     let dir = keys_dir(a);
     for i in 0..SCAN_MAX {
@@ -317,7 +317,11 @@ fn revoked_certificates_count_toward_both_scan_limits() {
     trust(&dir, "a-revoked", c, None);
     revoke(&dir, c);
 
-    assert_eq!(load(&dir.cpath("keys"), None, true).err(), Some(-E2BIG));
+    let set = load(&dir.cpath("keys"), None, true).unwrap();
+    assert_eq!(
+        (set.len(), set.n_revoked(), set.n_unvouched()),
+        (1, 1, SCAN_MAX)
+    );
     let keys = File::open(dir.join("keys")).unwrap();
     assert_eq!(
         load_image_at(&dir.cpath("keys/cert.der"), Some(keys.as_fd()), true).err(),
