@@ -6,6 +6,10 @@
 //! field as it reads, so that a refusal leaves what it had read, as the
 //! C did; the caller zeroes the output first.
 
+#[cfg(kani)]
+#[path = "parse/kani.rs"]
+mod proofs;
+
 use core::ffi::c_int;
 
 use super::{

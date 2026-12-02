@@ -49,12 +49,27 @@ fn record_sha256(data: &[u8]) -> Result<[u8; DIGEST_LEN], c_int> {
 // 34 bytes. Rust port acc136843 keeps the signer check in attest_signer().
 #[kani::proof]
 #[kani::stub(crate::util::crypto_openssl::sha256, record_sha256)]
-#[kani::unwind(40)]
 fn tpm_attest_signer_name() {
     let ak_name: [u8; NAME_LEN] = kani::any();
-    let mut attest = TpmAttest::zeroed();
-    attest.signer = kani::any();
-    attest.signer_len = kani::any();
+    let attest = TpmAttest {
+        ty: kani::any(),
+        signer: kani::any(),
+        signer_len: kani::any(),
+        extra: core::ptr::without_provenance(kani::any()),
+        extra_len: kani::any(),
+        clock: kani::any(),
+        reset_count: kani::any(),
+        restart_count: kani::any(),
+        safe: kani::any(),
+        firmware_version: kani::any(),
+        pcr_mask: kani::any(),
+        pcr_digest: kani::any(),
+        index_name: kani::any(),
+        index_name_len: kani::any(),
+        offset: kani::any(),
+        nv_data: core::ptr::without_provenance(kani::any()),
+        nv_len: kani::any(),
+    };
     kani::assume(attest.signer_len <= NAME_LEN);
 
     // SAFETY: this single-threaded proof resets the call record.
@@ -78,6 +93,7 @@ fn tpm_attest_signer_name() {
     }
     kani::cover!(!call.succeeded);
     kani::cover!(call.succeeded && expected);
+    kani::cover!(call.succeeded && expected && attest.safe && !attest.extra.is_null());
     kani::cover!(call.succeeded && attest.signer_len < NAME_LEN);
     kani::cover!(
         call.succeeded

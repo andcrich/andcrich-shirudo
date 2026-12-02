@@ -27,7 +27,7 @@ attest_pcr_arbitrary_nul
 attest_pcr_bad_digit
 attest_pcr_bad_length
 attest_fields
-tpm_attest_signer_name
+tpm_attest_signer_name unwindset=memcmp.0:35,_RNvNtNtCs7Y38T75HGwW_10shirudo_rs4util5chain15memneq_explicit.0:35
 tpm_attest_signature
 hex_roundtrip
 hex_encode_alloc
@@ -73,6 +73,7 @@ attest_name_digest_len_70 hex_nibble_contract
 attest_name_digest_name_255
 attest_name_digest_name_256
 attest_name_digest_name_257
+tpm_ecdsa_signature_parse unwindset=memcmp.0:33
 paths_key_file_parts
 bpm_tar_octal_8
 bpm_tar_octal_12

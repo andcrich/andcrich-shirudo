@@ -986,8 +986,9 @@ Attestation, event logs, and TPM
      - Properties
    * - ``tpm_attest_signer_name``
      - ``attest_signer()`` of :src:`rust/src/util/tpm_wire/mod.rs`
-     - Every 34-byte attestation key name, signer bytes and signer length
-       from 0 to 34; SHA-256 returns any digest or ``-EIO``
+     - Every 34-byte attestation key name and attestation with a signer
+       length from 0 to 34. Other fields and pointer addresses vary
+       independently. SHA-256 returns any digest or ``-EIO``
      - Hashes the endorsement hierarchy handle followed by the whole
        key name, then accepts the signer exactly when its 34 bytes are
        ``0x000b`` followed by that digest; propagates hash failure
@@ -1188,6 +1189,13 @@ Attestation, event logs, and TPM
      - The same shape with a 257-byte name
      - Refuses an overlong name before decoding. A leading ``=``
        leaves no name; another early ``=`` leaves a wrong-length tail
+   * - ``tpm_ecdsa_signature_parse``
+     - ``ecdsa_signature_parse()`` of :src:`rust/src/util/tpm_wire/parse.rs`
+     - Every byte slice, including oversized ones. Both output
+       coordinates start with arbitrary bytes
+     - Accepts exactly a 72-byte ECDSA signature over SHA-256 with
+       32-byte coordinates. Copies each coordinate it reads exactly
+       and preserves the bytes of each unwritten coordinate
 
 .. _kani-coverage-upatch:
 
