@@ -127,9 +127,9 @@ kernels from the pinned bpf-next commit with them:
        only modules signed with ML-DSA-87 (``CONFIG_MODULE_SIG_FORCE``).
        Check it against :doc:`hardening`, which it does not meet in
        every item.
-     - What ``build-kernel.sh --profile full`` writes. The
-       `shirudo-dev/kernel repository <https://github.com/shirudo-dev/kernel>`_
-       publishes the packages targets install.
+     - ``kernel-packages-<arch>-full`` from the ``Build production kernel
+       packages`` workflow, built every night on ``main`` and kept for 14
+       days, with ``kernel-full-source``.
 
 Identify the kernel
 ~~~~~~~~~~~~~~~~~~~

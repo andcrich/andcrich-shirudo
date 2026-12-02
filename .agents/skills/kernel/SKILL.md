@@ -42,7 +42,11 @@ A pull request or push that changes `kernel/`,
 x86-64 and arm64 and run its VM tests on that x86-64 build
 (`.github/scripts/select-test-kernel.sh`). Every other run downloads
 the artifact `kernel-artifact.sh` pins, so a change to the pin alone
-builds nothing.
+builds nothing. On a pull request the same change makes
+`.github/workflows/build-production-kernel.yml` check the production
+configuration for x86-64, arm64 and riscv64 (`--config-only`); the
+workflow builds the production packages only every night and on
+dispatch.
 
 ## Never on the host
 
@@ -272,5 +276,8 @@ production kernel is the hardened profile of the same pin and patches,
 [production.md](production.md) before changing `kernel.conf`, an
 architecture file or `blacklist.conf`: it gives the rules every option
 and blacklist entry follows and the decisions that are fixed.
+`.github/workflows/build-production-kernel.yml` builds the packages every
+night on `main` and on dispatch, as the `kernel-packages-<arch>-full`
+artifacts. Nothing pins or publishes them as a release.
 `Documentation/operate/plan/hardening.rst` lists the options a
 production kernel takes beyond the requirements.
