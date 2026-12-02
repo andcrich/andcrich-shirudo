@@ -16,6 +16,7 @@
 
 #include "config.h"
 #include "image_config.h"
+#include "image_list.h"
 #include "io.h"
 #include "malloc.h"
 
@@ -208,9 +209,32 @@ static int validate_settings(int root_fd)
 	return ret;
 }
 
+int image_config_list(int root_fd, struct image_list *list)
+{
+	char *json = NULL;
+	size_t len = 0;
+	int fd, ret;
+
+	memset(list, 0, sizeof(*list));
+	fd = open_beneath(root_fd, "etc/shirudo/images.json", O_RDONLY);
+	if (fd == -ENOENT)
+		return 0;
+	if (fd < 0)
+		return fd;
+	ret = read_fd(fd, "config image images.json", IMAGE_LIST_MAX_BYTES,
+		      &json, &len);
+	close(fd);
+	if (ret)
+		return ret;
+	ret = image_list_parse(json, len, list);
+	xfree(json, len + 1);
+	return ret;
+}
+
 int image_config_validate(int root_fd)
 {
 	struct config candidate __cleanup(config_clear);
+	struct image_list list;
 	__u32 entries = 0;
 	struct stat st;
 	int ret;
@@ -228,6 +252,8 @@ int image_config_validate(int root_fd)
 			     !candidate.tls_classical_hosts_valid))
 			ret = -EINVAL;
 	}
+	if (!ret)
+		ret = image_config_list(root_fd, &list);
 	return ret;
 }
 

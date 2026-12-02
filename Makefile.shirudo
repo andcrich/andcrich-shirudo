@@ -285,6 +285,7 @@ UTIL_SRCS := \
     util/image_runtime.c \
     util/image_guards.c \
     util/image_keys.c \
+    util/image_list.c \
     util/config_image.c \
     util/dm_verity.c \
     util/config_update.c \
@@ -565,7 +566,8 @@ build/target/util/loader.o: $(BPF_OBJS)
 tools/shirudo-build/shirudo-build: $(BUILD_OBJS) $(SIGN_OBJ) util/config_image.o \
                                    util/log.o util/json.o util/loader.o \
                                    util/io.o util/malloc.o util/paths.o util/config.o \
-                                   util/image_config.o util/upatch.o util/timefmt.o \
+                                   util/image_config.o util/image_list.o \
+                                   util/upatch.o util/timefmt.o \
                                    util/elf_target.o util/hex.o util/keys.o \
                                    util/seal.o util/harden.o util/string.o \
                                    util/crypto_openssl.o util/tls_openssl.o \
@@ -867,6 +869,7 @@ REGISTER_OBJS := util/config_attest.o util/config_update.o util/config_measure.o
                  util/measured.o util/paths.o util/timefmt.o util/upatch.o \
                  util/hex.o util/crypto_openssl.o util/json.o util/string.o \
                  util/io.o util/seal.o util/config.o util/image_config.o \
+                 util/image_list.o \
                  util/log.o util/malloc.o \
                  util/initrd.o util/nv_writer.o util/identity.o \
                  $(VERSION_OBJ) $(LIBBPF_A)
@@ -902,7 +905,8 @@ testing/helper/test-keys: testing/helper/test-keys.c util/keys.o \
 
 testing/helper/test-seal: testing/helper/test-seal.c util/seal.o util/io.o \
                           util/log.o util/string.o util/malloc.o \
-                          util/config.o util/image_config.o util/hex.o
+                          util/config.o util/image_config.o util/image_list.o \
+                          util/json.o util/hex.o
 	@printf '  CC      $@\n'
 	$(Q)$(CC) $(CFLAGS) -o $@ $^
 
@@ -949,7 +953,8 @@ testing/helper/test-tpm-session: testing/helper/test-tpm-session.c \
 		-Wl,--wrap=enforcement_active,--wrap=identity_read
 
 testing/helper/test-config: testing/helper/test-config.c util/config.o util/io.o util/seal.o util/log.o util/hex.o \
-                            util/image_config.o util/string.o util/malloc.o
+                            util/image_config.o util/image_list.o util/json.o \
+                            util/string.o util/malloc.o
 	@printf '  CC      $@\n'
 	$(Q)$(CC) $(CFLAGS) -o $@ $^
 
@@ -1000,7 +1005,7 @@ testing/helper/test-signed-load: testing/helper/test-signed-load.c
 testing/helper/test-otel-map: testing/helper/test-otel-map.c util/upatch_maps.o \
                         util/upatch_maps_otel.o util/curl.o util/crypto_openssl.o \
                         util/tls_openssl.o util/serializer.o util/seal.o \
-                        util/config.o util/image_config.o \
+                        util/config.o util/image_config.o util/image_list.o \
                         util/upatch_decode.o util/upatch_pins.o \
                         util/upatch_resolve.o \
                         util/upatch.o util/json.o util/string.o util/log.o \
@@ -1024,6 +1029,7 @@ testing/helper/test-upatch-serializer-pages: testing/helper/test-upatch-serializ
                                        util/serializer.o util/seal.o \
                                        util/json.o util/string.o \
                                        util/config.o util/image_config.o \
+                                       util/image_list.o \
                                        util/malloc.o util/io.o util/paths.o \
                                        util/log.o util/hex.o util/timefmt.o
 	@printf '  CC      $@\n'
@@ -1084,7 +1090,8 @@ testing/helper/test-image-keys: testing/helper/test-image-keys.c \
 	$(Q)$(CC) $(CFLAGS) -o $@ $^ $(REGISTER_LIBS)
 
 testing/helper/test-image-config: testing/helper/test-image-config.c \
-		util/image_bootstrap.o util/hex.o util/config_measure.o \
+		util/image_bootstrap.o util/image_list.o \
+		util/json.o util/hex.o util/config_measure.o \
 		util/crypto_openssl.o util/config.o util/image_config.o \
 		util/io.o util/seal.o util/log.o util/malloc.o \
 		util/string.o
@@ -1228,7 +1235,7 @@ FUZZ_CFLAGS := -O1 -g -std=gnu11 -fno-omit-frame-pointer $(LANG_CFLAGS) \
 FUZZ_LIBS := $(LIBCRYPTO_LIBS) $(LIBSSL_LIBS) $(LIBCURL_LIBS) $(ZLIB_LIBS)
 FUZZ_BASE := util/json.c util/string.c util/hex.c util/malloc.c \
              testing/fuzz/log.c
-FUZZ_CONFIG := util/config.c util/image_config.c
+FUZZ_CONFIG := util/config.c util/image_config.c util/image_list.c
 FUZZ_SEAL := util/seal.c $(FUZZ_CONFIG)
 FUZZ_OCI := util/bpm_oci.c util/curl.c util/io.c $(FUZZ_SEAL) \
             util/crypto_openssl.c util/tls_openssl.c
@@ -1322,7 +1329,8 @@ $(FUZZ_OUT)/fuzz-config: testing/fuzz/fuzz-config.c $(FUZZ_BASE) \
                           $(FUZZ_CONFIG) util/seal.c util/io.c \
                           util/bpm_source_config.c
 $(FUZZ_OUT)/fuzz-image: testing/fuzz/fuzz-image.c $(FUZZ_BASE) \
-                         util/image_bootstrap.c util/config_image.c \
+                         util/image_bootstrap.c util/image_list.c \
+                         util/config_image.c \
                          util/config_measure.c util/crypto_openssl.c \
                          util/io.c util/paths.c \
                          $(FUZZ_SEAL)

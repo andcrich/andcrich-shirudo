@@ -186,6 +186,8 @@ A config image holds:
   repositories and their certificates;
 - ``etc/shirudo/bpm/upatch-tree.conf``, the tree subscription;
 - ``etc/shirudo/node.labels``, the labels tree selectors match;
+- ``etc/shirudo/images.json``, the list of `Program images`_, when the
+  target has any;
 - ``keys/trusted/``, further BPF certificates, each with a ``.vouch``
   signature by a certificate already in the set;
 - ``keys/revoked/``, revoked certificates named
@@ -199,6 +201,37 @@ descriptor, never through a path string.
 The BPF trust set of a config is the runtime image's ``keys/cert.der``
 plus every certificate in ``keys/trusted/`` that a member of the set
 vouches for, less the revoked ones.
+
+Program images
+--------------
+
+A program that needs one guarded action, and no more of the runtime
+authority than that, lives on a program image: a third kind of dm-verity
+image, built like the other two, that a target maps beside them. Three
+things decide what a program on it may do.
+
+The config image says which image carries a name.
+``etc/shirudo/images.json`` lists a name and a root hash for each:
+
+.. code-block:: json
+
+   {
+     "format": "shirudo.images.v1",
+     "images": [
+       {
+         "name": "storage",
+         "root_hash": "41d7c9a05e3b8f12c6a4097de1b25f83a07c6e9d54f1b2380ac7e65d9013bf4e"
+       }
+     ]
+   }
+
+The list has no signature of its own: it is a file of the config image,
+so the config signature covers it and the config PCR measures it. A name
+is 1 to 31 lowercase letters, digits and inner hyphens, a root hash 64
+lowercase hexadecimal digits. A list of another format, of more than 16
+images or 8192 bytes, or one that names an image or a root twice, makes
+the config invalid, which every activation refuses. A config without the
+file lists no program image.
 
 Activation
 ----------

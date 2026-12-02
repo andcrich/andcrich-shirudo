@@ -1095,7 +1095,8 @@ The unit suites in :src:`testing/unit/` cover 45 of the modules in
 ``bpm_package``, ``bpm_state``,
 ``bpm_tree``, ``bpm_tree_overlap``, ``bpm_tree_state``, ``chain``,
 ``chain_history``, ``conditions``, ``config_update``, ``crypto_openssl``,
-``curl``, ``eventlog``, ``format``, ``hex``, ``identity``, ``image_cache``, ``io``,
+``curl``, ``eventlog``, ``format``, ``hex``, ``identity``, ``image_cache``,
+``image_list``, ``io``,
 ``java_agent``, ``json``, ``kconfig``, ``kernel_abi``,
 ``keepalive``, ``keepalive_quote``, ``kernel_build_id``,
 ``kernel_prereq``, ``kernel_release``, ``keys``, ``log``, ``measured``,
@@ -1167,8 +1168,8 @@ output.
    * - ``eventlog``
      - The eventlog and its replay
    * - ``image``
-     - Runtime image bootstrap settings and a config image's verity
-       superblock
+     - Runtime image bootstrap settings, a config image's verity
+       superblock and its list of program images
    * - ``json``
      - The JSON parser
    * - ``kconfig``

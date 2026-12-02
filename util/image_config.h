@@ -9,6 +9,7 @@
 #include <stdbool.h>
 
 struct config;
+struct image_list;
 
 enum image_path {
 	IMAGE_ETC,
@@ -26,6 +27,8 @@ int image_config_get(struct config *out);
 int image_config_set(const struct config *bootstrap,
 		     int root_fd);
 int image_config_validate(int root_fd);
+/* The program images the config image open on root_fd lists; none without the file. */
+int image_config_list(int root_fd, struct image_list *list);
 void image_config_clear(void);
 /* An entry of the config image, opened from its verified root; -errno. */
 int image_open(enum image_path which, int flags);
