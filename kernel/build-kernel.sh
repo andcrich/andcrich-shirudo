@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
-# Build Debian packages from the pinned bpf-next source for the test VMs.
+# Build Debian packages from the pinned bpf-next source: the small kernel
+# of the test VMs (--profile ci) or the hardened production kernel
+# (--profile full).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,10 +12,18 @@ usage() {
 	cat <<USAGE
 usage: ${0##*/} [options]
 
-  -a, --arch ARCH        x86-64 or arm64 (default: host arch)
+  -a, --arch ARCH        x86-64, arm64 or riscv64 (default: host arch);
+                         riscv64 builds only the full profile
   -o, --out DIR          work and output directory (default: build/test-kernel/)
   -j, --jobs N           parallel jobs (default: nproc)
+      --profile PROFILE  ci (default), the test VM kernel, or full, the
+                         hardened production kernel
       --llvm VER         LLVM version (default: newest complete version on PATH)
+      --module-key PEM   sign modules with this private key and certificate
+                         instead of a key generated in the object tree
+      --openssl DIR      OpenSSL prefix whose bin/ and pkg-config files
+                         generate the key and sign the modules; also read
+                         from \$OPENSSL_PREFIX
       --config-only      apply patches and verify .config, then stop
   -h, --help
 
@@ -31,6 +41,7 @@ host_arch() {
 	case "$(uname -m)" in
 	x86_64) echo x86-64 ;;
 	aarch64) echo arm64 ;;
+	riscv64) echo riscv64 ;;
 	*) die "unsupported host architecture $(uname -m)" ;;
 	esac
 }
@@ -38,7 +49,10 @@ host_arch() {
 ARCH="$(host_arch)"
 OUT="$(cd "$REPO/.." && pwd)/build/test-kernel"
 JOBS="$(nproc)"
+PROFILE=ci
 LLVM_VER=""
+MODULE_KEY=""
+OPENSSL_PREFIX="${OPENSSL_PREFIX:-}"
 CONFIG_ONLY=0
 
 while [ $# -gt 0 ]; do
@@ -46,7 +60,10 @@ while [ $# -gt 0 ]; do
 	-a|--arch) ARCH="$2"; shift 2 ;;
 	-o|--out) OUT="$(mkdir -p "$2" && cd "$2" && pwd)"; shift 2 ;;
 	-j|--jobs) JOBS="$2"; shift 2 ;;
+	--profile) PROFILE="$2"; shift 2 ;;
 	--llvm) LLVM_VER="$2"; shift 2 ;;
+	--module-key) MODULE_KEY="$(readlink -f "$2")"; shift 2 ;;
+	--openssl) OPENSSL_PREFIX="$2"; shift 2 ;;
 	--config-only) CONFIG_ONLY=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; die "unknown argument: $1" ;;
@@ -54,13 +71,46 @@ while [ $# -gt 0 ]; do
 done
 
 case "$ARCH" in
-x86-64) KARCH=x86_64 ;;
-arm64)  KARCH=arm64 ;;
-*) die "unsupported --arch $ARCH (x86-64, arm64)" ;;
+x86-64)  KARCH=x86_64 ;;
+arm64)   KARCH=arm64 ;;
+riscv64) KARCH=riscv ;;
+*) die "unsupported --arch $ARCH (x86-64, arm64, riscv64)" ;;
+esac
+
+# Symbols a full-profile fragment may ask for that only some LLVM
+# versions or architectures provide. They are dropped with a warning;
+# every other symbol must land in the final .config exactly as requested.
+ALLOW_DROP=()
+case "$PROFILE" in
+ci)
+	[ "$ARCH" != riscv64 ] || die "--profile ci builds only x86-64 and arm64"
+	FRAGMENTS=("$REPO/kernel-ci.conf" "$REPO/kernel-ci.$ARCH.conf")
+	BLACKLIST=""
+	BASE=allnoconfig
+	SFX=""
+	;;
+full)
+	FRAGMENTS=("$REPO/kernel.conf" "$REPO/kernel.$ARCH.conf")
+	BLACKLIST="$REPO/blacklist.conf"
+	BASE=defconfig
+	SFX=-full
+	ALLOW_DROP=(
+		# clang 21 or later
+		KSTACK_ERASE
+		# needs HAVE_LIVEPATCH, absent on riscv
+		LIVEPATCH
+		# needs ARCH_SUPPORTS_MSEAL_SYSTEM_MAPPINGS
+		MSEAL_SYSTEM_MAPPINGS
+		# riscv: -fzero-call-used-regs, -fcf-protection and the Zabha
+		# assembler support arrive with clang 19
+		ZERO_CALL_USED_REGS RISCV_USER_CFI RISCV_ISA_ZABHA
+	)
+	;;
+*) die "unsupported --profile $PROFILE (ci, full)" ;;
 esac
 
 [[ -z "$LLVM_VER" || "$LLVM_VER" =~ ^[0-9]+$ ]] || die "--llvm takes a version number"
-for t in make flex bison bc pahole python3 cpio zstd xz pkg-config rsync; do
+for t in make flex bison bc pahole python3 cpio zstd xz pkg-config rsync openssl; do
 	have "$t" || die "$t is required"
 done
 if [ "$CONFIG_ONLY" = 0 ]; then
@@ -68,7 +118,43 @@ if [ "$CONFIG_ONLY" = 0 ]; then
 		have "$t" || die "$t is required for Debian packages"
 	done
 fi
-FRAGMENTS=("$REPO/kernel-ci.conf" "$REPO/kernel-ci.$ARCH.conf")
+if [ -n "$OPENSSL_PREFIX" ]; then
+	[ -d "$OPENSSL_PREFIX" ] || die "--openssl prefix not found: $OPENSSL_PREFIX"
+	export PATH="$OPENSSL_PREFIX/bin:$PATH"
+	export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib64/pkgconfig:$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+if [ -n "$MODULE_KEY" ]; then
+	[ -f "$MODULE_KEY" ] || die "module key not found: $MODULE_KEY"
+	if ! grep -q "PRIVATE KEY-----" "$MODULE_KEY" ||
+	   ! grep -q "BEGIN CERTIFICATE-----" "$MODULE_KEY"; then
+		die "module key must be one PEM file with the private key and its certificate: $MODULE_KEY"
+	fi
+fi
+# Kconfig offers an ML-DSA module key only when its OPENSSL_SUPPORTS_ML_DSA
+# probe finds an openssl with ML-DSA on PATH, so check before merging. The
+# output is read whole: under pipefail a grep -q that exits early can fail
+# the pipeline through openssl's SIGPIPE.
+if grep -qE '^CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_[0-9]+=y' "${FRAGMENTS[@]}"; then
+	key_managers="$(openssl list -key-managers 2>/dev/null)" || key_managers=""
+	case "$key_managers" in
+	*ML-DSA-87*) ;;
+	*) die "$(command -v openssl) ($(openssl version)) has no ML-DSA; the module signing key of the $PROFILE profile needs OpenSSL 3.5 or later on PATH (--openssl DIR)" ;;
+	esac
+	# The key type in Kconfig only chooses the key the build generates; a
+	# key from --module-key signs the modules whatever it is.
+	if [ -n "$MODULE_KEY" ]; then
+		key_text="$(openssl pkey -in "$MODULE_KEY" -noout -text 2>/dev/null)" || key_text=""
+		cert_text="$(openssl x509 -in "$MODULE_KEY" -noout -text 2>/dev/null)" || cert_text=""
+		case "$key_text" in
+		"ML-DSA-87 Private-Key:"*) ;;
+		*) die "module key is not ML-DSA-87, which the $PROFILE profile signs modules with: $MODULE_KEY" ;;
+		esac
+		case "$cert_text" in
+		*"Public Key Algorithm: ML-DSA-87"*) ;;
+		*) die "module key certificate is not ML-DSA-87, which the $PROFILE profile signs modules with: $MODULE_KEY" ;;
+		esac
+	fi
+fi
 
 # ---------------------------------------------------------------------------
 # Toolchain
@@ -105,7 +191,7 @@ read -r SHA <"$REPO/bpf-next.commit"
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || die "invalid bpf-next commit in bpf-next.commit"
 UPSTREAM=https://git.kernel.org/pub/scm/linux/kernel/git/bpf/bpf-next.git
 SRC="$OUT/src"
-OBJ="$OUT/obj-$ARCH"
+OBJ="$OUT/obj-$ARCH$SFX"
 if [ ! -d "$SRC/.git" ]; then
 	git init -q "$SRC"
 fi
@@ -149,14 +235,15 @@ lint_file() {
 	done < <(sed -nE 's/^CONFIG_([A-Za-z0-9_]+)=.*/\1/p; s/^# CONFIG_([A-Za-z0-9_]+) is not set$/\1/p' "$f" | sort -u)
 }
 for f in "${FRAGMENTS[@]}"; do lint_file "$f"; done
+[ -z "$BLACKLIST" ] || lint_file "$BLACKLIST"
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 kmake() { make -C "$SRC" O="$OBJ" ARCH="$KARCH" LLVM="${LLVM_SFX:-1}" "$@"; }
 
-log "base: $KARCH allnoconfig"
-kmake -s allnoconfig
+log "base: $KARCH $BASE"
+kmake -s "$BASE"
 
 log "merging ${FRAGMENTS[*]##*/}"
 (cd "$SRC" && KCONFIG_CONFIG="$OBJ/.config" \
@@ -168,6 +255,18 @@ LV_BASE="$(sed -nE 's/^CONFIG_LOCALVERSION="(.*)"$/\1/p' "${FRAGMENTS[@]}" | tai
 LV="$LV_BASE-$(date -u +%Y%m%d)"
 "$SRC/scripts/config" --file "$OBJ/.config" --set-str LOCALVERSION "$LV"
 export LOCALVERSION=""
+if [ -n "$MODULE_KEY" ]; then
+	"$SRC/scripts/config" --file "$OBJ/.config" --set-str MODULE_SIG_KEY "$MODULE_KEY"
+fi
+
+BLACKLISTED=()
+if [ -n "$BLACKLIST" ]; then
+	log "applying $(basename "$BLACKLIST")"
+	while IFS= read -r sym; do BLACKLISTED+=("$sym"); done < <(sed -nE 's/^# CONFIG_([A-Za-z0-9_]+) is not set$/\1/p' "$BLACKLIST")
+	for sym in "${BLACKLISTED[@]}"; do
+		"$SRC/scripts/config" --file "$OBJ/.config" --disable "$sym"
+	done
+fi
 
 log "make olddefconfig"
 kmake -s olddefconfig
@@ -194,9 +293,10 @@ while IFS= read -r line; do
 	esac
 done < "$OBJ/.config"
 
+allowed_drop() { local s; for s in "${ALLOW_DROP[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
 WANT[LOCALVERSION]="\"$LV\""
 
-FAIL=0
+FAIL=0; WARN=0
 for sym in $(printf '%s\n' "${!WANT[@]}" | sort); do
 	want="${WANT[$sym]}"; got="${FINAL[$sym]:-unset}"; ok=1
 	case "$want" in
@@ -206,26 +306,55 @@ for sym in $(printf '%s\n' "${!WANT[@]}" | sort); do
 	*) [ "$got" = "$want" ] || ok=0 ;;
 	esac
 	[ "$ok" = 1 ] && continue
-	log "error: CONFIG_$sym wanted $want by ${WANTSRC[$sym]}, final .config has $got"
-	FAIL=$((FAIL + 1))
+	if [ "$want" != n ] && allowed_drop "$sym"; then
+		log "warning: CONFIG_$sym=$want (${WANTSRC[$sym]}) not available with this LLVM or architecture (got $got)"
+		WARN=$((WARN + 1))
+	else
+		log "error: CONFIG_$sym wanted $want by ${WANTSRC[$sym]}, final .config has $got"
+		FAIL=$((FAIL + 1))
+	fi
+done
+for sym in "${BLACKLISTED[@]}"; do
+	got="${FINAL[$sym]:-unset}"
+	if [ "$got" = y ] || [ "$got" = m ]; then
+		log "error: blacklisted CONFIG_$sym is $got (something selects it: search /$sym in 'make O=$OBJ ARCH=$KARCH menuconfig')"
+		FAIL=$((FAIL + 1))
+	fi
 done
 # Two invariants the whole setup rests on, checked on the final result
 # regardless of what the fragments say. [S]
 [ "${FINAL[LSM]:-}" = '"bpf"' ] || { log "error: CONFIG_LSM is ${FINAL[LSM]:-unset}, must be \"bpf\""; FAIL=$((FAIL + 1)); }
 [ "${FINAL[DYNAMIC_FTRACE_WITH_DIRECT_CALLS]:-}" = y ] || { log "error: CONFIG_DYNAMIC_FTRACE_WITH_DIRECT_CALLS is not y: shirudo cannot attach trampolines"; FAIL=$((FAIL + 1)); }
 [ "$FAIL" = 0 ] || die "$FAIL configuration mismatch(es); .config left at $OBJ/.config"
-log "configuration verified (${#WANT[@]} fragment symbols)"
+log "configuration verified (${#WANT[@]} fragment symbols, ${#BLACKLISTED[@]} blacklisted, $WARN warning(s))"
 
 # kernelrelease reads CONFIG_LOCALVERSION* from include/config/auto.conf,
 # which only syncconfig writes.
 kmake -s syncconfig
 KREL="$(kmake -s kernelrelease)"
 KVER="$(kmake -s kernelversion)"
-cp "$OBJ/.config" "$OUT/kernel-$ARCH.config"
+cp "$OBJ/.config" "$OUT/kernel-$ARCH$SFX.config"
+
+# An ML-DSA module key needs OpenSSL 3.5 or later twice on the build host:
+# scripts/sign-file links libcrypto, and certs/Makefile generates the key
+# with "openssl req" unless --module-key supplies it. A build stops here
+# rather than at the first module it signs; a config-only run warns.
+signing_host_ok() {
+	local ver
+	grep -q '^CONFIG_MODULE_SIG_KEY_TYPE_MLDSA' "$OBJ/.config" || return 0
+	ver="$(pkg-config --modversion libcrypto 2>/dev/null || echo 0)"
+	[ "$(printf '%s\n3.5\n' "$ver" | sort -V | head -1)" = 3.5 ] && return 0
+	log "signing: libcrypto $ver from pkg-config is older than 3.5, sign-file cannot sign with ML-DSA (--openssl DIR)"
+	return 1
+}
+if ! signing_host_ok; then
+	[ "$CONFIG_ONLY" = 1 ] || die "this host cannot sign the modules of this configuration"
+	log "warning: this host cannot sign the modules of this configuration"
+fi
 
 log "release: $KREL ($SRC_DESC)"
 if [ "$CONFIG_ONLY" = 1 ]; then
-	log "config written to $OUT/kernel-$ARCH.config"
+	log "config written to $OUT/kernel-$ARCH$SFX.config"
 	exit 0
 fi
 
@@ -233,7 +362,7 @@ fi
 # Build
 # ---------------------------------------------------------------------------
 STAMP="$(date -u +%Y%m%d%H%M)"
-PKGDIR="$OUT/pkgs/$ARCH/$KREL-$STAMP"
+PKGDIR="$OUT/pkgs/$ARCH$SFX/$KREL-$STAMP"
 mkdir -p "$PKGDIR"
 # Reproducible metadata: timestamp of the source commit, fixed user/host.
 # Patch commits carry the pinned commit date, so with
@@ -249,7 +378,7 @@ PROFILES=(pkg.linux-upstream.nokerneldbg)
 # The headers package needs a GNU cross compiler to build the target tools.
 [ "$(host_arch)" = "$ARCH" ] || PROFILES+=(pkg.linux-upstream.nokernelheaders)
 DIST="$(lsb_release -cs 2>/dev/null || echo unstable)"
-log "building bindeb-pkg $PKGVER for $ARCH (-j$JOBS)"
+log "building bindeb-pkg $PKGVER for $ARCH, profile $PROFILE (-j$JOBS)"
 DEB_BUILD_PROFILES="${PROFILES[*]}" \
 	kmake -j"$JOBS" bindeb-pkg KDEB_PKGVERSION="$PKGVER" KDEB_CHANGELOG_DIST="$DIST" \
 		DPKG_FLAGS="--no-check-builddeps"
@@ -263,7 +392,9 @@ cp "$OBJ/.config" "$PKGDIR/config-$KREL"
 cp "$OBJ/System.map" "$PKGDIR/System.map-$KREL"
 # The module signing certificate (public half) travels with the packages;
 # the private key stays where it was: the object tree when generated here.
-if [ -f "$OBJ/certs/signing_key.x509" ]; then
+if [ -n "$MODULE_KEY" ]; then
+	openssl x509 -in "$MODULE_KEY" -outform DER -out "$PKGDIR/module-signing-cert-$KREL.der"
+elif [ -f "$OBJ/certs/signing_key.x509" ]; then
 	cp "$OBJ/certs/signing_key.x509" "$PKGDIR/module-signing-cert-$KREL.der"
 fi
 "$OBJCOPY" --dump-section .BTF="$PKGDIR/vmlinux-$KREL.btf" "$OBJ/vmlinux" /dev/null 2>/dev/null ||
@@ -271,13 +402,15 @@ fi
 rm -f "$OBJ/.vmlinux.btf-tmp"
 [ -s "$PKGDIR/vmlinux-$KREL.btf" ] || die "vmlinux has no .BTF section"
 # Use commit metadata for the kernel archive and fixed metadata for the recipe
-# so both architecture jobs can verify the same source archive.
+# so every architecture and profile writes the same source archive.
 git -C "$SRC" archive --format=tar --prefix=linux/ HEAD >"$OUT/kernel-ci-source.tar"
 tar --append --file="$OUT/kernel-ci-source.tar" --sort=name --owner=0 --group=0 \
 	--numeric-owner --mtime="@$SOURCE_DATE_EPOCH" -C "$REPO/.." kernel
 zstd -q -f "$OUT/kernel-ci-source.tar" -o "$OUT/kernel-ci-source.tar.zst"
 rm -f "$OUT/kernel-ci-source.tar"
 source_sha256=$(sha256sum "$OUT/kernel-ci-source.tar.zst")
+config_inputs=("${FRAGMENTS[@]}")
+[ -z "$BLACKLIST" ] || config_inputs+=("$BLACKLIST")
 {
 	echo "ref=bpf-next"
 	echo "commit=$SHA"
@@ -288,9 +421,10 @@ source_sha256=$(sha256sum "$OUT/kernel-ci-source.tar.zst")
 	echo "kernelrelease=$KREL"
 	echo "toolchain=llvm"
 	echo "compiler=$(grep -E '^CONFIG_CC_VERSION_TEXT=' "$OBJ/.config" | cut -d= -f2-)"
-	echo "base=allnoconfig"
-	echo "profile=ci"
-	echo "fragments_sha256=$(cat "${FRAGMENTS[@]}" | sha256sum | cut -d' ' -f1)"
+	echo "base=$BASE"
+	echo "profile=$PROFILE"
+	echo "fragments_sha256=$(cat "${config_inputs[@]}" | sha256sum | cut -d' ' -f1)"
+	if [ -n "$MODULE_KEY" ]; then echo "module_key=supplied"; else echo "module_key=generated"; fi
 	echo "producer_commit=$(git -C "$REPO" rev-parse HEAD)"
 	echo "run_id=${GITHUB_RUN_ID:-}"
 	echo "run_attempt=${GITHUB_RUN_ATTEMPT:-}"

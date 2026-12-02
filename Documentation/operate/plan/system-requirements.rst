@@ -103,10 +103,33 @@ Kernel source
        there, and ``init`` fails without the hook.
 
 :doc:`/internals/kernel-patches` describes the required changes and
-their status. :src:`kernel/` carries the patches and builds the
-test kernel artifacts. The `shirudo-dev/kernel repository
-<https://github.com/shirudo-dev/kernel>`_ builds the production kernel
-artifacts.
+their status. :src:`kernel/` carries the patches and builds two
+kernels from the pinned bpf-next commit with them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Kernel
+     - Configuration
+     - Artifacts
+   * - Test
+     - ``build-kernel.sh``, the default profile: ``kernel-ci.conf`` and
+       ``kernel-ci.<arch>.conf`` over ``allnoconfig``, for x86-64 and
+       arm64. A small kernel for the test VMs, not for a target.
+     - ``kernel-packages-<arch>-ci``, and the ``test-kernel-<run>``
+       prerelease the test suite pins.
+   * - Production
+     - ``build-kernel.sh --profile full``: ``kernel.conf`` and
+       ``kernel.<arch>.conf`` over the architecture's ``defconfig``, then
+       ``blacklist.conf``, for x86-64, arm64 and riscv64. The options
+       below, the hardening options its comments give a reason for, and
+       only modules signed with ML-DSA-87 (``CONFIG_MODULE_SIG_FORCE``).
+       Check it against :doc:`hardening`, which it does not meet in
+       every item.
+     - What ``build-kernel.sh --profile full`` writes. The
+       `shirudo-dev/kernel repository <https://github.com/shirudo-dev/kernel>`_
+       publishes the packages targets install.
 
 Identify the kernel
 ~~~~~~~~~~~~~~~~~~~
@@ -125,8 +148,9 @@ Identify the kernel
 Kernel configuration
 ~~~~~~~~~~~~~~~~~~~~
 
-shirudo needs every option below. The CI kernel configuration sets
-these options and additional ones that the tests use.
+shirudo needs every option below. The test and the production kernel
+configurations set these options, the test kernel with additional ones
+that the tests use.
 
 .. list-table::
    :header-rows: 1
