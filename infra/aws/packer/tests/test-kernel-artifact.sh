@@ -14,8 +14,8 @@ eval "$(sed -n \
   '/^latest_successful_kernel_run() {/,/^}/p; /^download_kernel_artifact() {/,/^}/p' \
   "$installer")"
 
-KERNEL_GITHUB_REPO=shirudo-dev/kernel
-KERNEL_GITHUB_WORKFLOW=build-kernel-packages.yml
+KERNEL_GITHUB_REPO=shirudo-dev/shirudo
+KERNEL_GITHUB_WORKFLOW=build-production-kernel.yml
 KERNEL_GITHUB_ARTIFACT=kernel-packages-x86-64-full
 KERNEL_GITHUB_RUN_ID=
 scenario=success
@@ -46,6 +46,7 @@ gh() {
         '{workflow_runs: [range($count) | {id: 999, head_branch: "feature", status: "completed", conclusion: "success"}]}')
     else
       response='{"workflow_runs":[
+        {"id":105,"head_branch":"main","event":"pull_request","status":"completed","conclusion":"success"},
         {"id":104,"head_branch":"main","status":"in_progress","conclusion":null},
         {"id":103,"head_branch":"main","status":"completed","conclusion":"failure"},
         {"id":102,"head_branch":"feature","status":"completed","conclusion":"success"},
@@ -72,7 +73,7 @@ assert_contains() {
 run_id=$(latest_successful_kernel_run 2> "$tmp_dir/selection.log")
 [[ "$run_id" == 101 ]]
 assert_contains 'commit abc123' "$tmp_dir/selection.log"
-echo 'ok: selects latest successful main workflow_dispatch run'
+echo 'ok: selects latest successful main workflow_dispatch run, not a pull request run'
 
 export KERNEL_GITHUB_BRANCH=feature
 [[ "$(latest_successful_kernel_run 2>/dev/null)" == 101 ]]
@@ -90,7 +91,7 @@ if latest_successful_kernel_run > "$tmp_dir/result" 2> "$tmp_dir/error"; then
   echo 'Expected selection failure when no successful run exists' >&2
   exit 1
 fi
-assert_contains 'No successful build-kernel-packages.yml run found' "$tmp_dir/error"
+assert_contains 'No successful build-production-kernel.yml run found' "$tmp_dir/error"
 echo 'ok: reports no matching run'
 
 scenario=success

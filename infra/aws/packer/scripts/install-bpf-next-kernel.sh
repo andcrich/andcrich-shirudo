@@ -8,8 +8,8 @@ export DEBIAN_FRONTEND=noninteractive
 
 KERNEL_PACKAGE_PATH="${KERNEL_PACKAGE_PATH:-}"
 KERNEL_PACKAGE_SHA256="${KERNEL_PACKAGE_SHA256:-}"
-KERNEL_GITHUB_REPO="shirudo-dev/kernel"
-KERNEL_GITHUB_WORKFLOW="build-kernel-packages.yml"
+KERNEL_GITHUB_REPO="shirudo-dev/shirudo"
+KERNEL_GITHUB_WORKFLOW="build-production-kernel.yml"
 KERNEL_GITHUB_ARTIFACT="kernel-packages-x86-64-full"
 KERNEL_GITHUB_RUN_ID="${KERNEL_GITHUB_RUN_ID:-}"
 OTELCOL_INSTALL_PATH="/usr/local/bin/otelcol-contrib"
@@ -38,14 +38,15 @@ latest_successful_kernel_run() {
   local page=1 selection count run_id created_at head_sha
 
   # Filter locally: GitHub's server-side filters can omit recent runs.
-  # Include workflow_dispatch runs, not just pushes.
+  # Include workflow_dispatch runs, not just pushes. A pull request run
+  # checks the configuration only and uploads no packages.
   while true; do
     selection="$(gh api --method GET \
       "repos/${KERNEL_GITHUB_REPO}/actions/workflows/${KERNEL_GITHUB_WORKFLOW}/runs" \
       -f per_page=100 \
       -f "page=${page}" \
       --jq '.workflow_runs as $runs |
-        ([$runs[] | select(.head_branch == "main" and
+        ([$runs[] | select(.head_branch == "main" and .event != "pull_request" and
           .status == "completed" and .conclusion == "success")][0]) as $run |
         [($runs | length), ($run.id // 0), ($run.created_at // "-"),
           ($run.head_sha // "-")] | @tsv')" || return 1

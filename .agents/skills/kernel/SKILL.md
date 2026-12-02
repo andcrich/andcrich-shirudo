@@ -278,6 +278,6 @@ architecture file or `blacklist.conf`: it gives the rules every option
 and blacklist entry follows and the decisions that are fixed.
 `.github/workflows/build-production-kernel.yml` builds the packages every
 night on `main` and on dispatch, as the `kernel-packages-<arch>-full`
-artifacts. Nothing pins or publishes them as a release.
-`Documentation/operate/plan/hardening.rst` lists the options a
-production kernel takes beyond the requirements.
+artifacts the AWS images of `infra/aws/packer` install. Nothing pins or
+publishes them as a release. `Documentation/operate/plan/hardening.rst`
+lists the options a production kernel takes beyond the requirements.

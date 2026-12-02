@@ -12,16 +12,17 @@ development AMI without Shirudo provisioning.
   AMIs
 - The AWS Session Manager plugin
 - GitHub CLI (`gh`), authenticated to GitHub with Actions read access to
-  `shirudo-dev/kernel` and `shirudo-dev/shirudo`
+  `shirudo-dev/shirudo`
 
 The wrapper and Packer use the AWS credentials in your environment. Set
 `AWS_PROFILE` to choose a profile, and check the selected account with
 `aws sts get-caller-identity` before building.
 
-The wrapper uses the latest successful kernel package run from
-`shirudo-dev/kernel:main`. Target builds also use the latest successful package
-and image-assets runs from `shirudo-dev/shirudo:main`. Start those workflows
-before building if you need them to publish new artifacts.
+The wrapper uses the latest successful production kernel run
+(`build-production-kernel.yml`) from `shirudo-dev/shirudo:main`. Target builds
+also use the latest successful package and image-assets runs from there.
+Start those workflows before building if you need them to publish new
+artifacts.
 
 ## Embed an additional config verification certificate
 
