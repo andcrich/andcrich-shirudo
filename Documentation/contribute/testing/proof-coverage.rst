@@ -271,11 +271,13 @@ JSON
      - Properties
    * - ``json_escape_two_code_units``
      - ``Cursor::string()`` of :src:`rust/src/util/json/parse.rs`
-     - Every pair of 16-bit ``\u`` code units, with each hex digit's
-       case chosen independently
-     - A surrogate pair decodes to its UTF-8 scalar; other nonzero,
+     - Every pair of 16-bit ``\u`` code units in either case per
+       digit, with eight arbitrary destination bytes
+     - A surrogate pair decodes to its UTF-8 scalar. Other nonzero,
        nonsurrogate units decode separately. NUL and lone surrogates
-       fail. Success terminates the output and consumes both escapes
+       fail. Success terminates the output and consumes both escapes.
+       Any bytes past the terminator or past a decoded prefix on
+       failure stay intact
    * - ``json_field_int``
      - ``Parser::value()`` of :src:`rust/src/util/json/parse.rs`
      - Values of 0 to 6 bytes, including leading JSON whitespace
@@ -297,7 +299,7 @@ JSON
        checked separately
    * - ``json_utf8_width_table``
      - ``utf8_width()`` of :src:`rust/src/util/json/mod.rs`
-     - Every five-byte prefix at each available length from 0 to 5
+     - Initial bytes of every available length from 0 to 26
      - Agrees with an independent Unicode Table 3-7 width rule
    * - ``json_emit_fixed_prefix``
      - ``raw_value()`` of :src:`rust/src/util/json/emit.rs`
@@ -307,15 +309,23 @@ JSON
    * - ``json_roundtrip_len_4``
      - ``str_value()`` and ``Cursor::string()`` of
        :src:`rust/src/util/json/`
-     - Every byte string of length 0 to 4 that the strict writer accepts
-     - The reader consumes the whole encoded string and returns the
-       original bytes; the UTF-8 width rule is checked separately
+     - Every byte string of length 0 to 4, with arbitrary bytes in
+       the writer's 6 times input length plus 3 bytes and in the
+       reader's input length plus 1 bytes
+     - The reader consumes the whole accepted encoding, writes the
+       original bytes and terminator, and preserves the bytes after
+       them. The writer's terminator is checked on success. The writer
+       preserves bytes beyond its reported prefix and its terminator
+       slot. The UTF-8 width rule is checked separately
    * - ``json_emit_string_model_len_4``
      - Strict ``str_value()`` of :src:`rust/src/util/json/emit.rs`
-     - Every byte string of length 0 to 4
-     - Rejects the same inputs as an independent string writer
-       derived from ``Shirudo.JsonString.writeBody``; accepted output,
-       length and terminator match that model
+     - Every byte string of length 0 to 4, with a buffer of
+       6 times input length plus 3 arbitrary bytes
+     - Matches the errors and accepted bytes of the independent
+       ``Shirudo.JsonString.writeBody`` model. The terminator is
+       checked on success. Bytes beyond the emitter's reported
+       prefix and its terminator slot stay intact, including after
+       a failed write
    * - ``json_emit_string_lossy_len_4``
      - ``str_lossy()`` of :src:`rust/src/util/json/emit.rs`
      - Every byte string of length 0 to 4

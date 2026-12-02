@@ -116,11 +116,19 @@ fn json_emit_string_model_len_4() {
     let input: [u8; 4] = kani::any();
     let len: u8 = kani::any();
     kani::assume(len <= 4);
+    let len = usize::from(len);
+    let cap = 6 * len + 3;
     let mut expected_buf = [0; 27];
-    let expected = model_write(&input[..usize::from(len)], &mut expected_buf, false);
-    let mut got_buf = [0xa5; 27];
-    let mut e = JsonEmit::fixed(&mut got_buf);
-    e.str_value(&input[..usize::from(len)]);
+    let expected = model_write(&input[..len], &mut expected_buf, false);
+    let before: [u8; 27] = kani::any();
+    let mut got_buf = before;
+    let mut e = JsonEmit::fixed(&mut got_buf[..cap]);
+    e.str_value(&input[..len]);
+    let written = e.written();
+    assert!(written < cap);
+    let at: u8 = kani::any();
+    let at = usize::from(at);
+    kani::assume(at < 27);
     match expected {
         Err(err) => {
             assert_eq!(e.err(), err);
@@ -128,14 +136,20 @@ fn json_emit_string_model_len_4() {
         }
         Ok(n) => {
             assert_eq!(e.err(), 0);
-            assert_eq!(e.written(), n);
-            let at: u8 = kani::any();
-            kani::assume(usize::from(at) < n);
-            assert_eq!(e.output()[usize::from(at)], expected_buf[usize::from(at)]);
-            drop(e);
-            assert_eq!(got_buf[n], 0);
+            assert_eq!(written, n);
+            if at < n {
+                assert_eq!(e.output()[at], expected_buf[at]);
+            }
             kani::cover!(n > 2);
         }
+    }
+    drop(e);
+    if expected.is_ok() {
+        assert_eq!(got_buf[written], 0);
+    }
+    let first_untouched = if written == 0 { 0 } else { written + 1 };
+    if at >= first_untouched {
+        assert_eq!(got_buf[at], before[at]);
     }
 }
 

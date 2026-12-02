@@ -83,7 +83,11 @@ fn json_escape_two_code_units() {
     text[7..13].copy_from_slice(&spell(lo, upper_lo));
     text[13] = b'"';
 
-    let mut dst = [0xa5u8; 8];
+    let before: [u8; 8] = kani::any();
+    let mut dst = before;
+    let at: u8 = kani::any();
+    let at = usize::from(at);
+    kani::assume(at < dst.len());
     let mut cur = Cursor {
         data: &text,
         pos: 0,
@@ -93,6 +97,20 @@ fn json_escape_two_code_units() {
     let valid = pair || (ordinary(hi) && ordinary(lo));
     if !valid {
         assert_eq!(got, Err(-EINVAL));
+        let prefix_len = if ordinary(hi) {
+            if hi < 0x80 {
+                1
+            } else if hi < 0x800 {
+                2
+            } else {
+                3
+            }
+        } else {
+            0
+        };
+        if at >= prefix_len {
+            assert_eq!(dst[at], before[at]);
+        }
         kani::cover!(hi == 0);
         kani::cover!((0xd800..=0xdbff).contains(&hi) && !pair);
         kani::cover!((0xdc00..=0xdfff).contains(&hi));
@@ -111,7 +129,11 @@ fn json_escape_two_code_units() {
     }
     assert_eq!(got, Ok(len));
     assert_eq!(cur.pos, text.len());
-    assert_eq!(&dst[..len], &want[..len]);
+    if at < len {
+        assert_eq!(dst[at], want[at]);
+    } else if at > len {
+        assert_eq!(dst[at], before[at]);
+    }
     assert_eq!(dst[len], 0);
     kani::cover!(pair);
     kani::cover!(pair && upper_hi[0] != upper_hi[1] && (hi & 0x0f00) >= 0x0a00);
@@ -119,14 +141,14 @@ fn json_escape_two_code_units() {
 }
 
 // The parser's UTF-8 width helper agrees with Table 3-7 on every
-// possible first four bytes and every available length. This allows
+// possible first four bytes in the round-trip reader's input. This allows
 // the parser proof to replace core::str validation with the table.
 #[kani::proof]
 #[kani::unwind(6)]
 fn json_utf8_width_table() {
-    let bytes: [u8; 5] = kani::any();
+    let bytes: [u8; 26] = kani::any();
     let len: u8 = kani::any();
-    kani::assume(len <= 5);
+    kani::assume(len <= 26);
     let s = &bytes[..usize::from(len)];
     assert_eq!(super::super::utf8_width(s), model_width(s));
 }
@@ -142,24 +164,45 @@ fn json_roundtrip_len_4() {
     let len: u8 = kani::any();
     kani::assume(len <= 4);
     let n = usize::from(len);
-    let mut encoded = [0; 27];
-    let mut writer = super::super::emit::JsonEmit::fixed(&mut encoded);
+    let cap = 6 * n + 3;
+
+    let encoded_before: [u8; 27] = kani::any();
+    let mut encoded = encoded_before;
+    let mut writer = super::super::emit::JsonEmit::fixed(&mut encoded[..cap]);
     writer.str_value(&input[..n]);
-    if writer.err() != 0 {
-        kani::cover!(writer.err() != 0);
-        return;
+    let written = writer.written();
+    let success = writer.err() == 0;
+    assert!(written < cap);
+    let at: u8 = kani::any();
+    let at = usize::from(at);
+    kani::assume(at < 27);
+
+    if success {
+        let decoded_before: [u8; 5] = kani::any();
+        let mut decoded = decoded_before;
+        let output = writer.output();
+        let mut cur = Cursor {
+            data: output,
+            pos: 0,
+        };
+        assert_eq!(cur.string(Some(&mut decoded[..n + 1])), Ok(n));
+        assert_eq!(cur.pos, output.len());
+        assert_eq!(&decoded[..n], &input[..n]);
+        assert_eq!(decoded[n], 0);
+        if at > n && at < decoded.len() {
+            assert_eq!(decoded[at], decoded_before[at]);
+        }
     }
-    let mut decoded = [0xa5; 5];
-    let output = writer.output();
-    let mut cur = Cursor {
-        data: output,
-        pos: 0,
-    };
-    assert_eq!(cur.string(Some(&mut decoded[..n + 1])), Ok(n));
-    assert_eq!(cur.pos, output.len());
-    assert_eq!(&decoded[..n], &input[..n]);
-    assert_eq!(decoded[n], 0);
-    kani::cover!(n > 0);
+    drop(writer);
+    if success {
+        assert_eq!(encoded[written], 0);
+    }
+    let first_untouched = if written == 0 { 0 } else { written + 1 };
+    if at >= first_untouched {
+        assert_eq!(encoded[at], encoded_before[at]);
+    }
+    kani::cover!(!success);
+    kani::cover!(success && n > 0);
 }
 
 // Port of parse_value() in main 36d6243ed's json-field.c.
