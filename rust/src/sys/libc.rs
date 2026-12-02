@@ -11,14 +11,15 @@ use core::ffi::{CStr, c_char, c_int, c_long, c_ulong};
 pub use libc::explicit_bzero;
 pub use libc::{
     _exit, AT_REMOVEDIR, access, calloc, close, closedir, execv, execvp, faccessat, fchmod, fclose,
-    fcntl, fdopen, fdopendir, ferror, fgetxattr, flock, fputc, fputs, free, fsetxattr, fstatfs,
-    fstatvfs, fsync, ftruncate, fwrite, getenv, geteuid, gethostname, getline, getrandom,
+    fcntl, fdopen, fdopendir, ferror, fflush, fgetxattr, flock, fputc, fputs, free, fsetxattr,
+    fstatfs, fstatvfs, fsync, ftruncate, fwrite, getenv, geteuid, gethostname, getline, getrandom,
     getsockopt, getxattr, gmtime_r, if_indextoname, ioctl, lgetxattr, link, lseek, lsetxattr,
     memfd_create, mkdirat, mkdtemp, mknod, mkstemp, mkstemps, mlockall, mount, open, openat,
-    opendir, openlog, personality, posix_memalign, prctl, pread, printf, putchar, read, readdir,
-    readlinkat, recvmsg, renameat, rmdir, sendto, setenv, setitimer, setrlimit, setsockopt,
-    setxattr, snprintf, socket, statfs, statvfs, statx, strcasecmp, strerror, strftime, strlen,
-    strptime, syscall, sysconf, syslog, timegm, umount2, uname, unlink, unlinkat, unsetenv, write,
+    opendir, openlog, personality, posix_memalign, prctl, pread, printf, putchar, raise, read,
+    readdir, readlinkat, recvmsg, renameat, rmdir, sendto, setenv, setitimer, setrlimit,
+    setsockopt, setxattr, sigaction, sigemptyset, snprintf, socket, statfs, statvfs, statx,
+    strcasecmp, strerror, strftime, strlen, strptime, syscall, sysconf, syslog, timegm, umount2,
+    uname, unlink, unlinkat, unsetenv, write,
 };
 
 /// explicit_bzero(3), for Miri, which cannot call the C library: the `n`
@@ -40,9 +41,9 @@ pub use libc::{
     MCL_CURRENT, MCL_FUTURE, MFD_CLOEXEC, MSG_CTRUNC, MSG_TRUNC, O_APPEND, O_CLOEXEC, O_CREAT,
     O_DIRECT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_PATH, O_RDONLY, O_RDWR, O_TRUNC,
     O_WRONLY, PR_SET_DUMPABLE, PR_SET_NO_NEW_PRIVS, PR_SET_PTRACER, R_OK, RLIM_INFINITY,
-    RLIMIT_CORE, RLIMIT_CPU, RLIMIT_FSIZE, SEEK_SET, SO_RCVTIMEO, SOCK_CLOEXEC, SOCK_DGRAM,
-    SOCK_RAW, SOL_SOCKET, STATX_BASIC_STATS, STATX_MNT_ID_UNIQUE, STATX_SIZE, STATX_TYPE, W_OK,
-    X_OK,
+    RLIMIT_CORE, RLIMIT_CPU, RLIMIT_FSIZE, SEEK_SET, SIG_DFL, SIGINT, SO_RCVTIMEO, SOCK_CLOEXEC,
+    SOCK_DGRAM, SOCK_RAW, SOL_SOCKET, STATX_BASIC_STATS, STATX_MNT_ID_UNIQUE, STATX_SIZE,
+    STATX_TYPE, W_OK, X_OK,
 };
 
 pub type Dir = libc::DIR;
@@ -51,6 +52,7 @@ pub type Iovec = libc::iovec;
 pub type Itimerval = libc::itimerval;
 pub type Msghdr = libc::msghdr;
 pub type Rlimit = libc::rlimit;
+pub type Sigaction = libc::sigaction;
 pub type SockaddrNl = libc::sockaddr_nl;
 pub type Statfs = libc::statfs;
 pub type Statvfs = libc::statvfs;
@@ -95,6 +97,7 @@ impl Zeroed for Statx {}
 impl Zeroed for Tm {}
 impl Zeroed for Utsname {}
 impl Zeroed for Msghdr {}
+impl Zeroed for Sigaction {}
 
 /// The kernel's netlink address.
 pub fn netlink_kernel() -> SockaddrNl {

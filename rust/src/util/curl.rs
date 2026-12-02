@@ -12,18 +12,23 @@ use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ptr::{self, NonNull};
 use std::ffi::CString;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::errno::{EINVAL, ENOMEM};
+use crate::errno::{EINTR, EINVAL, EIO, ENOMEM};
 use crate::sys::curl::{
-    CURL_ERROR_SIZE, CURLE_BAD_FUNCTION_ARGUMENT, CURLE_OK, CURLINFO_EFFECTIVE_URL,
-    CURLINFO_RESPONSE_CODE, CURLOPT_ERRORBUFFER, CURLOPT_HEADERDATA, CURLOPT_HEADERFUNCTION,
-    CURLOPT_HTTPHEADER, CURLOPT_POSTFIELDS, CURLOPT_POSTFIELDSIZE_LARGE, CURLOPT_READDATA,
+    CURL_ERROR_SIZE, CURL_VERSION_ASYNCHDNS, CURLE_BAD_FUNCTION_ARGUMENT, CURLE_OK,
+    CURLINFO_EFFECTIVE_URL, CURLINFO_RESPONSE_CODE, CURLM_OK, CURLMOPT_QUICK_EXIT, CURLMSG_DONE,
+    CURLOPT_ERRORBUFFER, CURLOPT_HEADERDATA, CURLOPT_HEADERFUNCTION, CURLOPT_HTTPHEADER,
+    CURLOPT_POSTFIELDS, CURLOPT_POSTFIELDSIZE_LARGE, CURLOPT_QUICK_EXIT, CURLOPT_READDATA,
     CURLOPT_READFUNCTION, CURLOPT_SSL_CTX_DATA, CURLOPT_SSL_CTX_FUNCTION, CURLOPT_WRITEDATA,
-    CURLOPT_WRITEFUNCTION, CURLUE_OK, CURLUPART_URL, Curl, CurlCode, CurlOff, CurlSlist, CurlU,
-    CurlUCode, CurlUPart, LongOption, OffOption, ReadCallback, SslCtxCallback, StrOption,
-    WriteCallback, curl_easy_cleanup, curl_easy_escape, curl_easy_getinfo, curl_easy_init,
-    curl_easy_perform, curl_easy_setopt, curl_easy_strerror, curl_free, curl_slist_append,
-    curl_slist_free_all, curl_url, curl_url_cleanup, curl_url_get, curl_url_set,
+    CURLOPT_WRITEFUNCTION, CURLUE_OK, CURLUPART_URL, CURLVERSION_FIRST, Curl, CurlCode, CurlM,
+    CurlOff, CurlSlist, CurlU, CurlUCode, CurlUPart, LongOption, OffOption, ReadCallback,
+    SslCtxCallback, StrOption, WriteCallback, curl_easy_cleanup, curl_easy_escape,
+    curl_easy_getinfo, curl_easy_init, curl_easy_perform, curl_easy_setopt, curl_easy_strerror,
+    curl_free, curl_multi_add_handle, curl_multi_cleanup, curl_multi_info_read, curl_multi_init,
+    curl_multi_perform, curl_multi_poll, curl_multi_remove_handle, curl_multi_setopt,
+    curl_slist_append, curl_slist_free_all, curl_url, curl_url_cleanup, curl_url_get, curl_url_set,
+    curl_version_info,
 };
 
 /// A libcurl easy handle, cleaned up when it goes. libcurl keeps a
@@ -206,6 +211,30 @@ impl<'a> Easy<'a> {
         unsafe { curl_easy_perform(self.raw()) }
     }
 
+    /// Enable resolver cleanup without waiting for a stalled DNS thread,
+    /// when this libcurl supports it. The version is for the multi handle.
+    pub(crate) fn enable_quick_exit(&mut self) -> Option<c_uint> {
+        // SAFETY: a version query returning a static structure.
+        let info = unsafe { curl_version_info(CURLVERSION_FIRST) };
+        // SAFETY: the static structure, if libcurl returned one.
+        let info = unsafe { info.as_ref() }?;
+        if info.features & CURL_VERSION_ASYNCHDNS == 0
+            || self.set_long(CURLOPT_QUICK_EXIT, 1) != CURLE_OK
+        {
+            return None;
+        }
+        Some(info.version_num)
+    }
+
+    /// Run one transfer while checking `interrupted` at most once a second.
+    pub(crate) fn perform_polling(
+        &mut self,
+        version: c_uint,
+        interrupted: &AtomicBool,
+    ) -> Result<CurlCode, c_int> {
+        Multi::new(self, version)?.perform(interrupted)
+    }
+
     /// The status of the last response, None when libcurl gives none.
     pub(crate) fn response_code(&self) -> Option<c_long> {
         let mut code: c_long = 0;
@@ -247,6 +276,87 @@ impl Drop for Easy<'_> {
     fn drop(&mut self) {
         // SAFETY: the handle, cleaned up once.
         unsafe { curl_easy_cleanup(self.raw()) };
+    }
+}
+
+/// One transfer's multi handle. It removes the easy handle before it
+/// releases the multi handle, even when polling fails.
+struct Multi<'e, 'a> {
+    handle: NonNull<CurlM>,
+    easy: &'e mut Easy<'a>,
+    attached: bool,
+}
+
+impl<'e, 'a> Multi<'e, 'a> {
+    fn new(easy: &'e mut Easy<'a>, version: c_uint) -> Result<Self, c_int> {
+        // SAFETY: a call that takes nothing.
+        let handle = NonNull::new(unsafe { curl_multi_init() }).ok_or(-ENOMEM)?;
+        let mut multi = Multi {
+            handle,
+            easy,
+            attached: false,
+        };
+        if version >= 0x081400 {
+            // SAFETY: libcurl 8.20 or newer, its multi handle and a long option.
+            if unsafe { curl_multi_setopt(multi.raw(), CURLMOPT_QUICK_EXIT, 1 as c_long) }
+                != CURLM_OK
+            {
+                return Err(-EIO);
+            }
+        }
+        // SAFETY: both handles stay live until Multi drops.
+        if unsafe { curl_multi_add_handle(multi.raw(), multi.easy.raw()) } != CURLM_OK {
+            return Err(-EIO);
+        }
+        multi.attached = true;
+        Ok(multi)
+    }
+
+    fn raw(&self) -> *mut CurlM {
+        self.handle.as_ptr()
+    }
+
+    fn perform(&mut self, interrupted: &AtomicBool) -> Result<CurlCode, c_int> {
+        while !interrupted.load(Ordering::Relaxed) {
+            let mut running = 0;
+            // SAFETY: the multi handle and room for its running count.
+            if unsafe { curl_multi_perform(self.raw(), &raw mut running) } != CURLM_OK {
+                return Err(-EIO);
+            }
+            if running == 0 || interrupted.load(Ordering::Relaxed) {
+                break;
+            }
+            // SAFETY: the multi handle, no extra descriptors, and a bounded wait.
+            if unsafe { curl_multi_poll(self.raw(), ptr::null_mut(), 0, 1000, ptr::null_mut()) }
+                != CURLM_OK
+            {
+                return Err(-EIO);
+            }
+        }
+        if interrupted.load(Ordering::Relaxed) {
+            return Err(-EINTR);
+        }
+        let mut left = 0;
+        // SAFETY: the multi handle and room for the remaining message count.
+        let message = unsafe { curl_multi_info_read(self.raw(), &raw mut left) };
+        // SAFETY: the message is owned by this live multi handle, if present.
+        let message = unsafe { message.as_ref() }.ok_or(-EIO)?;
+        if message.msg != CURLMSG_DONE || message.easy_handle != self.easy.raw() {
+            return Err(-EIO);
+        }
+        // SAFETY: CURLMSG_DONE sets the union's result member.
+        Ok(unsafe { message.data.result })
+    }
+}
+
+impl Drop for Multi<'_, '_> {
+    fn drop(&mut self) {
+        if self.attached {
+            // SAFETY: this multi handle holds this easy handle.
+            unsafe { curl_multi_remove_handle(self.raw(), self.easy.raw()) };
+        }
+        // SAFETY: this handle is cleaned up once, after removing its easy handle.
+        unsafe { curl_multi_cleanup(self.raw()) };
     }
 }
 

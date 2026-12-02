@@ -9,6 +9,7 @@
 //! completion, which pulls the list live through --list-cmds.
 
 use core::ffi::{CStr, c_int};
+use core::ptr;
 
 use super::upatch::cmd_upatch;
 use super::{
@@ -16,7 +17,7 @@ use super::{
     image::cmd_image, init::cmd_init, keys::cmd_keys, status::cmd_status, version::cmd_version,
 };
 use crate::ffi;
-use crate::sys::libc::{fwrite, stderr, stdout, strerror};
+use crate::sys::libc::{SIGINT, fflush, fwrite, raise, stderr, stdout, strerror};
 use crate::util::harden::{harden_self, harden_stdio};
 use crate::util::help::{help_suggest, is_help, is_list_cmds};
 use crate::util::image_runtime;
@@ -239,6 +240,12 @@ fn run(args: &[&CStr]) -> c_int {
     }
     let ret = (c.run)(rest);
     image_runtime::leave();
+    if ret == super::image::EXIT_INTERRUPTED {
+        // SAFETY: flush all C streams before the process ends by SIGINT.
+        unsafe { fflush(ptr::null_mut()) };
+        // SAFETY: raise a valid signal in this process after image cleanup.
+        unsafe { raise(SIGINT) };
+    }
     ret
 }
 

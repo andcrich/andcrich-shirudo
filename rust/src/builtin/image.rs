@@ -7,7 +7,7 @@
 
 use core::ffi::{CStr, c_int};
 
-use crate::errno::{EINPROGRESS, ENODEV};
+use crate::errno::{EINPROGRESS, EINTR, ENODEV};
 use crate::ffi;
 use crate::sys::libc::strerror;
 use crate::util::help::{
@@ -32,6 +32,8 @@ static SUBCMDS: [HelpItem; 5] = [
     ),
     HelpItem::new(c"status", c"print the state of config activation (target)"),
 ];
+
+pub(super) const EXIT_INTERRUPTED: c_int = 130;
 
 const IMAGE_STAGE_CANCEL: c_int = 0;
 
@@ -72,6 +74,9 @@ static HELP: Help = Help::new(
 );
 
 fn done(sub: &[u8], ret: c_int) -> c_int {
+    if ret == -EINTR {
+        return EXIT_INTERRUPTED;
+    }
     if ret == -EINPROGRESS {
         crate::log::err(b"image: activation is pending; further changes are blocked");
     } else if ret != 0 {

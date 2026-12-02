@@ -11,6 +11,37 @@ use core::ffi::{c_char, c_int, c_long, c_uint, c_void};
 /// A `CURL *` handle.
 pub enum Curl {}
 
+/// A `CURLM *` handle.
+pub enum CurlM {}
+
+/// The stable first fields of curl_version_info_data.
+#[repr(C)]
+pub struct CurlVersionInfo {
+    pub age: c_int,
+    pub version: *const c_char,
+    pub version_num: c_uint,
+    pub host: *const c_char,
+    pub features: c_int,
+    pub ssl_version: *const c_char,
+    pub ssl_version_num: c_long,
+    pub libz_version: *const c_char,
+    pub protocols: *const *const c_char,
+    pub ares: *const c_char,
+}
+
+#[repr(C)]
+pub union CurlMsgData {
+    pub whatever: *mut c_void,
+    pub result: CurlCode,
+}
+
+#[repr(C)]
+pub struct CurlMsg {
+    pub msg: c_int,
+    pub easy_handle: *mut Curl,
+    pub data: CurlMsgData,
+}
+
 /// A `struct curl_slist`, which curl allocates and frees.
 pub enum CurlSlist {}
 
@@ -18,6 +49,7 @@ pub enum CurlSlist {}
 pub enum CurlU {}
 
 pub type CurlCode = c_int;
+pub type CurlMCode = c_int;
 pub type CurlOff = i64;
 pub type WriteCallback =
     unsafe extern "C" fn(ptr: *mut c_char, size: usize, nmemb: usize, ud: *mut c_void) -> usize;
@@ -66,6 +98,11 @@ impl StrOption {
 }
 
 pub const CURLE_OK: CurlCode = 0;
+pub const CURLM_OK: CurlMCode = 0;
+pub const CURLMSG_DONE: c_int = 1;
+pub const CURL_VERSION_ASYNCHDNS: c_int = 1 << 7;
+pub const CURLVERSION_FIRST: c_int = 0;
+pub const CURLMOPT_QUICK_EXIT: c_int = 21;
 pub const CURL_GLOBAL_DEFAULT: c_long = 3;
 pub const CURLE_SSL_CONNECT_ERROR: CurlCode = 35;
 pub const CURLE_BAD_FUNCTION_ARGUMENT: CurlCode = 43;
@@ -75,6 +112,7 @@ pub const CURLE_SSL_CACERT_BADFILE: CurlCode = 77;
 pub const CURL_ERROR_SIZE: usize = 256;
 
 pub const CURLOPT_TIMEOUT: LongOption = LongOption(13);
+pub const CURLOPT_QUICK_EXIT: LongOption = LongOption(322);
 pub const CURLOPT_LOW_SPEED_LIMIT: LongOption = LongOption(19);
 pub const CURLOPT_LOW_SPEED_TIME: LongOption = LongOption(20);
 pub const CURLOPT_SSLVERSION: LongOption = LongOption(32);
@@ -150,6 +188,21 @@ unsafe extern "C" {
     pub fn curl_global_init(flags: c_long) -> CurlCode;
     pub fn curl_global_cleanup();
     pub fn curl_easy_init() -> *mut Curl;
+    pub fn curl_version_info(age: c_int) -> *const CurlVersionInfo;
+    pub fn curl_multi_init() -> *mut CurlM;
+    pub fn curl_multi_setopt(multi: *mut CurlM, option: c_int, ...) -> CurlMCode;
+    pub fn curl_multi_add_handle(multi: *mut CurlM, easy: *mut Curl) -> CurlMCode;
+    pub fn curl_multi_remove_handle(multi: *mut CurlM, easy: *mut Curl) -> CurlMCode;
+    pub fn curl_multi_perform(multi: *mut CurlM, running: *mut c_int) -> CurlMCode;
+    pub fn curl_multi_poll(
+        multi: *mut CurlM,
+        extra_fds: *mut c_void,
+        extra_nfds: c_uint,
+        timeout_ms: c_int,
+        numfds: *mut c_int,
+    ) -> CurlMCode;
+    pub fn curl_multi_info_read(multi: *mut CurlM, left: *mut c_int) -> *mut CurlMsg;
+    pub fn curl_multi_cleanup(multi: *mut CurlM) -> CurlMCode;
     pub fn curl_easy_setopt(curl: *mut Curl, option: c_int, ...) -> CurlCode;
     pub fn curl_easy_perform(curl: *mut Curl) -> CurlCode;
     pub fn curl_easy_getinfo(curl: *mut Curl, info: c_int, ...) -> CurlCode;

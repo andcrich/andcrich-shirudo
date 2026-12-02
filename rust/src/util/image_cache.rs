@@ -10,6 +10,7 @@ use core::ffi::{CStr, c_char, c_int, c_void};
 use core::mem::MaybeUninit;
 use core::ptr;
 use std::os::fd::BorrowedFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::errno::{EEXIST, EFBIG, EINTR, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, text};
 use crate::sys::curl::{
@@ -20,8 +21,9 @@ use crate::sys::curl::{
 use crate::sys::libc::Zeroed;
 use crate::sys::libc::{
     AT_EMPTY_PATH, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_RDONLY,
-    O_WRONLY, PATH_MAX, S_IFMT, S_IFREG, STATX_BASIC_STATS, Statx, close, errno, fsetxattr, fsync,
-    link, mkdtemp, open, read, rmdir, statx, unlink,
+    O_WRONLY, PATH_MAX, S_IFMT, S_IFREG, SIG_DFL, SIGINT, STATX_BASIC_STATS, Sigaction, Statx,
+    close, errno, fsetxattr, fsync, link, mkdtemp, open, read, rmdir, sigaction, sigemptyset,
+    statx, unlink,
 };
 use crate::text::strscpy;
 use crate::util::config_image::{ConfigImageOpen, MAX_BYTES, SIG_MAX};
@@ -52,6 +54,85 @@ struct Download {
     err: c_int,
     limit: u64,
     written: u64,
+}
+
+/// A resolver thread may receive a process-directed SIGINT.
+static DOWNLOAD_INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn download_sigint(_: c_int) {
+    DOWNLOAD_INTERRUPTED.store(true, Ordering::Relaxed);
+}
+
+/// The inherited SIGINT action, restored after the transfer.
+struct DownloadSignal {
+    previous: Sigaction,
+    active: bool,
+}
+
+impl DownloadSignal {
+    fn current() -> Result<Sigaction, c_int> {
+        let mut previous = Sigaction::zeroed();
+        // SAFETY: room for the current action; a null new action queries it.
+        if unsafe { sigaction(SIGINT, ptr::null(), &raw mut previous) } != 0 {
+            return Err(-errno());
+        }
+        Ok(previous)
+    }
+
+    fn install(previous: Sigaction) -> Result<Self, c_int> {
+        let mut action = Sigaction::zeroed();
+        action.sa_sigaction = download_sigint as *const () as usize;
+        // SAFETY: room for the empty signal mask.
+        if unsafe { sigemptyset(&raw mut action.sa_mask) } != 0 {
+            return Err(-errno());
+        }
+        // SAFETY: the complete action and a handler that only sets an atomic.
+        if unsafe { sigaction(SIGINT, &raw const action, ptr::null_mut()) } != 0 {
+            return Err(-errno());
+        }
+        Ok(DownloadSignal {
+            previous,
+            active: true,
+        })
+    }
+
+    fn restore(&mut self) -> Result<(), c_int> {
+        if self.active {
+            // SAFETY: the action saved before the handler was installed.
+            if unsafe { sigaction(SIGINT, &raw const self.previous, ptr::null_mut()) } != 0 {
+                return Err(-errno());
+            }
+            self.active = false;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for DownloadSignal {
+    fn drop(&mut self) {
+        let _ = self.restore();
+    }
+}
+
+/// Run one transfer while a stalled DNS resolver cannot hold SIGINT
+/// cleanup indefinitely. A nondefault inherited action keeps its owner.
+fn download_perform(easy: &mut Easy<'_>) -> Result<c_int, c_int> {
+    let previous = DownloadSignal::current()?;
+    if previous.sa_sigaction != SIG_DFL {
+        return Ok(easy.perform());
+    }
+    let Some(version) = easy.enable_quick_exit() else {
+        return Ok(easy.perform());
+    };
+    DOWNLOAD_INTERRUPTED.store(false, Ordering::Relaxed);
+    let mut signal = DownloadSignal::install(previous)?;
+    let result = easy.perform_polling(version, &DOWNLOAD_INTERRUPTED);
+    signal.restore()?;
+    if DOWNLOAD_INTERRUPTED.load(Ordering::Relaxed) {
+        Err(-EINTR)
+    } else {
+        result
+    }
 }
 
 /// `data` written to the download's file: all of it, or 0 with why into
@@ -122,10 +203,17 @@ fn download_https(source: &CStr, d: &mut Download) -> c_int {
     if unsafe { easy.set_write(curl_write, ptr::from_mut(d)) } != CURLE_OK {
         return -EINVAL;
     }
-    if easy.perform() != CURLE_OK {
-        return if d.err != 0 { d.err } else { -EIO };
+    match download_perform(&mut easy) {
+        Ok(CURLE_OK) => 0,
+        Ok(_) => {
+            if d.err != 0 {
+                d.err
+            } else {
+                -EIO
+            }
+        }
+        Err(err) => err,
     }
-    0
 }
 
 /// The regular file at `source`, no larger than the download may be,
@@ -447,6 +535,9 @@ unsafe fn fetch(
     }
     ret
 }
+
+#[cfg(test)]
+mod tests;
 
 /// Fetches the config image at `source` into the cache, as `target`
 /// then names it, `verify` authenticating its root before a kernel
