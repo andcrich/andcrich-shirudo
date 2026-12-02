@@ -200,7 +200,7 @@ void config_image_close(struct config_image_open *image)
 }
 
 static int open_image(const char *prefix, const __u8 *expected_root,
-		      struct config_image_open *out)
+		      bool signed_root, struct config_image_open *out)
 {
 	struct config_image_open image = {
 		.data_fd = -1, .hash_fd = -1, .signature_fd = -1,
@@ -229,10 +229,9 @@ static int open_image(const char *prefix, const __u8 *expected_root,
 					       &image.image);
 	if (ret)
 		goto out;
-	if (expected_root) {
-		if (memcmp(expected_root, image.image.root_hash, 32))
-			ret = -EKEYREJECTED;
-	} else {
+	if (expected_root && memcmp(expected_root, image.image.root_hash, 32)) {
+		ret = -EKEYREJECTED;
+	} else if (signed_root) {
 		image.image.signed_root = true;
 		image.signature_fd = open_part(prefix, ".p7s");
 		ret = image.signature_fd < 0 ? image.signature_fd :
@@ -251,14 +250,21 @@ out:
 int config_image_open(const char *prefix,
 		      struct config_image_open *out)
 {
-	return open_image(prefix, NULL, out);
+	return open_image(prefix, NULL, true, out);
+}
+
+int config_image_open_unsigned(const char *prefix,
+			       struct config_image_open *out)
+{
+	return open_image(prefix, NULL, false, out);
 }
 
 int config_image_open_root(const char *prefix,
 			   const __u8 expected_root[32],
 			   struct config_image_open *out)
 {
-	return expected_root ? open_image(prefix, expected_root, out) : -EINVAL;
+	return expected_root ?
+		open_image(prefix, expected_root, false, out) : -EINVAL;
 }
 
 int config_image_open_program(const char *prefix,

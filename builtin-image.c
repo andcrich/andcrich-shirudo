@@ -8,6 +8,7 @@
 
 #include "builtin.h"
 #include "util/help.h"
+#include "util/hex.h"
 #include "util/image_cache.h"
 #include "util/image_config.h"
 #include "util/image_runtime.h"
@@ -20,6 +21,7 @@ static const struct help_item image_subcmds[] = {
 	{ "verify", "check an image's signature and hash tree (operator)" },
 	{ "update", "activate a config image now (target)" },
 	{ "stage", "select a config image for the next boot (target)" },
+	{ "add", "copy a program image into the image cache (target)" },
 	{ "status", "print the state of config activation (target)" },
 };
 
@@ -53,6 +55,7 @@ static const struct help image_help = {
 		      "       shirudo image update <prefix-or-https-prefix>\n"
 		      "       shirudo image stage <prefix-or-https-prefix>\n"
 		      "       shirudo image stage --cancel\n"
+		      "       shirudo image add <prefix-or-https-prefix>\n"
 		      "       shirudo image status [--json]",
 	.sections   = image_help_sections,
 	.n_sections = ARRAY_SIZE(image_help_sections),
@@ -135,6 +138,27 @@ static int image_stage_cmd(int argc, const char **argv)
 					    image_stage(prefix));
 }
 
+static int image_add_cmd(int argc, const char **argv)
+{
+	const char *prefix;
+	struct opt_parser p;
+	__u8 root[32];
+	char hex[65];
+	bool cancel;
+	int ret;
+
+	opt_init(&p, "image add", NULL, 0, &image_help, argc, argv, 1);
+	ret = image_target(&p, &cancel, &prefix, "<prefix>");
+	if (ret != OPT_END)
+		return ret == OPT_DONE ? 0 : EXIT_USAGE;
+	ret = image_add(prefix, root);
+	if (!ret) {
+		hex_encode(root, 32, hex);
+		printf("%s\n", hex);
+	}
+	return image_done("add", ret);
+}
+
 static int image_status_cmd(int argc, const char **argv)
 {
 	struct opt_parser p;
@@ -187,6 +211,8 @@ int cmd_image(int argc, const char **argv)
 		return image_update_cmd(argc - 1, argv + 1);
 	if (!strcmp(argv[1], "stage"))
 		return image_stage_cmd(argc - 1, argv + 1);
+	if (!strcmp(argv[1], "add"))
+		return image_add_cmd(argc - 1, argv + 1);
 	if (!strcmp(argv[1], "status"))
 		return image_status_cmd(argc - 1, argv + 1);
 	pr_err("image: '%s' is not a subcommand", argv[1]);

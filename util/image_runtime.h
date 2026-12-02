@@ -25,6 +25,8 @@ int image_enter(const char *command, int argc, const char **argv);
 void image_leave(void);
 int image_update(const char *prefix);
 int image_stage(const char *prefix);
+/* Copy a program image into the image cache; root is its root hash. */
+int image_add(const char *prefix, __u8 root[32]);
 int image_stage_cancel(void);
 int image_status(bool json);
 

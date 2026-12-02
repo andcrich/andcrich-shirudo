@@ -44,6 +44,9 @@ int config_image_open(const char *prefix,
 int config_image_open_root(const char *prefix,
 			   const __u8 expected_root[32],
 			   struct config_image_open *out);
+/* The root is the one the image's own file names: no trust decision is made. */
+int config_image_open_unsigned(const char *prefix,
+			       struct config_image_open *out);
 /* A program image has the exact root the config's image list names. */
 int config_image_open_program(const char *prefix,
 			      const __u8 expected_root[32], __u64 allow,

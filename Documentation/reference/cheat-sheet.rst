@@ -356,6 +356,13 @@ keyrings and measurements unchanged:
 
    target# shirudo image stage https://config.example/shirudo/with-new-signer
 
+Put a program image the staged config lists into the image cache first,
+with :doc:`image add <cli/image>`:
+
+.. code-block:: console
+
+   target# shirudo image add https://config.example/shirudo/storage
+
 Cancel that selection before reboot:
 
 .. code-block:: console

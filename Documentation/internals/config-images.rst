@@ -248,6 +248,11 @@ exact root, as the initrd names the runtime root. ``init`` looks for the
 three files in ``/var/lib/shirudo/images/<root hash>/`` under the name
 ``image``.
 
+``shirudo image add <prefix>`` puts them there: it copies the files,
+reads the copy whole through a mapping under the root they name, and
+gives the image no status by that. ``image stage`` refuses a config that
+lists an allowed program image the cache does not hold.
+
 After it completed the boot's config activation, ``init`` maps each
 listed image whose name has an allow line: it stages the root, with the
 permissions the line allows, in ``shirudo_roots``, creates the mapping

@@ -700,6 +700,37 @@ static int program_prefix(const __u8 root[32], char *prefix, size_t size)
 }
 
 /*
+ * The next boot's init fails on a listed and allowed program image that
+ * is not in the cache, so a config that lists one is not staged.
+ */
+static int candidate_programs_cached(int fd)
+{
+	struct config_image_open opened;
+	struct image_list list;
+	char prefix[PATH_MAX];
+	size_t i;
+	int ret;
+
+	ret = image_config_list(fd, &list);
+	for (i = 0; !ret && i < list.n; i++) {
+		if (!program_allowed(list.images[i].name))
+			continue;
+		ret = program_prefix(list.images[i].root_hash, prefix,
+				     sizeof(prefix));
+		if (!ret)
+			ret = config_image_open_root(prefix,
+						     list.images[i].root_hash,
+						     &opened);
+		if (ret)
+			pr_err("image: program image %s is not in the image cache: %s",
+			       list.images[i].name, strerror(-ret));
+		else
+			config_image_close(&opened);
+	}
+	return ret;
+}
+
+/*
  * Program images are mapped at boot alone, so a config that lists other
  * ones can only be staged for the next boot.
  */
@@ -799,6 +830,8 @@ static int prepare_config(struct image_context *current,
 		ret = candidate_keys(current->candidate_fd, purpose);
 	if (!ret && purpose == CONFIG_PREPARE_UPDATE)
 		ret = candidate_programs(current->candidate_fd);
+	if (!ret && purpose == CONFIG_PREPARE_STAGE)
+		ret = candidate_programs_cached(current->candidate_fd);
 out:
 	if (ret && created) {
 		close_candidate();
@@ -1428,6 +1461,23 @@ int image_update(const char *prefix)
 	if (!ret)
 		ret = config_update_begin(&image.update, &target,
 					  image.bootstrap.pcr);
+	return ret;
+}
+
+int image_add(const char *prefix, __u8 root[32])
+{
+	struct config_update_target target = {};
+	int ret;
+
+	if (image.update.lock_fd < 0)
+		return -ENODEV;
+	ret = current_config();
+	if (!ret)
+		ret = mkdir_owned(IMAGE_CACHE_DIR);
+	if (!ret)
+		ret = image_cache_add(IMAGE_CACHE_DIR, prefix, &target);
+	if (!ret)
+		memcpy(root, target.root_hash, 32);
 	return ret;
 }
 

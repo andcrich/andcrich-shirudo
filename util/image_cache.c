@@ -426,6 +426,8 @@ static int fetch_into(int cache, const char *cache_path, const char *source,
 		goto out;
 	}
 	for (i = 0; i < ARRAY_SIZE(files); i++) {
+		if (!verify && !strcmp(files[i].suffix, ".p7s"))
+			continue;
 		if (strsprintf(from, sizeof(from), "%s%s", source, files[i].suffix) < 0 ||
 		    strsprintf(to, sizeof(to), "%s%s", incoming, files[i].suffix) < 0) {
 			ret = -ENAMETOOLONG;
@@ -435,10 +437,11 @@ static int fetch_into(int cache, const char *cache_path, const char *source,
 		if (ret)
 			goto out;
 	}
-	ret = config_image_open(incoming, &opened);
+	ret = verify ? config_image_open(incoming, &opened) :
+		       config_image_open_unsigned(incoming, &opened);
 	if (ret)
 		goto out;
-	ret = verify(&opened, ctx);
+	ret = verify ? verify(&opened, ctx) : 0;
 	if (!ret)
 		ret = verify_incoming(&opened, name, &keep_staging);
 	if (!ret) {
@@ -454,7 +457,9 @@ static int fetch_into(int cache, const char *cache_path, const char *source,
 	ret = publish_image(cache, name, hex);
 	if (ret)
 		goto out;
-	ret = config_image_open(target->prefix, &opened);
+	ret = verify ? config_image_open(target->prefix, &opened) :
+		       config_image_open_root(target->prefix, target->root_hash,
+					      &opened);
 	if (!ret) {
 		if (memcmp(opened.image.root_hash, target->root_hash, 32))
 			ret = -EKEYREJECTED;
@@ -471,15 +476,14 @@ out:
 	return ret;
 }
 
-int image_cache_fetch(const char *cache_path, const char *source,
-		      struct config_update_target *target,
-		      image_cache_verify_fn verify, void *ctx)
+/* Without verify the image is a program image, which has no signature. */
+static int cache_fetch(const char *cache_path, const char *source,
+		       struct config_update_target *target,
+		       image_cache_verify_fn verify, void *ctx)
 {
 	char staging[PATH_MAX];
 	int cache, ret;
 
-	if (!verify)
-		return -EINVAL;
 	if (strsprintf(staging, sizeof(staging), "%s/incoming-XXXXXX",
 		       cache_path) < 0)
 		return -ENAMETOOLONG;
@@ -493,4 +497,18 @@ int image_cache_fetch(const char *cache_path, const char *source,
 		ret = fetch_into(cache, cache_path, source, staging, target, verify, ctx);
 	close(cache);
 	return ret;
+}
+
+int image_cache_fetch(const char *cache_path, const char *source,
+		      struct config_update_target *target,
+		      image_cache_verify_fn verify, void *ctx)
+{
+	return verify ? cache_fetch(cache_path, source, target, verify, ctx) :
+			-EINVAL;
+}
+
+int image_cache_add(const char *cache_path, const char *source,
+		    struct config_update_target *target)
+{
+	return cache_fetch(cache_path, source, target, NULL, NULL);
 }

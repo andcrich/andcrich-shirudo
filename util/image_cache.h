@@ -25,4 +25,13 @@ int image_cache_fetch(const char *cache_path, const char *source,
 		      struct config_update_target *target,
 		      image_cache_verify_fn verify, void *ctx);
 
+/*
+ * The same for a program image, which has no signature and is three
+ * files: the copy is read through a mapping under the root its own file
+ * names and kept under that root. This gives the image no status; only a
+ * config that lists the root does.
+ */
+int image_cache_add(const char *cache_path, const char *source,
+		    struct config_update_target *target);
+
 #endif /* SHIRUDO_IMAGE_CACHE_H */

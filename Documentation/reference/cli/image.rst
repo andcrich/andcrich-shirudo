@@ -29,12 +29,14 @@ Usage
    shirudo image update <prefix>
    shirudo image stage <prefix>
    shirudo image stage --cancel
+   shirudo image add <prefix>
    shirudo image status [--json]
    shirudo image --list-cmds
 
 The subcommand names must be spelled out. ``image`` without a subcommand
 prints the usage and exits with 2. ``--list-cmds`` prints
-``build``, ``verify``, ``update``, ``stage`` and ``status``, one a line.
+``build``, ``verify``, ``update``, ``stage``, ``add`` and ``status``, one
+a line.
 
 An image is four files that share a prefix: ``<prefix>.img`` (the ext4
 file system), ``<prefix>.verity`` (the hash tree), ``<prefix>.roothash``
@@ -169,6 +171,23 @@ cannot be authenticated causes init to refuse it.
    * - Undone by
      - Another ``image update``.
      - ``image stage --cancel``, or a live update to another root.
+
+image add
+---------
+
+``add <prefix>`` copies a program image into the image cache, from a
+local prefix or an ``https://`` one: ``<prefix>.img``, ``<prefix>.verity``
+and ``<prefix>.roothash``. A program image has no signature. The command
+maps the copy under the root hash its own file names, reads it whole so
+that every block passes the hash check, keeps it in
+``/var/lib/shirudo/images/<root hash>/`` and prints the root hash.
+
+The copy gives the image no status. Nothing maps it until a config lists
+its root hash and the runtime image allows its name something, at the
+next boot (:doc:`/internals/config-images`). The state directory is
+sealed, so this command is how a program image reaches a running target.
+``stage`` refuses a config that lists an allowed program image the cache
+does not hold.
 
 image status
 ------------
