@@ -38,7 +38,7 @@ of that tree, as one about a guard does.
 
 `testing/coccinelle` has rules for the mechanical shapes of several
 classes below in the C, the `bpf_` rules for the BPF programs: a clean
-`check-coccinelle.sh` says those shapes are absent, not the class. It
+`make coccinelle` says those shapes are absent, not the class. It
 reads no Rust. Safe Rust rules out a use after free and a double free,
 not a leak or a wrong check; the crate's raw pointers, `c_int`
 descriptors and `unsafe` blocks rule out neither, so read them as C.

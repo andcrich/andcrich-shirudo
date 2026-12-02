@@ -6,7 +6,7 @@
 // returned, say, which the second store was meant to keep, or a store
 // that is dead code (CERT C MSC12-C). The compiler warns only of a local
 // never read at all. Following every path of a long function can take
-// minutes, so spatch gives up on a file after one, and check-coccinelle.sh
+// minutes, so spatch gives up on a file after one, and the Coccinelle check
 // names each file it gave up on.
 #spatch --no-includes --timeout 60
 

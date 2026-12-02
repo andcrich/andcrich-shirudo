@@ -35,7 +35,7 @@ range=origin/main..HEAD
 .github/scripts/check-dco.sh $range
 for c in $(git rev-list --reverse $range); do
 	git checkout -q --detach "$c" &&
-	.github/scripts/check-coccinelle.sh || break
+	make coccinelle || break
 done
 ```
 

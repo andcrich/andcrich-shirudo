@@ -54,7 +54,8 @@ signed config image.
      - ``gen-sbom.sh``: the SPDX documents of a target and an operator
        package, and the archives it refuses to leave out
    * - ``t0006-check-coccinelle``
-     - ``check-coccinelle.sh``: a match that fails the check with its
+     - ``testing/coccinelle/check-coccinelle.sh``: a match that fails the
+       check with its
        file, line and rule, the vendored sources left out, a rule named
        alone, the rewrite of ``-D patch``, a case for each rule taken
        from CERT C and a second, a conditional's branch, for
