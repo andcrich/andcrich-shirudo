@@ -875,6 +875,17 @@ Attestation, event logs, and TPM
      - Hashes the endorsement hierarchy handle followed by the whole
        key name, then accepts the signer exactly when its 34 bytes are
        ``0x000b`` followed by that digest; propagates hash failure
+   * - ``tpm_attest_signature``
+     - ``attest_verify()`` of :src:`rust/src/util/tpm_wire/mod.rs`
+     - Every attestation of 0 to 16 bytes and signature of 0 to 72
+       bytes; SHA-256 returns any digest or ``-EIO``, and ECDSA
+       verification returns any verdict
+     - Rejects a malformed TPMT_SIGNATURE with ``-EBADMSG`` without
+       hashing or verifying. A well-formed ECDSA/SHA-256 signature passes
+       its r and s and the hash of the whole attestation to the
+       verifier, and maps ``-EINVAL`` to ``-EKEYREJECTED``. Together
+       with ``tpm_attest_signer_name``, this covers main's
+       ``tpm-signer`` harness
    * - ``attest_fields``
      - ``record_word()`` of :src:`rust/src/util/attest.rs`
      - All byte strings up to 16 bytes

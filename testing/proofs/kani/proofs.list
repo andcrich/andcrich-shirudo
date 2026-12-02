@@ -28,6 +28,7 @@ attest_pcr_bad_digit
 attest_pcr_bad_length
 attest_fields
 tpm_attest_signer_name
+tpm_attest_signature
 hex_roundtrip
 hex_encode_alloc
 hex_decode
