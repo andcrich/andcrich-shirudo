@@ -182,10 +182,10 @@ Sync and recovery govern how the pending record, measurement,
 logs, and cursor change across interruptions. Treating a TPM extend
 and its eventlog append as one write is a Lean model assumption.
 
-Lean models define selectors and sync as state transitions. Kani
-checks one bounded selector config lookup against a first-match model.
-A proof linking the Rust sync command to the Lean transition model
-remains open.
+Lean models define selector relations and the sync state transitions.
+Kani checks publication ordering, predecessor selection, walk limits,
+and the selector config lookup within the stated bounds. A proof linking
+the Rust sync command to the Lean transition model remains open.
 
 .. _specifications-attestation:
 

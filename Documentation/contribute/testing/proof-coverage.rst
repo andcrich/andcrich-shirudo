@@ -843,6 +843,36 @@ Package tree
      - Code
      - Inputs
      - Properties
+   * - ``bpm_tree_publication_follows``
+     - ``publication_follows()`` of :src:`rust/src/util/bpm_tree.rs`
+     - Any signed 64-bit sequence numbers and generations, with or
+       without recorded state. Tree IDs and manifest strings are up to
+       two bytes, with arbitrary padding after fixed-field terminators
+     - Without recorded state, returns ``FOLLOWS_WALK`` exactly when the
+       base is nonzero, and zero otherwise. With recorded state, returns
+       ``-EINVAL`` for a different tree. For the same tree, returns
+       ``-ERANGE`` exactly when the head precedes the cursor, a different
+       manifest fails to advance the generation, or a different
+       manifest one generation ahead names a nonempty parent other
+       than the recorded manifest. On acceptance, returns
+       ``FOLLOWS_WALK`` exactly when the base is past the cursor, and
+       zero otherwise
+   * - ``bpm_tree_segment_precedes``
+     - ``segment_precedes()`` of :src:`rust/src/util/bpm_tree.rs`
+     - Any signed 64-bit sequence numbers and generations. Tree IDs
+       and manifest strings are up to two bytes, with arbitrary
+       padding after fixed-field terminators
+     - Returns zero exactly for the named sealed predecessor of the
+       same tree, with a lower generation and a head equal to the
+       successor's positive base. Returns ``-ERANGE`` otherwise
+   * - ``bpm_tree_walk_within``
+     - ``walk_within()`` of :src:`rust/src/util/bpm_tree.rs`
+     - Any signed 64-bit base and cursor
+     - Returns ``-EINVAL`` exactly when either number is negative.
+       Otherwise, returns ``-E2BIG`` exactly when the base minus the
+       cursor exceeds ``MAX_JOIN_OPS`` at cursor zero or
+       ``MAX_WALK_OPS`` at a positive cursor. Returns zero within the
+       limit
    * - ``bpm_tree_state_options``
      - ``KconfigValues::new()`` and ``find()`` of
        :src:`rust/src/util/bpm_tree_state.rs`
@@ -1476,10 +1506,11 @@ Package tree
        (root, digest) and never 64 zeros; only sync writes the tree files,
        each write whole, one sync at a time; the unlink of ``pending.json``
        succeeds; an extend and its eventlog record are one write
-     - Review, ``TreePublication::parse()`` included; the CBMC harnesses
-       ``bpm-tree-follows`` of ``tree_publication_follows()`` and
-       ``bpm-tree-sync-model`` of the writes of a sync of up to two
-       operations went with ``util/bpm_tree.c`` in the port to Rust
+     - The bounded ``bpm_tree_publication_follows``,
+       ``bpm_tree_segment_precedes`` and ``bpm_tree_walk_within`` proofs
+       check the publication and segment decisions. The connection to
+       the sync and recovery model, including ``TreePublication::parse()``,
+       is by review
    * - ``Shirudo.TreeOverlap``, :src:`rust/src/util/bpm_tree_overlap.rs`
        against ``selector_matches()`` of
        :src:`rust/src/util/bpm_tree_state.rs`
@@ -1711,10 +1742,12 @@ and config root event of :src:`rust/src/util/image_bootstrap.rs` and
 :src:`rust/src/util/config_measure.rs`, the config image's superblock
 of :src:`rust/src/util/config_image.rs`, the ``.upatch`` container
 reader of :src:`rust/src/util/upatch.rs` and its ``.rodata`` reader of
-:src:`rust/src/util/upatch_rodata.rs`, and the tree publications of
-:src:`rust/src/util/bpm_tree.rs`, whose CBMC proofs went with the C
-they proved when the modules moved to Rust; and how
-``parse_schema()`` dispatches objects, arrays and maps to their schemas,
+:src:`rust/src/util/upatch_rodata.rs`, the package-tree publication
+reader and writer of :src:`rust/src/util/bpm_tree.rs`, the package-tree
+manifest of :src:`rust/src/util/bpm_package/publication.rs`, and
+package-tree sync in :src:`rust/src/builtin/bpm/tree.rs`. Proofs also
+leave open how ``parse_schema()`` dispatches objects, arrays and maps to
+their schemas,
 the OTLP headers a configuration adds, the registry references and URLs,
 the kernel configuration the tree selectors read, the tree log, the
 evidence document beyond its PCRs, the config update record, the site

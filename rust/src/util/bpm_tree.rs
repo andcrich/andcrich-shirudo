@@ -877,5 +877,9 @@ pub(crate) fn history_at(p: &TreePublication, seq: i64) -> Result<[u8; 32], c_in
 
 #[cfg(shirudo_fuzz)]
 mod fuzz;
+#[cfg(kani)]
+#[path = "bpm_tree/kani.rs"]
+mod proofs;
+
 #[cfg(test)]
 mod tests;
