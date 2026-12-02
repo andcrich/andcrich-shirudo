@@ -177,6 +177,8 @@ fn append_line_failed_write_keeps_the_log() {
     // File-size limits apply to the process. Run this case in its own test
     // process so parallel unit tests keep their normal limits.
     if std::env::var_os("SHIRUDO_APPEND_LIMIT_CHILD").is_none() {
+        // A child can inherit another test's flock until exec closes its fd.
+        let _serial = crate::testutil::serial();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .arg("append_line_failed_write_keeps_the_log")
             .env("SHIRUDO_APPEND_LIMIT_CHILD", "1")

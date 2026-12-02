@@ -98,16 +98,20 @@ struct JournalCase {
     _dir: TempDir,
     path: CString,
     tpm: FakeTpm,
+    // Keep test forks out while this case may hold the journal lock.
+    _serial: std::sync::MutexGuard<'static, ()>,
 }
 
 impl JournalCase {
     fn new() -> Self {
+        let serial = crate::testutil::serial();
         let dir = TempDir::new();
         let path = dir.cpath("");
         Self {
             _dir: dir,
             path,
             tpm: FakeTpm::new(),
+            _serial: serial,
         }
     }
 

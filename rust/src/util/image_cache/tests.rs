@@ -67,6 +67,8 @@ fn in_child(name: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return true;
     }
+    // A child can inherit another test's flock until exec closes its fd.
+    let _serial = crate::testutil::serial();
     let status = Command::new(std::env::current_exe().expect("test binary"))
         .arg("--exact")
         .arg(format!("util::image_cache::tests::{name}"))
