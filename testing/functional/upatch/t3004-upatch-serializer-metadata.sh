@@ -34,13 +34,11 @@ case "$SHB" in
 *)  B="$(pwd)/$SHB" ;;
 esac
 
-( cd .. && "$B" testing/fixtures/arena-tree-serializer.bpf.c \
-	-o "$WORK/arena-tree-serializer.upatch" \
-	--vmlinux vendor/linux/vmlinux.h --name arena-tree-serializer \
-	--key "$WORK/k.pem" --cert "$WORK/c.der" ) >/dev/null 2>&1 ||
-	test_skip_all "arena serializer build failed (kernel/toolchain lacks arena support?)"
-
 test_expect_success 'arena serializer upatch carries UPGM serializer metadata' '
+	(cd .. && "$B" testing/fixtures/arena-tree-serializer.bpf.c \
+		-o "$WORK/arena-tree-serializer.upatch" \
+		--vmlinux vendor/linux/vmlinux.h --name arena-tree-serializer \
+		--key "$WORK/k.pem" --cert "$WORK/c.der" >&2) &&
 	"$CHECK" "$WORK/arena-tree-serializer.upatch"
 '
 

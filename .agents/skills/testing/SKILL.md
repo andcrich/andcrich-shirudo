@@ -70,9 +70,9 @@ runs the same suite through `.github/scripts/tests.sh`, as root.
 - The host tiers print TAP. Look for `not ok`, `runtime error:` and
   `ERROR: AddressSanitizer`, and read the reason of every `# SKIP`: a
   skip can hide a failure. `grep -nE '^not ok|runtime error:|ERROR:
-  AddressSanitizer|# SKIP'` finds each. t3004 skips when the arena serializer does
-  not build, so a sanitizer abort in `shirudo-build` reads as a skip
-  there.
+  AddressSanitizer|# SKIP'` finds each. shirudo needs BPF arenas, so
+  t3004 fails when the arena serializer does not build, a `vmlinux.h`
+  without `BPF_MAP_TYPE_ARENA` included, and prints the build output.
 - A family's target tests print only `[test-vm] result: PASS` or
   `FAIL`. Their TAP output is in
   `build/test-vm/vms/<name>/result/guest.log`, the exit status in
