@@ -55,7 +55,8 @@ pub(crate) struct TrustedCert {
 }
 
 /// The certificates a target trusts, at most KEYS_MAX of them, and how
-/// many a load counted revoked and unvouched.
+/// many a load counted revoked and unvouched. Both loaders return
+/// -EKEYREJECTED only when a certificate's key is not ML-DSA-87.
 #[derive(Default)]
 pub(crate) struct TrustedSet {
     certs: Vec<TrustedCert>,

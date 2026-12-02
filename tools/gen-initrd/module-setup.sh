@@ -85,9 +85,11 @@ install() {
 	trusted=${shirudo_trusted_dir:-$(dirname "$cert")/trusted}
 	cert=$(readlink -f "$cert") || return 1
 	inst_simple "$cert" /etc/shirudo/keys/cert.der || return 1
-	# The trusted set is enrolled with the primary, each certificate
-	# with the vouch that admits it; the revoked ones stay on the root,
-	# where init reads them through its bind.
+	# init enrolls the runtime image's set, not this copy: its
+	# pre-flight checks these, the primary and each trusted certificate
+	# with the vouch that admits it, before the image is mounted. The
+	# revoked ones stay on the root, where init reads them through its
+	# bind.
 	if [[ -d $trusted ]]; then
 		for f in "$trusted"/*.der "$trusted"/*.vouch; do
 			[[ -f $f ]] || continue

@@ -9,7 +9,7 @@ use core::ffi::{CStr, c_char, c_int, c_long};
 use std::io::{BufRead, BufReader};
 
 use crate::bpf::lskel::Lskel;
-use crate::errno::{ENOENT, ENOPKG};
+use crate::errno::{EKEYREJECTED, ENOENT, ENOPKG};
 use crate::sys::libc::Zeroed;
 use crate::sys::libc::{
     AT_FDCWD, R_OK, S_IFMT, S_IFREG, STATX_SIZE, STATX_TYPE, SYS_ADD_KEY, SYS_KEYCTL, Statx, W_OK,
@@ -17,7 +17,6 @@ use crate::sys::libc::{
 };
 use crate::text::{cstr, decimal, strscpy, strsprintf};
 use crate::util::config::{self, Scrubbed};
-use crate::util::crypto_openssl::{key_algorithm, x509_is_mldsa87};
 use crate::util::initrd;
 use crate::util::kernel_abi;
 use crate::util::kernel_btf;
@@ -303,49 +302,27 @@ fn check_cert(r: &mut PreflightResult) {
     }
 }
 
-/// The certificates init would enrol: cert.der and the trusted set
-/// beside it. A set that cannot be read is cert_on_disk's to report; the
-/// checks after it skip rather than fail twice.
+/// The certificates beside this binary. In the initrd these are
+/// the operator copies; init enrolls the runtime image set later.
 fn preflight_keys() -> Result<TrustedSet, c_int> {
     keys::load(initrd::keys_dir(), Some(KEYS_REVOKED_DIR), true)
 }
 
-/// The room for the name of a key's algorithm, its NUL included.
-const ALGORITHM_NAME_ROOM: usize = 64;
-
-/// shirudo's trust anchor is ML-DSA-87 alone: a classical certificate on
-/// disk is refused before any kernel state is touched, so a fleet cannot
-/// drift back to RSA by provisioning the wrong cert.der.
-fn check_cert_algorithm(r: &mut PreflightResult) {
+/// A rejected set has already named the certificate and its algorithm.
+fn check_cert_algorithm(r: &mut PreflightResult, loaded: &Result<TrustedSet, c_int>) {
     let i = r.next_slot(PRE_CERT_ALGORITHM, c"cert_algorithm");
-    let Ok(set) = preflight_keys() else {
-        r.pass_with(i, b"skipped (cert unreadable)");
-        return;
-    };
-
-    for c in keys::members(&set) {
-        let path = keys::cert_path(c);
-        let Ok(x509) = keys::cert_x509(c) else {
-            r.fail(i, &[path, b": cannot parse"]);
-            return;
-        };
-        if !x509_is_mldsa87(&x509) {
-            match key_algorithm(&x509, ALGORITHM_NAME_ROOM) {
-                Ok(name) => r.fail(
-                    i,
-                    &[
-                        path,
-                        b" is ",
-                        name.to_bytes(),
-                        b"; shirudo accepts only ML-DSA-87 certificates (re-key with shirudo genkey)",
-                    ],
-                ),
-                Err(_) => r.fail(i, &[path, b": cannot determine public-key algorithm"]),
-            }
-            return;
-        }
+    match loaded {
+        Err(ret) if *ret == -EKEYREJECTED => r.fail(
+            i,
+            &[
+                b"a certificate under ",
+                initrd::keys_dir().to_bytes(),
+                b" is not ML-DSA-87 (re-key with `shirudo genkey`)",
+            ],
+        ),
+        Err(_) => r.pass_with(i, b"skipped (cert unreadable)"),
+        Ok(_) => r.pass(i),
     }
-    r.pass(i);
 }
 
 /// The only authoritative answer to whether this kernel can use the
@@ -355,14 +332,14 @@ fn check_cert_algorithm(r: &mut PreflightResult) {
 /// parser older than the OID; the probe also loads the algorithm where
 /// it is a module. The probe key goes into the thread keyring, private
 /// to this thread and gone with it, and is cleared right away.
-fn check_cert_kernel_algo(r: &mut PreflightResult) {
+fn check_cert_kernel_algo(r: &mut PreflightResult, set: Option<&TrustedSet>) {
     let i = r.next_slot(PRE_CERT_KERNEL_ALGO, c"cert_kernel_support");
-    let Ok(set) = preflight_keys() else {
+    let Some(set) = set else {
         r.pass_with(i, b"skipped (cert unreadable)");
         return;
     };
 
-    for c in keys::members(&set) {
+    for c in keys::members(set) {
         let path = keys::cert_path(c);
         let der = match keys::cert_der(c) {
             Ok(der) => der,
@@ -421,6 +398,13 @@ fn check_cert_kernel_algo(r: &mut PreflightResult) {
         return;
     }
     r.pass(i);
+}
+
+/// Check the operator certificate copies once for both pre-flight rows.
+fn check_trusted_set(r: &mut PreflightResult) {
+    let loaded = preflight_keys();
+    check_cert_algorithm(r, &loaded);
+    check_cert_kernel_algo(r, loaded.as_ref().ok());
 }
 
 /// The ID of `keyring`, as keyctl(2) gives it.
@@ -530,11 +514,46 @@ pub(crate) fn run(r: &mut PreflightResult) {
     check_lsm_hooks(r);
     check_module_signatures(r);
     check_cert(r);
-    check_cert_algorithm(r);
-    check_cert_kernel_algo(r);
+    check_trusted_set(r);
     check_keyring(r);
     check_embedded_loader(r);
     check_tpm(r);
+}
+
+#[cfg(test)]
+mod cert_algorithm_tests {
+    use super::*;
+
+    #[test]
+    #[cfg_attr(miri, ignore = "reads the initrd path through libc")]
+    fn a_rejected_set_fails_the_algorithm_check() {
+        let mut rejected = PreflightResult::empty();
+        check_cert_algorithm(&mut rejected, &Err(-EKEYREJECTED));
+        let expected = [
+            b"a certificate under ".as_slice(),
+            initrd::keys_dir().to_bytes(),
+            b" is not ML-DSA-87 (re-key with `shirudo genkey`)",
+        ]
+        .concat();
+        assert_eq!((rejected.n, rejected.n_failed), (1, 1));
+        assert!(!rejected.checks[0].ok);
+        assert_eq!(cstr(&rejected.checks[0].detail), expected);
+
+        let mut unreadable = PreflightResult::empty();
+        check_cert_algorithm(&mut unreadable, &Err(-ENOENT));
+        assert_eq!((unreadable.n, unreadable.n_failed), (1, 0));
+        assert!(unreadable.checks[0].ok);
+        assert_eq!(
+            cstr(&unreadable.checks[0].detail),
+            b"skipped (cert unreadable)"
+        );
+
+        let mut accepted = PreflightResult::empty();
+        check_cert_algorithm(&mut accepted, &Ok(TrustedSet::default()));
+        assert_eq!((accepted.n, accepted.n_failed), (1, 0));
+        assert!(accepted.checks[0].ok);
+        assert_eq!(cstr(&accepted.checks[0].detail), b"");
+    }
 }
 
 #[cfg(test)]

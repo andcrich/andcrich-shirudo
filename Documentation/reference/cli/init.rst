@@ -104,7 +104,8 @@ Pre-flight checks
        the initrd, ``/run/shirudo/runtime/keys/cert.der`` with an active
        config image, ``/var/lib/shirudo/keys/cert.der`` otherwise.
    * - ``cert_algorithm``
-     - Every trusted certificate holds an ML-DSA-87 key.
+     - The primary certificate and every certificate under ``trusted/``
+       beside it hold an ML-DSA-87 key.
    * - ``cert_kernel_support``
      - The kernel can parse every trusted certificate. The check adds
        each to the thread keyring and clears it again.
