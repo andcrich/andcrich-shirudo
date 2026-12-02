@@ -127,6 +127,7 @@
 #define RUNTIME_DIR		RUN_DIR "/runtime"
 #define CONFIG_IMAGE_DIR		RUN_DIR "/config"
 #define CONFIG_CANDIDATE_DIR	RUN_DIR "/config-candidate"
+#define PROGRAM_IMAGES_DIR	RUN_DIR "/images"
 #define CONFIG_UPDATE_DIR	VAR_LIB "/config-update"
 #define IMAGE_CACHE_DIR		VAR_LIB "/images"
 #define RUNTIME_CONF_PATH \

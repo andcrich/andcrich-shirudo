@@ -23,11 +23,14 @@ struct config_image {
 	__u8 root_hash[32];
 };
 
+/* allow is what the mapping of a program image is recorded with. */
 struct config_image_open {
 	struct config_image image;
 	int data_fd;
 	int hash_fd;
 	int signature_fd;
+	bool program;
+	__u64 allow;
 };
 
 /* Read the standard veritysetup superblock; no trust decision is made. */
@@ -41,6 +44,10 @@ int config_image_open(const char *prefix,
 int config_image_open_root(const char *prefix,
 			   const __u8 expected_root[32],
 			   struct config_image_open *out);
+/* A program image has the exact root the config's image list names. */
+int config_image_open_program(const char *prefix,
+			      const __u8 expected_root[32], __u64 allow,
+			      struct config_image_open *out);
 void config_image_close(struct config_image_open *image);
 
 #endif /* SHIRUDO_CONFIG_IMAGE_H */

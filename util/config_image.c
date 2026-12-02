@@ -260,3 +260,16 @@ int config_image_open_root(const char *prefix,
 {
 	return expected_root ? open_image(prefix, expected_root, out) : -EINVAL;
 }
+
+int config_image_open_program(const char *prefix,
+			      const __u8 expected_root[32], __u64 allow,
+			      struct config_image_open *out)
+{
+	int ret = config_image_open_root(prefix, expected_root, out);
+
+	if (ret)
+		return ret;
+	out->program = true;
+	out->allow = allow;
+	return 0;
+}

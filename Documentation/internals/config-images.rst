@@ -241,6 +241,27 @@ The image builder labels each program that asks for permissions with
 ``security.bpf.shirudo.allow``. :doc:`seal` explains the label and what
 a task with permissions may do.
 
+A program image is two files and its root, ``<prefix>.img``,
+``<prefix>.verity`` and ``<prefix>.roothash``, as `Image files`_
+describes them. A target reads no signature of one: the list names its
+exact root, as the initrd names the runtime root. ``init`` looks for the
+three files in ``/var/lib/shirudo/images/<root hash>/`` under the name
+``image``.
+
+After it completed the boot's config activation, ``init`` maps each
+listed image whose name has an allow line: it stages the root, with the
+permissions the line allows, in ``shirudo_roots``, creates the mapping
+``shirudo-program-<root hash>``, reads it whole, requires the device
+record and mounts it at ``/run/shirudo/images/<name>`` with
+``ro,nodev,nosuid``. ``lsm.s/bdev_setintegrity`` records the device as
+a program image with those permissions. A listed image without an allow
+line is not mapped. A listed and allowed image that cannot be mapped
+fails ``init`` and leaves no activation pending.
+
+A config signature thereby decides which image runs under a name the
+runtime image allows something. It gives no runtime authority, and no
+permission the runtime image does not allow.
+
 Activation
 ----------
 
@@ -417,6 +438,10 @@ What can change without a reboot
    * - Revoking an enrolled BPF certificate
      - A new config image with the certificate in ``keys/revoked/``. It
        is unlinked, measured and its upatches purged.
+   * - The program images
+     - Not live. They are mapped at boot alone: ``image update`` refuses
+       a config whose image list differs from the active one, with
+       ``EBUSY``, and ``image stage`` selects it for the next boot.
    * - What a program image is allowed
      - Not live. The allow lines are on the runtime image.
    * - Adding a BPF certificate

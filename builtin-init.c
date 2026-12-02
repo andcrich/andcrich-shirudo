@@ -1693,6 +1693,14 @@ static int run_init(void)
 	ret = image_boot_complete();
 	if (ret)
 		return init_phase_error(ret, "completing authenticated boot");
+	/*
+	 * After the activation is complete: a program image that cannot be
+	 * mapped fails init, but leaves no activation pending, so the
+	 * commands that can put it right still run.
+	 */
+	ret = image_boot_programs();
+	if (ret)
+		return init_phase_error(ret, "mapping the program images");
 
 	pr_info("init: complete (LSM active, writable state sealed)");
 	return 0;

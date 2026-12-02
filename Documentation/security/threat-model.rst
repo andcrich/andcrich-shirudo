@@ -1479,6 +1479,13 @@ staged that exact root for itself first, and the stage is used once.
 Other mappings gain no status. Only a file directly on a runtime device,
 on a read-only superblock, grants authority at exec (T3).
 
+A program image is a third kind of device. The config image lists its
+root under a name, the runtime image's bootstrap settings say which
+permissions that name may give, and ``init`` stages the root with those
+permissions before it creates the mapping. A labelled file directly on
+such a device gets the permissions that its label and the device record
+both name, and no authority.
+
 ``lsm/file_ioctl`` and ``lsm/file_ioctl_compat`` refuse every
 device-mapper control ioctl other than the read-only ones to tasks
 without authority or the ``device-mapper`` permission, through old and
@@ -1492,7 +1499,9 @@ shirudo validates the verity superblock, the format and the sizes,
 creates or validates a strict read-only mapping, and reads every data
 block of a config mapping before it parses or measures it. It reads
 the config's files through the held root and refuses symbolic links and
-special files. A config never authorizes an executable, supplies no
+special files. A config gives no executable authority: it names the
+program images, and the runtime image decides what their labelled
+programs may hold. It supplies no
 bootstrap key or TPM setting, and cannot enroll a key while the target
 runs: a live activation that would trust a key the ``.bpf`` keyring does
 not hold refuses before it changes anything.

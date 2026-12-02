@@ -111,6 +111,9 @@ the switch to the root file system. It needs
    ``/run/shirudo/eventlog.pending``.
 #. Mark the config selection complete and remove its next-boot record,
    if one was staged.
+#. Map and mount the program images the config lists and the runtime
+   image allows something (:doc:`config-images`). A failure here fails
+   ``init`` with the activation complete.
 #. Detach the ``/var/lib/shirudo`` bind.
 
 Figure 1 groups the steps in their phases, marks where the keyrings

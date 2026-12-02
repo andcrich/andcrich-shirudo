@@ -39,6 +39,7 @@
 #include "image_config.h"
 #include "image_guards.h"
 #include "image_keys.h"
+#include "image_list.h"
 #include "image_runtime.h"
 #include "io.h"
 #include "json.h"
@@ -190,7 +191,8 @@ static int mapping_name(const __u8 root[32], char out[128])
 	return strsprintf(out, 128, "shirudo-config-%s", hex) < 0 ? -ENAMETOOLONG : 0;
 }
 
-static int device_observed(dev_t device, const __u8 root[32], __u32 kind)
+static int device_observed(dev_t device, const __u8 root[32], __u32 kind,
+			   __u64 allow)
 {
 	const struct guard_map *devices = &shirudo_guard_maps[GUARD_DEVICES];
 	struct device_authority entry;
@@ -231,7 +233,7 @@ static int device_observed(dev_t device, const __u8 root[32], __u32 kind)
 	do {
 		if (!bpf_map_lookup_elem(fd, &key, &entry) &&
 		    entry.dev == dev && entry.kind == kind &&
-		    entry.diskseq == diskseq &&
+		    entry.diskseq == diskseq && entry.allow == allow &&
 		    (!root || !memcmp(entry.root, root, 32))) {
 			ret = 0;
 			break;
@@ -250,7 +252,7 @@ out_block:
 static int runtime_observed(dev_t device)
 {
 	return device_observed(device, image.bootstrap.runtime_root,
-			       DEVICE_RUNTIME);
+			       DEVICE_RUNTIME, 0);
 }
 
 static int mount_flags(int fd, bool executable)
@@ -565,7 +567,7 @@ static int collect_mapping(const char *name, dev_t device, void *ctx)
 
 	if (device == *active)
 		return 0;
-	if (device_observed(device, NULL, DEVICE_CONFIG)) {
+	if (device_observed(device, NULL, DEVICE_CONFIG, 0)) {
 		if (str_skip_prefix(&root, "shirudo-config-") &&
 		    !hex_decode(root, digest, sizeof(digest))) {
 			ret = dm_verity_remove_incomplete(name);
@@ -677,6 +679,47 @@ static int config_root_open(const char *dir, dev_t device, int bad)
 	return bad;
 }
 
+static __u64 program_allowed(const char *name)
+{
+	size_t i;
+
+	for (i = 0; i < image.bootstrap.n_allow; i++)
+		if (!strcmp(image.bootstrap.allow[i].name, name))
+			return image.bootstrap.allow[i].permissions;
+	return 0;
+}
+
+/* Where the image cache keeps the program image of this root. */
+static int program_prefix(const __u8 root[32], char *prefix, size_t size)
+{
+	char hex[65];
+
+	hex_encode(root, 32, hex);
+	return strsprintf(prefix, size, IMAGE_CACHE_DIR "/%s/image", hex) < 0 ?
+		-ENAMETOOLONG : 0;
+}
+
+/*
+ * Program images are mapped at boot alone, so a config that lists other
+ * ones can only be staged for the next boot.
+ */
+static int candidate_programs(int fd)
+{
+	struct image_list active, candidate;
+	int ret;
+
+	ret = image_config_list(image_config_root_fd(), &active);
+	if (!ret)
+		ret = image_config_list(fd, &candidate);
+	if (ret)
+		return ret;
+	if (image_list_equal(&active, &candidate))
+		return 0;
+	pr_err("image: the program image list differs from the active one; "
+	       "stage the config for the next boot");
+	return -EBUSY;
+}
+
 static int mount_candidate(struct image_context *current)
 {
 	struct dm_verity *device = &current->candidate_device;
@@ -743,7 +786,7 @@ static int prepare_config(struct image_context *current,
 	if (!ret && !trusted_boot)
 		ret = device_observed(current->candidate_device.device,
 				      current->candidate.image.root_hash,
-				      DEVICE_CONFIG);
+				      DEVICE_CONFIG, 0);
 	if (ret)
 		goto out;
 	ret = mount_candidate(current);
@@ -754,6 +797,8 @@ static int prepare_config(struct image_context *current,
 		ret = image_config_validate(current->candidate_fd);
 	if (!ret && !trusted_boot)
 		ret = candidate_keys(current->candidate_fd, purpose);
+	if (!ret && purpose == CONFIG_PREPARE_UPDATE)
+		ret = candidate_programs(current->candidate_fd);
 out:
 	if (ret && created) {
 		close_candidate();
@@ -1050,6 +1095,108 @@ int image_boot(void)
 	return ret;
 }
 
+static int mount_program(const struct dm_verity *device, const char *name)
+{
+	char mountpoint[PATH_MAX];
+	struct stat st;
+	int fd, ret;
+
+	if (strsprintf(mountpoint, sizeof(mountpoint), PROGRAM_IMAGES_DIR "/%s",
+		       name) < 0)
+		return -ENAMETOOLONG;
+	ret = mkdir_owned(mountpoint);
+	if (ret)
+		return ret;
+	if (stat(mountpoint, &st))
+		return -errno;
+	if (st.st_dev != device->device) {
+		if (umount2(mountpoint, MNT_DETACH) && errno != EINVAL)
+			return -errno;
+		ret = dm_verity_mount(device, mountpoint, true);
+		if (ret)
+			return ret;
+	}
+	fd = config_root_open(mountpoint, device->device, -ESTALE);
+	if (fd < 0)
+		return fd;
+	ret = mount_flags(fd, true);
+	close(fd);
+	return ret;
+}
+
+/*
+ * Map, read and mount one program image under the root the config lists
+ * for it, recorded with what the runtime image allows its programs.
+ */
+static int map_program(const struct image_list_entry *entry, __u64 allow)
+{
+	struct dm_verity device = { .data_loop_fd = -1, .hash_loop_fd = -1 };
+	struct config_image_open opened;
+	char prefix[PATH_MAX], name[128], root[65];
+	bool created = false;
+	int ret, cleanup;
+
+	hex_encode(entry->root_hash, 32, root);
+	if (strsprintf(name, sizeof(name), "shirudo-program-%s", root) < 0)
+		return -ENAMETOOLONG;
+	ret = program_prefix(entry->root_hash, prefix, sizeof(prefix));
+	if (ret)
+		return ret;
+	ret = config_image_open_program(prefix, entry->root_hash, allow,
+					&opened);
+	if (ret)
+		return ret;
+	ret = dm_verity_inspect(name, &opened.image, &device);
+	if (ret == -EKEYREJECTED && !dm_verity_remove_incomplete(name))
+		ret = -ENXIO;
+	if (ret == -ENXIO || ret == -ENODEV || ret == -ENOENT) {
+		ret = dm_verity_create(&opened, name, &device);
+		created = !ret;
+	}
+	if (!ret)
+		ret = dm_verity_verify(&device, &opened);
+	if (!ret)
+		ret = device_observed(device.device, entry->root_hash,
+				      DEVICE_PROGRAM, allow);
+	if (!ret)
+		ret = mount_program(&device, entry->name);
+	if (ret && created) {
+		cleanup = remove_candidate(&device);
+		if (cleanup && cleanup != -ENXIO && cleanup != -ENODEV)
+			pr_warn("image: cannot remove rejected mapping %s: %s",
+				device.name, strerror(-cleanup));
+	}
+	dm_verity_close(&device);
+	config_image_close(&opened);
+	return ret;
+}
+
+int image_boot_programs(void)
+{
+	struct image_list list;
+	__u64 allow;
+	size_t i;
+	int ret;
+
+	ret = image_config_list(image_config_root_fd(), &list);
+	if (ret)
+		return ret;
+	for (i = 0; i < list.n; i++) {
+		allow = program_allowed(list.images[i].name);
+		if (!allow)
+			continue;
+		ret = mkdir_owned(PROGRAM_IMAGES_DIR);
+		if (!ret)
+			ret = map_program(&list.images[i], allow);
+		if (ret) {
+			pr_err("image: cannot map program image %s: %s",
+			       list.images[i].name, strerror(-ret));
+			return ret;
+		}
+	}
+	return 0;
+}
+
 static int config_mount_check(const struct config_update_record *record)
 {
 	struct config_image_open opened;
@@ -1075,7 +1222,7 @@ static int config_mount_check(const struct config_update_record *record)
 		goto out;
 	}
 	ret = device_observed(device.device, record->target.root_hash,
-			      DEVICE_CONFIG);
+			      DEVICE_CONFIG, 0);
 	if (ret)
 		goto out;
 	fd = config_root_open(CONFIG_IMAGE_DIR, device.device, -EUCLEAN);

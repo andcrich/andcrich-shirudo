@@ -264,6 +264,12 @@ carries ``/run`` from the initrd into the root file system.
      - dm-verity
      - The active config image, mounted read-only, ``nodev``,
        ``nosuid``, ``noexec``.
+   * - ``/run/shirudo/images/<name>/``
+     - ``init``
+     - dm-verity
+     - A program image the config lists and the runtime image allows
+       something, mounted read-only, ``nodev``, ``nosuid``. Its mapping
+       is ``shirudo-program-<root hash>``.
    * - ``/run/shirudo/config-candidate/``
      - ``image update``
      - dm-verity

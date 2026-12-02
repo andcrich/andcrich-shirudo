@@ -18,6 +18,8 @@ int image_runtime_mount(void);
 int image_boot_keys(struct trusted_set *set);
 int image_boot_keys_close(void);
 int image_boot(void);
+/* Map the program images the booted config lists and the runtime image allows. */
+int image_boot_programs(void);
 int image_boot_complete(void);
 int image_enter(const char *command, int argc, const char **argv);
 void image_leave(void);

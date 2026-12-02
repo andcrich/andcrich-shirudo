@@ -565,11 +565,13 @@ int dm_verity_create(const struct config_image_open *image,
 	memcpy(target + 1, params, n + 1);
 	target->next = (sizeof(*target) + n + 1 + 7) & ~7u;
 	buf.io.data_size = buf.io.data_start + target->next;
-	if (image->image.signed_root) {
+	if (image->image.signed_root)
 		ret = config_root_begin(image->image.root_hash, &guard);
-		if (ret)
-			goto out;
-	}
+	else if (image->program)
+		ret = program_root_begin(image->image.root_hash, image->allow,
+					 &guard);
+	if (ret)
+		goto out;
 	ret = dm_command(control, DM_TABLE_LOAD, &buf);
 	if (ret)
 		goto out;

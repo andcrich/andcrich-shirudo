@@ -52,6 +52,9 @@ struct config_root_guard {
 
 int config_root_begin(const __u8 root[32],
 		      struct config_root_guard *guard);
+/* The mapping of a program image is recorded with what it is allowed. */
+int program_root_begin(const __u8 root[32], __u64 allow,
+		       struct config_root_guard *guard);
 int config_root_end(struct config_root_guard *guard);
 int image_guards_ready(void);
 
