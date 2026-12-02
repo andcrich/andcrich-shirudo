@@ -178,7 +178,7 @@ pub(crate) fn require_mldsa87(der: &[u8], what: &[u8]) -> c_int {
     let cert = match x509_from_der(der) {
         Ok(cert) => cert,
         Err(err) => {
-            crate::log::err(&[b"keys: ", what, b" is not a certificate"].concat());
+            crate::log::err(&[b"keys: ", what, b" is not a DER certificate"].concat());
             return err;
         }
     };

@@ -800,7 +800,7 @@ fn keys_add(args: &[&CStr]) -> c_int {
         }
     };
     let Ok(digests) = digest_der(&der) else {
-        error(&[b"keys add: ", cert, b" is not a certificate"]);
+        error(&[b"keys add: ", cert, b" is not a DER certificate"]);
         return 1;
     };
     let fp = digests.fingerprint;

@@ -66,7 +66,14 @@ fn vouch(input: &CStr, output: &CStr, keys: &KeyFiles) -> c_int {
         }
     };
     let Ok(fp) = fingerprint(&der) else {
-        error(&[b"keys vouch: ", input.to_bytes(), b" is not a certificate"].concat());
+        error(
+            &[
+                b"keys vouch: ",
+                input.to_bytes(),
+                b" is not a DER certificate",
+            ]
+            .concat(),
+        );
         return 1;
     };
     let ret = require_mldsa87(&der, input.to_bytes());
@@ -93,7 +100,7 @@ fn vouch(input: &CStr, output: &CStr, keys: &KeyFiles) -> c_int {
             &[
                 b"keys vouch: ",
                 keys.cert.to_bytes(),
-                b" is not a certificate",
+                b" is not a DER certificate",
             ]
             .concat(),
         );

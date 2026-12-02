@@ -99,7 +99,7 @@ def main():
         # The trusted-set loader reads DER alone, so add installs no
         # other encoding, whatever fingerprint reads.
         for source in (pem, package("pem.bee", pem.read_bytes())):
-            run("add", str(source), ok=False, error="is not a certificate")
+            run("add", str(source), ok=False, error="is not a DER certificate")
         print("certificate and package fingerprints, help, and invalid inputs: passed")
 
         if isolated:
