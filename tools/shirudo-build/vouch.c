@@ -170,7 +170,7 @@ int build_keys_vouch(int argc, const char **argv)
 	}
 	ret = keys_digest_der(der, der_sz, sha, fp);
 	if (ret) {
-		pr_err("keys vouch: %s is not a certificate", input);
+		pr_err("keys vouch: %s is not a DER certificate", input);
 		goto out;
 	}
 	ret = keys_require_mldsa87(der, der_sz, input);
@@ -183,7 +183,7 @@ int build_keys_vouch(int argc, const char **argv)
 	}
 	ret = keys_digest_der(own, own_sz, sha, own_fp);
 	if (ret) {
-		pr_err("keys vouch: %s is not a certificate", cert);
+		pr_err("keys vouch: %s is not a DER certificate", cert);
 		goto out;
 	}
 	hex_encode(fp, 32, fp_hex);

@@ -640,7 +640,7 @@ static int keys_add(int argc, const char **argv)
 	}
 	ret = keys_digest_der(der, der_sz, sha256, fp);
 	if (ret) {
-		pr_err("keys add: %s is not a certificate", cert);
+		pr_err("keys add: %s is not a DER certificate", cert);
 		goto out;
 	}
 	ret = keys_require_mldsa87(der, der_sz, cert);

@@ -98,7 +98,7 @@ test_expect_success 'bpm config register add refuses a certificate that is not D
 		--cert "$work/cert.pem" 2>&1) || rc=$? &&
 	rm -rf "$work" &&
 	[ "$rc" -eq 1 ] &&
-	echo "$out" | grep -q "cert.pem is not a certificate" &&
+	echo "$out" | grep -q "cert.pem is not a DER certificate" &&
 	! test -e /etc/shirudo/bpm/registries.d/t7001-pem.conf &&
 	! test -e /etc/shirudo/bpm/keys/t7001-pem.der
 '

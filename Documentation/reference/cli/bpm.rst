@@ -141,7 +141,7 @@ image, the image's ``etc/shirudo/bpm/registries.d/`` is used instead, and
   ``--cert`` names, and refuses any other option. ``--cert`` takes a DER
   certificate, as ``shirudo genkey`` writes it. ``add`` refuses a file
   in any other encoding, a PEM certificate included, with
-  ``keys: <file> is not a certificate``, and a certificate whose key is
+  ``keys: <file> is not a DER certificate``, and a certificate whose key is
   not ML-DSA-87, under which no index verifies, with
   ``keys: <certificate> is <algorithm>; shirudo accepts only ML-DSA-87``.
   Either way it exits with status 1 and writes nothing. It copies an

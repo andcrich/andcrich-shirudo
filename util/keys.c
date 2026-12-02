@@ -124,7 +124,7 @@ int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what)
 
 	ret = cert_read_der(der, der_sz, &cert);
 	if (ret) {
-		pr_err("keys: %s is not a certificate", what);
+		pr_err("keys: %s is not a DER certificate", what);
 		return ret;
 	}
 	ret = keys_cert_require_mldsa87(&cert, what);
