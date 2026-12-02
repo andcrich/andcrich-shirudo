@@ -9,6 +9,7 @@
 use core::ffi::{CStr, c_char, c_int, c_void};
 use core::mem::MaybeUninit;
 use core::ptr;
+use std::ffi::CString;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -323,45 +324,51 @@ unsafe fn fetch_file(source: *const c_char, destination: *const c_char, max: u64
     ret
 }
 
+/// Remove the four known files and then their staging directory.
+fn remove_staging(staging: &CStr) -> c_int {
+    for (suffix, _) in FILES {
+        let bytes = [staging.to_bytes(), b"/image", suffix.to_bytes()].concat();
+        let Ok(path) = CString::new(bytes) else {
+            return -EINVAL;
+        };
+        // SAFETY: a complete staging file name; absence is harmless here.
+        unsafe { unlink(path.as_ptr()) };
+    }
+    // SAFETY: the staging directory, after its known files are removed.
+    if unsafe { rmdir(staging.as_ptr()) } != 0 {
+        -errno()
+    } else {
+        0
+    }
+}
+
+/// The mapping used to check an incoming image is named after staging.
+fn incoming_mapping_name(staging: &CStr) -> Result<CString, c_int> {
+    let base = staging
+        .to_bytes()
+        .rsplit(|&byte| byte == b'/')
+        .next()
+        .unwrap_or_default();
+    let bytes = [b"shirudo-verify-".as_slice(), base].concat();
+    if bytes.len() >= 128 {
+        return Err(-ENAMETOOLONG);
+    }
+    CString::new(bytes).map_err(|_| -EINVAL)
+}
+
 /// The image opened from the staging directory checked through a
 /// dm-verity mapping of its own, which is removed after.
-///
-/// # Safety
-///
-/// `staging` is a C string with a slash.
-unsafe fn verify_incoming(opened: &ConfigImageOpen, staging: *const c_char) -> c_int {
+fn verify_incoming(opened: &ConfigImageOpen, staging: &CStr) -> c_int {
     // SAFETY: a structure of integers and arrays, zeroed as `= {}` does.
     let mut device: DmVerity = unsafe { MaybeUninit::zeroed().assume_init() };
-    let mut name = [0u8; 128];
+    let name = match incoming_mapping_name(staging) {
+        Ok(name) => name,
+        Err(err) => return err,
+    };
 
     device.data_loop_fd = -1;
     device.hash_loop_fd = -1;
-    // SAFETY: the caller's C string, which holds a slash.
-    let base = unsafe {
-        let s = CStr::from_ptr(staging).to_bytes();
-        let slash = s.iter().rposition(|&c| c == b'/').unwrap_or(0);
-
-        staging.add(slash + 1)
-    };
-    // SAFETY: the name's room, and the C's format with its argument.
-    if unsafe {
-        crate::text::csprintf!(
-            name.as_mut_ptr().cast(),
-            name.len(),
-            c"shirudo-verify-%s".as_ptr(),
-            base,
-        )
-    } < 0
-    {
-        return -ENAMETOOLONG;
-    }
-    let ret = dm_verity::place(
-        dm_verity::create(
-            opened,
-            CStr::from_bytes_until_nul(&name).unwrap_or_default(),
-        ),
-        &mut device,
-    );
+    let ret = dm_verity::place(dm_verity::create(opened, &name), &mut device);
     if ret != 0 {
         return ret;
     }
@@ -455,7 +462,7 @@ unsafe fn fetch(
             };
             ret = verify(&opened);
             if ret == 0 {
-                ret = verify_incoming(&opened, staging_p);
+                ret = verify_incoming(&opened, CStr::from_ptr(staging_p));
             }
             if ret == 0 {
                 target.root_hash = opened.image.root_hash;
@@ -519,19 +526,7 @@ unsafe fn fetch(
         if dir >= 0 {
             close(dir);
         }
-        for (suffix, _) in FILES {
-            if crate::text::csprintf!(
-                to.as_mut_ptr().cast(),
-                to.len(),
-                c"%s/image%s".as_ptr(),
-                staging_p,
-                suffix.as_ptr(),
-            ) >= 0
-            {
-                unlink(to.as_ptr().cast());
-            }
-        }
-        rmdir(staging_p);
+        let _ = remove_staging(CStr::from_ptr(staging_p));
     }
     ret
 }
