@@ -4,8 +4,9 @@
 //! Proofs for the reader in parse.rs.
 
 use super::super::model::utf8_width as model_width;
-use super::Cursor;
-use crate::errno::EINVAL;
+use super::{Cursor, JsonField, Parser, Result};
+use crate::errno::{EINVAL, ENOSPC};
+use core::ffi::CStr;
 
 fn digit(n: u16, upper: bool) -> u8 {
     let d = (n & 15) as u8;
@@ -159,4 +160,175 @@ fn json_roundtrip_len_4() {
     assert_eq!(&decoded[..n], &input[..n]);
     assert_eq!(decoded[n], 0);
     kani::cover!(n > 0);
+}
+
+// Port of parse_value() in main 36d6243ed's json-field.c.
+const FIELD_LEN: usize = 6;
+
+fn field_input() -> ([u8; FIELD_LEN], usize) {
+    let input = kani::any();
+    let len: u8 = kani::any();
+    kani::assume(usize::from(len) <= FIELD_LEN);
+    (input, usize::from(len))
+}
+
+fn field_start(input: &[u8]) -> usize {
+    input
+        .iter()
+        .position(|&c| !b" \t\r\n".contains(&c))
+        .unwrap_or(input.len())
+}
+
+fn read_field<'a, S>(input: &[u8], field: &'a JsonField<'a, S>, state: &mut S) -> (Result, usize) {
+    let mut p = Parser {
+        cur: Cursor {
+            data: input,
+            pos: 0,
+        },
+        depth: 0,
+        fields: &[],
+        state,
+        walk: None,
+    };
+    let result = p.value(Some(field));
+    (result, p.cur.pos)
+}
+
+fn integer_prefix(text: &[u8]) -> Option<(i64, usize)> {
+    let negative = text.first() == Some(&b'-');
+    let sign_len = usize::from(negative);
+    let digits = &text[sign_len..];
+    let (value, count) = match digits {
+        [b'0', ..] => (0, 1),
+        [b'1'..=b'9', ..] => {
+            let mut count = 0;
+            let mut value = 0i64;
+            for &digit in digits {
+                if !(b'0'..=b'9').contains(&digit) {
+                    break;
+                }
+                count += 1;
+                value = value * 10 + i64::from(digit - b'0');
+            }
+            (value, count)
+        }
+        _ => return None,
+    };
+    let end = sign_len + count;
+    if matches!(text.get(end), Some(b'.' | b'e' | b'E')) {
+        return None;
+    }
+    Some((if negative { -value } else { value }, end))
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn json_field_int() {
+    let (input, len) = field_input();
+    let input = &input[..len];
+    let start = field_start(input);
+    let text = &input[start..];
+    let before: i64 = kani::any();
+    let mut value = before;
+    let field = JsonField::int(CStr::from_bytes_with_nul(b"k\0").unwrap(), |v| v);
+
+    let (got, end) = read_field(input, &field, &mut value);
+    if text.starts_with(b"null") {
+        assert_eq!(got, Ok(()));
+        assert_eq!(end, start + 4);
+        assert!(!field.seen());
+        assert_eq!(value, before);
+        kani::cover!(true);
+    } else if let Some((want, consumed)) = integer_prefix(text) {
+        assert_eq!(got, Ok(()));
+        assert_eq!(end, start + consumed);
+        assert!(field.seen());
+        assert_eq!(value, want);
+        kani::cover!(want > 0);
+        kani::cover!(want < 0);
+    } else {
+        assert_eq!(got, Err(-EINVAL));
+        assert!(!field.seen());
+        assert_eq!(value, before);
+        kani::cover!(text.starts_with(b"0.1"));
+        kani::cover!(text.starts_with(b"1e1"));
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(super::super::utf8_width, model_width)]
+fn json_field_string() {
+    let (input, len) = field_input();
+    let input = &input[..len];
+    let start = field_start(input);
+    let text = &input[start..];
+    let arbitrary_room: bool = kani::any();
+    let mut output = [0xa5; 4];
+    if arbitrary_room {
+        output[..3].copy_from_slice(&kani::any::<[u8; 3]>());
+    }
+    let before = output;
+    let field = JsonField::string(
+        CStr::from_bytes_with_nul(b"k\0").unwrap(),
+        |buf: &mut [u8; 4]| &mut buf[..3],
+    );
+
+    let (got, end) = read_field(input, &field, &mut output);
+    assert_eq!(output[3], 0xa5);
+    if text.starts_with(b"null") {
+        assert_eq!(got, Ok(()));
+        assert_eq!(end, start + 4);
+        assert!(!field.seen());
+        assert_eq!(output, before);
+        kani::cover!(true);
+    } else if text.first() != Some(&b'"') {
+        assert_eq!(got, Err(-EINVAL));
+        assert!(!field.seen());
+        assert_eq!(output, before);
+        kani::cover!(true);
+    } else {
+        assert!(got == Ok(()) || got == Err(-EINVAL) || got == Err(-ENOSPC));
+        assert_eq!(field.seen(), got.is_ok());
+        if got.is_ok() {
+            assert!(output[..3].contains(&0));
+        }
+        kani::cover!(got.is_ok() && !arbitrary_room && output[0] != 0);
+        kani::cover!(got.is_ok() && arbitrary_room && before[0] != 0xa5);
+        kani::cover!(got == Err(-ENOSPC));
+        kani::cover!(got == Err(-EINVAL));
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn json_field_bool() {
+    let (input, len) = field_input();
+    let input = &input[..len];
+    let start = field_start(input);
+    let text = &input[start..];
+    let before: bool = kani::any();
+    let mut value = before;
+    let field = JsonField::boolean(CStr::from_bytes_with_nul(b"k\0").unwrap(), |v| v);
+
+    let (got, end) = read_field(input, &field, &mut value);
+    if text.starts_with(b"null") {
+        assert_eq!(got, Ok(()));
+        assert_eq!(end, start + 4);
+        assert!(!field.seen());
+        assert_eq!(value, before);
+        kani::cover!(true);
+        return;
+    }
+    let want = text.starts_with(b"true");
+    let valid = want || text.starts_with(b"false");
+    assert_eq!(got, if valid { Ok(()) } else { Err(-EINVAL) });
+    assert_eq!(field.seen(), valid);
+    assert_eq!(value, if valid { want } else { before });
+    if valid {
+        assert_eq!(end, start + if want { 4 } else { 5 });
+    }
+    kani::cover!(valid && want);
+    kani::cover!(valid && !want);
+    kani::cover!(!valid);
 }

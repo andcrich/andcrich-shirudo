@@ -276,6 +276,25 @@ JSON
      - A surrogate pair decodes to its UTF-8 scalar; other nonzero,
        nonsurrogate units decode separately. NUL and lone surrogates
        fail. Success terminates the output and consumes both escapes
+   * - ``json_field_int``
+     - ``Parser::value()`` of :src:`rust/src/util/json/parse.rs`
+     - Values of 0 to 6 bytes, including leading JSON whitespace
+     - Takes an integer prefix with its value and consumes that prefix.
+       Fractions and exponents are refused. Null leaves the field
+       unseen and its destination intact
+   * - ``json_field_bool``
+     - ``Parser::value()`` of :src:`rust/src/util/json/parse.rs`
+     - Values of 0 to 6 bytes, including leading JSON whitespace
+     - Takes exactly the ``true`` and ``false`` prefixes as booleans.
+       Null leaves the field unseen and its destination intact
+   * - ``json_field_string``
+     - ``Parser::value()`` of :src:`rust/src/util/json/parse.rs`
+     - Values of 0 to 6 bytes, including leading JSON whitespace,
+       with three arbitrary destination bytes and a sentinel case
+     - Requires an opening quote and marks the field seen only on
+       success, with a terminator in room. Null leaves the field
+       unseen and the destination intact. The UTF-8 width rule is
+       checked separately
    * - ``json_utf8_width_table``
      - ``utf8_width()`` of :src:`rust/src/util/json/mod.rs`
      - Every five-byte prefix at each available length from 0 to 5
@@ -321,7 +340,7 @@ Against the 12 JSON harnesses on main:
   buffers, ``-E2BIG`` and ``-ENOMEM`` remain open.
 - ``json-string``: open; no complete six-byte reader contract.
 - ``json-string-model``: open; no six-byte comparison with Lean.
-- ``json-field``: open; no bounded typed-field proof.
+- ``json-field``: covered at the six-byte typed-field bound.
 - ``json-walk``: open; no document recognizer comparison.
 - ``json-limits``: open; no size, depth, callback or duplicate-key proof.
 - ``json-emit-nest``: open; no bounded container-sequence proof.
