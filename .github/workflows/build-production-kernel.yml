@@ -1,0 +1,71 @@
+name: Build production kernel packages
+
+# The hardened production kernel, from the same pinned bpf-next commit and
+# carried patches as the test kernel. A full build takes one to two hours
+# per architecture, so the packages are built every night and on dispatch
+# only. A pull request that changes the inputs checks the configuration on
+# every architecture without building.
+on:
+  pull_request:
+    paths:
+      - kernel/**
+      - .github/scripts/build-test-kernel.sh
+      - .github/workflows/build-production-kernel.yml
+  schedule:
+    - cron: '7 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Production ${{ matrix.arch }} kernel
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86-64, arm64, riscv64]
+
+    steps:
+      - name: Check out kernel inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the production configuration
+        if: github.event_name == 'pull_request'
+        env:
+          KERNEL_ARCH: ${{ matrix.arch }}
+        run: bash .github/scripts/build-test-kernel.sh "$KERNEL_ARCH" --profile full --config-only
+
+      - name: Build production kernel packages
+        if: github.event_name != 'pull_request'
+        env:
+          KERNEL_ARCH: ${{ matrix.arch }}
+        run: bash .github/scripts/build-test-kernel.sh "$KERNEL_ARCH" --profile full
+
+      - name: Upload packages and build metadata
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-packages-${{ matrix.arch }}-full
+          path: build/test-kernel/pkgs/${{ matrix.arch }}-full
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload corresponding kernel source
+        if: github.event_name != 'pull_request' && matrix.arch == 'x86-64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-full-source
+          path: build/test-kernel/kernel-ci-source.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -85,6 +85,13 @@ Setup extracts the packages, checks BTF for the signed-loader ABI and
 every LSM hook a program of ``bpf/`` attaches to, and stages the result
 for the test VM.
 
+The same changes start the ``Build production kernel packages``
+workflow on a pull request, which checks the production configuration
+for x86-64, arm64 and riscv64 (``build-kernel.sh --profile full
+--config-only``) without building it. The workflow builds the packages
+every night on ``main`` and on manual dispatch. No test boots the
+production kernel.
+
 To update the published pin, dispatch ``Build kernel packages`` on
 shirudo's ``main``, then dispatch ``Publish test kernel`` with the
 successful build run ID. The workflow publishes ``test-kernel-<run-id>``
