@@ -7,7 +7,8 @@ listeners, DNS answers, watched destinations, privilege transitions
 and access to credential and persistence files. Every hook observes;
 nothing in this package enforces. `userns-unshare-counter` counts calls
 to `unshare()` that request a new user namespace; it does not block or
-change them. Its `userns_unshare_calls` per-CPU map holds the count.
+change them. Its per-CPU map exports the cumulative monotonic OTLP
+counter `kernel_obs.userns_unshare_calls`.
 
 Each table lives in one BPF arena and holds one export interval: the
 export flips to a fresh buffer, drains the previous one and clears it,
@@ -59,8 +60,9 @@ shirudo bpm tree append kernel-obs-<version>.bee oci://<registry>/<tree> --keys-
 ## Tables
 
 To inspect the unshare counter, use `shirudo upatch map
-userns-unshare-counter userns_unshare_calls`. Running `unshare -U true`
-triggers the traced path.
+userns-unshare-counter userns_unshare`. Running `unshare -U true`
+triggers the traced path. `shirudo upatch map userns-unshare-counter
+userns_unshare --otel` exports the metric to the default OTLP endpoint.
 
 | Map | Key | Records |
 | --- | --- | --- |
@@ -73,6 +75,7 @@ triggers the traced path.
 | `priv` | executable, cgroup, kind, subtype, euid | setuid to root, root without an exec or setuid to explain it, ptrace attach, mount, executable mmap and mprotect requests, kernel file and module loads, user namespace creation, bpf() use |
 | `file` | executable, cgroup, euid, open mode, path | opens matching `file-watch.list`, with the filesystem magic |
 | `watch_stat` | per-CPU counters | metric: socket-level checks against the watch list and matches |
+| `userns_unshare` | per-CPU counter | metric: cumulative calls to `unshare()` requesting a new user namespace |
 
 Records include first- and last-seen timestamps and available task
 identity. Executable identity is `{dev, ino}` with a cgroup id. Socket

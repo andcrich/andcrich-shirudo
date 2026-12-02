@@ -169,6 +169,12 @@ Write the function
    .. literalinclude:: ../../../upatches/kernel-obs/decoders/watch_stat.lua
       :language: lua
 
+   For a per-CPU ``__u64`` map, ``userns-unshare-counter`` sums the CPU
+   values into one cumulative monotonic sum:
+
+   .. literalinclude:: ../../../upatches/kernel-obs/decoders/userns_unshare.lua
+      :language: lua
+
 4. Return the record. A log decoder returns a table. With ``--otel`` it
    becomes the log record's body: a table whose keys are 1 to n becomes
    an array, any other table a key-value list, a whole number up to 2^53
