@@ -104,8 +104,8 @@ no new error, and every new warning is a symbol of that architecture's
   or later, on `PATH` even for `--config-only`, because Kconfig offers
   the key type only when its probe finds one; a build also needs its
   `libcrypto` through `pkg-config` for `sign-file`. `--openssl <prefix>`
-  puts one first, such as `build/operator-openssl` after the operator's
-  static build.
+  puts the programs, libraries and pkg-config files of an OpenSSL 3.5
+  install first, shared or static.
 - `--module-key <pem>` takes one PEM file with an ML-DSA-87 private key
   and its certificate; the full profile refuses any other key type.
 - Without `--module-key <pem>`, a build generates the signing key in

@@ -121,6 +121,18 @@ full)
 esac
 
 [[ -z "$LLVM_VER" || "$LLVM_VER" =~ ^[0-9]+$ ]] || die "--llvm takes a version number"
+# The prefix goes first on every search path before the tools are looked
+# up, so it can stand in for a host without openssl, and as an absolute
+# path, which still holds in the make -C of the kernel build.
+if [ -n "$OPENSSL_PREFIX" ]; then
+	[ -d "$OPENSSL_PREFIX" ] || die "--openssl prefix not found: $OPENSSL_PREFIX"
+	OPENSSL_PREFIX="$(cd "$OPENSSL_PREFIX" && pwd)"
+	export PATH="$OPENSSL_PREFIX/bin:$PATH"
+	export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib64/pkgconfig:$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+	# A shared prefix's openssl and the sign-file linked against it load
+	# its libcrypto, not the host's.
+	export LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib64:$OPENSSL_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 for t in make flex bison bc pahole python3 cpio zstd xz pkg-config rsync openssl; do
 	have "$t" || die "$t is required"
 done
@@ -128,11 +140,6 @@ if [ "$CONFIG_ONLY" = 0 ]; then
 	for t in dpkg-deb fakeroot dh_listpackages; do
 		have "$t" || die "$t is required for Debian packages"
 	done
-fi
-if [ -n "$OPENSSL_PREFIX" ]; then
-	[ -d "$OPENSSL_PREFIX" ] || die "--openssl prefix not found: $OPENSSL_PREFIX"
-	export PATH="$OPENSSL_PREFIX/bin:$PATH"
-	export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib64/pkgconfig:$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 fi
 if [ -n "$MODULE_KEY" ]; then
 	[ -f "$MODULE_KEY" ] || die "module key not found: $MODULE_KEY"
