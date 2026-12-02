@@ -176,12 +176,17 @@ fn status_write(id: &[u8], text: &[u8]) -> Result {
     seal::write_file(p.to_bytes(), text, 0o600)
 }
 
-fn status_clear(id: &[u8]) {
-    if upatch::name_valid(Some(id))
-        && let Ok(p) = path(&[TREE_STATUS_DIR.as_bytes(), b"/", id])
-    {
-        remove(&p);
+fn status_clear(id: &[u8]) -> Result {
+    if !upatch::name_valid(Some(id)) {
+        return Err(-EINVAL);
     }
+    let p = path(&[TREE_STATUS_DIR.as_bytes(), b"/", id])?;
+    // SAFETY: p is a NUL-terminated path.
+    if unsafe { crate::sys::libc::unlink(p.as_ptr()) } == 0 {
+        return Ok(());
+    }
+    let err = crate::sys::libc::errno();
+    if err == ENOENT { Ok(()) } else { Err(-err) }
 }
 
 /// The status file of an operation: one whose module was absent says
@@ -190,8 +195,7 @@ fn status_update(id: &[u8], module_absent: bool) -> Result {
     if module_absent {
         return status_write(id, b"skipped: module not loaded");
     }
-    status_clear(id);
-    Ok(())
+    status_clear(id)
 }
 
 /// The outcome of the operation at `seq` recorded, with the history
@@ -302,8 +306,8 @@ fn recover_pending(
     hex_into(&next, &mut state.projection_root);
     hex_into(&next, &mut state.projection_root_tpm);
     state.last_seq = op.seq;
-    state_write(state)?;
     status_update(cstr(&op.id), absent)?;
+    state_write(state)?;
     remove(TREE_PENDING_PATH);
     Ok(())
 }
@@ -618,11 +622,11 @@ impl Sync {
         }
         st.last_seq = op.seq;
         self.counts.applied += 1;
-        if let Err(ret) = state_write(st) {
-            return failed(b"tree_state_commit", ret);
-        }
         if let Err(err) = status_update(id, skipped_module) {
             return failed(b"tree_status_write", err);
+        }
+        if let Err(ret) = state_write(st) {
+            return failed(b"tree_state_commit", ret);
         }
         remove(TREE_PENDING_PATH);
         Ok(())
