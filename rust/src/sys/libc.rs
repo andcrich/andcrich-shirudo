@@ -13,7 +13,7 @@ pub use libc::{
     _exit, AT_REMOVEDIR, access, calloc, close, closedir, execv, execvp, faccessat, fchmod, fclose,
     fcntl, fdopen, fdopendir, ferror, fflush, fgetxattr, flock, fputc, fputs, free, fsetxattr,
     fstatfs, fstatvfs, fsync, ftruncate, fwrite, getenv, geteuid, gethostname, getline, getrandom,
-    getsockopt, getxattr, gmtime_r, if_indextoname, ioctl, lgetxattr, lseek, lsetxattr,
+    getsockopt, getxattr, gmtime_r, if_indextoname, ioctl, lgetxattr, linkat, lseek, lsetxattr,
     memfd_create, mkdirat, mkdtemp, mknod, mkstemp, mkstemps, mlockall, mount, open, openat,
     opendir, openlog, personality, posix_memalign, prctl, pread, printf, putchar, raise, read,
     readdir, readlinkat, recvmsg, renameat, renameat2, sendto, setenv, setitimer, setrlimit,

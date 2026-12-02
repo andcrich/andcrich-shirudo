@@ -833,9 +833,14 @@ pub(crate) fn append(path: &CStr, line: &[u8]) -> Result<(), c_int> {
     appended.and(close_checked(fd))
 }
 
+/// mkdir -p, returning the resolved directory held open.
+pub(crate) fn mkdir_open(path: &[u8], mode: u32) -> Result<OwnedFd, c_int> {
+    open_dir(path, true, mode)
+}
+
 /// mkdir -p, every directory it makes labelled as its parent is.
 pub(crate) fn mkdir_p(path: &[u8], mode: u32) -> Result<(), c_int> {
-    open_dir(path, true, mode).map(drop)
+    mkdir_open(path, mode).map(drop)
 }
 
 /// Write to a temporary child, seal it, then atomically replace `name`.

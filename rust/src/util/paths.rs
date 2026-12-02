@@ -16,8 +16,8 @@ use crate::sys::libc::env;
 /// two files in one.
 const KEYS_DIR: &CStr = c"/var/lib/shirudo/keys";
 const KEYS_DIR_ENV: &CStr = c"SHIRUDO_KEYS_DIR";
-const SIGNING_KEY_FILE: &CStr = c"signing_key.pem";
-const CERT_FILE: &CStr = c"cert.der";
+pub(crate) const SIGNING_KEY_FILE: &CStr = c"signing_key.pem";
+pub(crate) const CERT_FILE: &CStr = c"cert.der";
 
 /// The longest path the kernel takes, its NUL included.
 const PATH_MAX: usize = 4096;

@@ -6,13 +6,11 @@
 
 use core::ffi::{CStr, c_int};
 use core::ptr;
-use std::ffi::{CString, OsStr};
-use std::fs::{self, File, OpenOptions, Permissions};
-use std::io::{self, Write};
-use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::ffi::CString;
+use std::fs::{File, Permissions};
+use std::io::{self, Read, Write};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::PermissionsExt;
 
 use foreign_types::ForeignType;
 use openssl::asn1::{Asn1Integer, Asn1Time};
@@ -23,19 +21,24 @@ use openssl::nid::Nid;
 use openssl::pkey::{PKey, PKeyRef, Private};
 use openssl::x509::{X509, X509Extension, X509NameBuilder, X509Ref};
 
-use crate::errno::{EINVAL, ENAMETOOLONG, EPERM, describe, last_errno, text};
+use crate::errno::{
+    EINVAL, ENAMETOOLONG, ENOENT, ENOSYS, EOPNOTSUPP, EPERM, EUCLEAN, describe, last_errno, text,
+};
 use crate::ffi::c_splice;
 use crate::log;
+use crate::sys::libc::Zeroed;
 use crate::sys::libc::{
-    O_CLOEXEC, O_DIRECTORY, O_NOFOLLOW, O_RDONLY, PATH_MAX, Statx, geteuid, open, openat,
+    AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_RDONLY,
+    O_WRONLY, RENAME_NOREPLACE, S_IFMT, S_IFREG, STATX_BASIC_STATS, Statx, errno, fsync, geteuid,
+    linkat, open, openat, renameat, renameat2, statx, unlinkat,
 };
 use crate::util::crypto_openssl::{complain_stack, openssl_complain};
 use crate::util::help::{Help, HelpSection};
 use crate::util::identity;
-use crate::util::io::stat_fd;
+use crate::util::io::{lock_exclusive, stat_fd};
 use crate::util::options::{EXIT_USAGE, OPT_ARG, OPT_DONE, OPT_END, OptParser, OptSpec};
-use crate::util::paths::{key_files, keys_dir, path_exists};
-use crate::util::seal::mkdir_p;
+use crate::util::paths::{CERT_FILE, SIGNING_KEY_FILE, key_files, keys_dir};
+use crate::util::seal;
 
 const CERT_CN: &str = "shirudo";
 const CERT_NO_EXPIRY: &str = "99991231235959Z";
@@ -52,6 +55,9 @@ const KEYS_DIR_TEXT: &str = "/var/lib/shirudo/keys";
 const KEYS_DIR: &CStr = c_splice!(KEYS_DIR_TEXT);
 const KEYS_DIR_ENV: &str = "SHIRUDO_KEYS_DIR";
 const NAME_MAX: usize = 255;
+const NEW_KEY: &CStr = c"signing_key.pem.new";
+const NEW_CERT: &CStr = c"cert.der.new";
+const OLD_KEY: &CStr = c"signing_key.pem.old";
 
 const USAGE: &CStr = c"shirudo genkey [--force] [--keys-dir <dir>]";
 const SUMMARY: &CStr = c"Generate a self-signed X.509 certificate and an ML-DSA-87 (FIPS 204) \
@@ -71,20 +77,29 @@ fn err(parts: &[&[u8]]) {
     log::err(&parts.concat());
 }
 
-/// A path as std's file calls take one.
-fn path(p: &CStr) -> &Path {
-    Path::new(OsStr::from_bytes(p.to_bytes()))
-}
-
-/// The keys directory, made with mode 0700 where it is missing; Err
-/// logged.
-fn ensure_keys_dir(keys_dir: &CStr) -> Result<(), ()> {
+/// Make and open the keys directory, checking the default path for a
+/// non-root user. The returned descriptor is the one installation locks.
+fn open_keys_dir(keys_dir: &CStr) -> Result<OwnedFd, ()> {
     if keys_dir.to_bytes() == b"/" {
         err(&[b"keys dir cannot be /"]);
         return Err(());
     }
-    mkdir_p(keys_dir.to_bytes(), 0o700).map_err(|ret| {
+    let dir = seal::mkdir_open(keys_dir.to_bytes(), 0o700).map_err(|ret| {
         err(&[b"mkdir ", keys_dir.to_bytes(), b": ", text(ret).as_bytes()]);
+    })?;
+    if euid() == 0 || keys_dir.to_bytes() != KEYS_DIR.to_bytes() {
+        return Ok(dir);
+    }
+    drop(dir);
+    check_user_keys_dir(keys_dir.to_bytes()).map_err(|ret| {
+        err(&[
+            b"genkey: default keys dir ",
+            KEYS_DIR.to_bytes(),
+            b" is not safe for user key generation: ",
+            text(ret).as_bytes(),
+        ]);
+        err(&[b"it must be owned by the current user and not writable by group or others"]);
+        err(&[b"rerun with sudo or pass --keys-dir <dir>"]);
     })
 }
 
@@ -122,7 +137,7 @@ fn open_dir(dir: Option<&OwnedFd>, name: &[u8]) -> Result<(OwnedFd, Statx), c_in
 /// Whether the default keys directory may take a user's key: every
 /// directory from / down root's or the user's, the last the user's, and
 /// none writable by group or others.
-fn check_user_keys_dir(keys_dir: &[u8]) -> Result<(), c_int> {
+fn check_user_keys_dir(keys_dir: &[u8]) -> Result<OwnedFd, c_int> {
     let Some(rest) = keys_dir.strip_prefix(b"/") else {
         return Err(-EINVAL);
     };
@@ -148,7 +163,7 @@ fn check_user_keys_dir(keys_dir: &[u8]) -> Result<(), c_int> {
         }
         dir = next;
     }
-    Ok(())
+    Ok(dir)
 }
 
 /// A new ML-DSA-87 key; none, logged, when libcrypto cannot make one.
@@ -254,33 +269,45 @@ enum Payload<'a> {
     Cert(&'a X509Ref),
 }
 
-/// `payload` into a new file at `p`, mode 0600, synced; the file goes
-/// when anything fails. Err logged.
-fn write_new(payload: Payload, p: &CStr) -> Result<(), ()> {
-    let fail = |what: &[u8], e: &io::Error| {
-        err(&[what, b" ", p.to_bytes(), b": ", describe(e).as_bytes()]);
+/// Write one staged member under the held directory. Remove only the
+/// new file if writing it fails.
+fn write_new(payload: Payload<'_>, dir: BorrowedFd<'_>, name: &CStr) -> Result<(), ()> {
+    // SAFETY: an open directory, a terminated child name and a file mode.
+    let fd = unsafe {
+        openat(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+            0o600,
+        )
     };
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path(p))
-        .map_err(|e| fail(b"open", &e))?;
+    if fd < 0 {
+        err(&[
+            b"open ",
+            name.to_bytes(),
+            b": ",
+            text(last_errno()).as_bytes(),
+        ]);
+        return Err(());
+    }
+    // SAFETY: openat gave this descriptor and nothing else owns it.
+    let file = File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    let fail = |what: &[u8], e: &io::Error| {
+        err(&[what, b" ", name.to_bytes(), b": ", describe(e).as_bytes()]);
+    };
     let written = fill(&file, payload, &fail);
     drop(file);
     if written.is_err() {
-        let _ = fs::remove_file(path(p));
+        let _ = unlink_child(dir, name);
     }
     written
 }
 
-/// The new file `file` made 0600 whatever the umask, and `payload`
-/// written into it and synced; Err logged by `fail`.
-fn fill(file: &File, payload: Payload, fail: &dyn Fn(&[u8], &io::Error)) -> Result<(), ()> {
+/// The new file is 0600 whatever the umask. OpenSSL's allocated key text
+/// is scrubbed by the allocator when it goes.
+fn fill(file: &File, payload: Payload<'_>, fail: &dyn Fn(&[u8], &io::Error)) -> Result<(), ()> {
     file.set_permissions(Permissions::from_mode(0o600))
         .map_err(|e| fail(b"fchmod", &e))?;
-    // Written unbuffered, and the allocator scrubs the key's text when
-    // it goes, so no copy stays behind.
     let (text, what, sync): (_, _, &[u8]) = match payload {
         Payload::Key(k) => (
             k.private_key_to_pem_pkcs8(),
@@ -295,71 +322,257 @@ fn fill(file: &File, payload: Payload, fail: &dyn Fn(&[u8], &io::Error)) -> Resu
     file.sync_all().map_err(|e| fail(sync, &e))
 }
 
-/// The two renames cannot be one, so the old key stays linked aside
-/// until the new certificate is in place: a rename that fails between
-/// them puts the old key back rather than leave the new key beside a
-/// certificate it does not match. Err logged.
-fn replace_pair(
-    pkey_new: &CStr,
-    pkey_path: &CStr,
-    cert_new: &CStr,
-    cert_path: &CStr,
-    pkey_old: &CStr,
-) -> Result<(), ()> {
-    let not_moved = |from: &CStr, to: &CStr, e: &io::Error| {
-        err(&[
-            b"genkey: cannot move ",
-            from.to_bytes(),
-            b" to ",
-            to.to_bytes(),
-            b": ",
-            describe(e).as_bytes(),
-        ]);
+/// The entry itself, without following a symbolic link.
+fn entry_stat(dir: BorrowedFd<'_>, name: &CStr) -> Result<Option<Statx>, c_int> {
+    let mut st = Statx::zeroed();
+    // SAFETY: an open directory, a terminated child name and status room.
+    if unsafe {
+        statx(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            AT_SYMLINK_NOFOLLOW,
+            STATX_BASIC_STATS,
+            &mut st,
+        )
+    } == 0
+    {
+        return Ok(Some(st));
+    }
+    let ret = last_errno();
+    if ret == -ENOENT { Ok(None) } else { Err(ret) }
+}
+
+/// Whether a child exists, without following a symbolic link.
+fn key_entry_exists(dir: BorrowedFd<'_>, name: &CStr) -> Result<bool, c_int> {
+    entry_stat(dir, name).map(|entry| entry.is_some())
+}
+
+/// An installed name must be a regular file before a replacement begins.
+fn pair_target_regular(dir: BorrowedFd<'_>, name: &CStr) -> Result<(), c_int> {
+    let Some(st) = entry_stat(dir, name)? else {
+        return Ok(());
     };
-    let had_old = match fs::hard_link(path(pkey_path), path(pkey_old)) {
-        Ok(()) => true,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
-        Err(e) => {
-            err(&[
-                b"genkey: cannot keep the old key aside as ",
-                pkey_old.to_bytes(),
-                b": ",
-                describe(&e).as_bytes(),
-            ]);
-            return Err(());
-        }
+    if st.stx_mode & S_IFMT == S_IFREG {
+        Ok(())
+    } else {
+        Err(-EINVAL)
+    }
+}
+
+fn sync_dir(dir: BorrowedFd<'_>) -> Result<(), c_int> {
+    // SAFETY: a held directory descriptor.
+    if unsafe { fsync(dir.as_raw_fd()) } == 0 {
+        Ok(())
+    } else {
+        Err(last_errno())
+    }
+}
+
+fn unlink_child(dir: BorrowedFd<'_>, name: &CStr) -> Result<(), c_int> {
+    // SAFETY: a held directory descriptor and a terminated child name.
+    if unsafe { unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } == 0 || errno() == ENOENT {
+        Ok(())
+    } else {
+        Err(last_errno())
+    }
+}
+
+fn link_child(dir: BorrowedFd<'_>, from: &CStr, to: &CStr) -> Result<(), c_int> {
+    // SAFETY: both names belong to the held directory.
+    if unsafe {
+        linkat(
+            dir.as_raw_fd(),
+            from.as_ptr(),
+            dir.as_raw_fd(),
+            to.as_ptr(),
+            0,
+        )
+    } == 0
+    {
+        Ok(())
+    } else {
+        Err(last_errno())
+    }
+}
+
+fn rename_child(dir: BorrowedFd<'_>, from: &CStr, to: &CStr) -> Result<(), c_int> {
+    // SAFETY: both names belong to the held directory.
+    if unsafe { renameat(dir.as_raw_fd(), from.as_ptr(), dir.as_raw_fd(), to.as_ptr()) } == 0 {
+        Ok(())
+    } else {
+        Err(last_errno())
+    }
+}
+
+fn rename_noreplace(dir: BorrowedFd<'_>, from: &CStr, to: &CStr) -> Result<(), c_int> {
+    // SAFETY: both names belong to the held directory.
+    if unsafe {
+        renameat2(
+            dir.as_raw_fd(),
+            from.as_ptr(),
+            dir.as_raw_fd(),
+            to.as_ptr(),
+            RENAME_NOREPLACE,
+        )
+    } == 0
+    {
+        return Ok(());
+    }
+    let ret = last_errno();
+    if ret == -EINVAL || ret == -EOPNOTSUPP || ret == -ENOSYS {
+        link_child(dir, from, to)
+    } else {
+        Err(ret)
+    }
+}
+
+/// One candidate file opened without a link and accepted only if the
+/// calling user owns a regular 0600 file.
+fn open_pair_member(dir: BorrowedFd<'_>, name: &CStr) -> Option<Vec<u8>> {
+    // SAFETY: a held directory and one terminated child name.
+    let fd = unsafe {
+        openat(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
+        )
     };
-    if let Err(e) = fs::rename(path(pkey_new), path(pkey_path)) {
-        not_moved(pkey_new, pkey_path, &e);
-        if had_old {
-            let _ = fs::remove_file(path(pkey_old));
+    if fd < 0 {
+        return None;
+    }
+    // SAFETY: openat gave this descriptor and nothing else owns it.
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    let st = stat_fd(fd.as_fd()).ok()?;
+    if st.stx_mode & S_IFMT != S_IFREG || st.stx_uid != euid() || st.stx_mode & 0o777 != 0o600 {
+        return None;
+    }
+    let mut file = File::from(fd);
+    let mut contents = Vec::new();
+    file.read_to_end(&mut contents).ok()?;
+    Some(contents)
+}
+
+/// Compare the public half, without asking for a password on a key that
+/// an interrupted operation or another user left in the directory.
+fn key_matches_cert(dir: BorrowedFd<'_>, key: &CStr, cert: &CStr) -> bool {
+    let matches = (|| {
+        let key = open_pair_member(dir, key)?;
+        let cert = open_pair_member(dir, cert)?;
+        let private = PKey::private_key_from_pem_callback(&key, |_| Ok(0)).ok()?;
+        let cert = X509::from_der(&cert).ok()?;
+        Some(private.public_eq(cert.public_key().ok()?.as_ref()))
+    })()
+    .unwrap_or(false);
+    let _ = ErrorStack::get();
+    matches
+}
+
+fn clear_pair_staging(dir: BorrowedFd<'_>) -> Result<(), c_int> {
+    for name in [NEW_CERT, NEW_KEY, OLD_KEY] {
+        unlink_child(dir, name)?;
+    }
+    sync_dir(dir)
+}
+
+/// Whether the staged key and installed key are the same inode.
+fn staged_key_is_installed(dir: BorrowedFd<'_>) -> bool {
+    let (Ok(Some(staged)), Ok(Some(installed))) =
+        (entry_stat(dir, NEW_KEY), entry_stat(dir, SIGNING_KEY_FILE))
+    else {
+        return false;
+    };
+    stx_regular(&staged)
+        && staged.stx_dev_major == installed.stx_dev_major
+        && staged.stx_dev_minor == installed.stx_dev_minor
+        && staged.stx_ino == installed.stx_ino
+}
+
+fn stx_regular(st: &Statx) -> bool {
+    st.stx_mode & S_IFMT == S_IFREG
+}
+
+/// Finish the pair after the staged key was linked into place.
+fn complete_linked_pair(dir: BorrowedFd<'_>) -> Result<(), c_int> {
+    if !key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE) {
+        if !key_matches_cert(dir, SIGNING_KEY_FILE, NEW_CERT) {
+            return Err(-EUCLEAN);
         }
-        return Err(());
+        link_child(dir, NEW_CERT, CERT_FILE)?;
     }
-    if let Err(e) = fs::rename(path(cert_new), path(cert_path)) {
-        not_moved(cert_new, cert_path, &e);
-        let undo = if had_old {
-            fs::rename(path(pkey_old), path(pkey_path))
-        } else {
-            fs::remove_file(path(pkey_path))
-        };
-        if let Err(e) = undo {
-            err(&[
-                b"genkey: ",
-                pkey_path.to_bytes(),
-                b" and ",
-                cert_path.to_bytes(),
-                b" are no longer a pair (",
-                describe(&e).as_bytes(),
-                b"); remove both and run genkey again",
-            ]);
+    sync_dir(dir)
+}
+
+/// Recover a stopped install before generating another pair. True means
+/// recovery finished a pair, so the caller reports success at once.
+fn recover_pair(dir: BorrowedFd<'_>) -> Result<bool, c_int> {
+    let states = [
+        key_entry_exists(dir, NEW_KEY),
+        key_entry_exists(dir, NEW_CERT),
+        key_entry_exists(dir, OLD_KEY),
+    ];
+    if let Some(ret) = states
+        .iter()
+        .filter_map(|state| state.as_ref().err().copied())
+        .min()
+    {
+        return Err(ret);
+    }
+    let [key, cert, backup] = states.map(|state| state.unwrap_or(false));
+    if !key && !cert && !backup {
+        return Ok(false);
+    }
+    let finished = if key && staged_key_is_installed(dir) {
+        complete_linked_pair(dir)?;
+        true
+    } else if !key && cert && key_matches_cert(dir, SIGNING_KEY_FILE, NEW_CERT) {
+        rename_child(dir, NEW_CERT, CERT_FILE)?;
+        sync_dir(dir)?;
+        true
+    } else if backup && !key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE) {
+        if !key_matches_cert(dir, OLD_KEY, CERT_FILE) {
+            return Err(-EUCLEAN);
         }
-        return Err(());
+        rename_child(dir, OLD_KEY, SIGNING_KEY_FILE)?;
+        sync_dir(dir)?;
+        false
+    } else if !key
+        && cert
+        && !key_matches_cert(dir, SIGNING_KEY_FILE, CERT_FILE)
+        && !matches!(key_entry_exists(dir, SIGNING_KEY_FILE), Ok(false))
+    {
+        return Err(-EUCLEAN);
+    } else {
+        !key && !cert && backup
+    };
+    clear_pair_staging(dir)?;
+    Ok(finished)
+}
+
+fn install_pair_member(
+    dir: BorrowedFd<'_>,
+    staged: &CStr,
+    name: &CStr,
+    force: bool,
+) -> Result<(), c_int> {
+    if force {
+        rename_child(dir, staged, name)?;
+    } else {
+        rename_noreplace(dir, staged, name)?;
     }
-    if had_old {
-        let _ = fs::remove_file(path(pkey_old));
+    sync_dir(dir)
+}
+
+fn replace_pair(dir: BorrowedFd<'_>, force: bool) -> Result<(), c_int> {
+    if force
+        && let Err(ret) = link_child(dir, SIGNING_KEY_FILE, OLD_KEY)
+        && ret != -ENOENT
+    {
+        return Err(ret);
     }
-    Ok(())
+    sync_dir(dir)?;
+    install_pair_member(dir, NEW_KEY, SIGNING_KEY_FILE, force)?;
+    install_pair_member(dir, NEW_CERT, CERT_FILE, force)?;
+    clear_pair_staging(dir)
 }
 
 const GENKEY_FORCE: c_int = 0;
@@ -386,56 +599,48 @@ static SECTIONS: [HelpSection; 1] = [HelpSection::options(c"options:", &OPTS)];
 
 static HELP: Help = Help::new(USAGE, Some(SUMMARY), &SECTIONS, Some(FOOTER));
 
-/// The new key and certificate written at `pkey_path` and `cert_path`:
-/// beside them first and then moved over the old pair with `force`, or
-/// else in place. Err logged.
+/// Stage both members before installing either one.
 fn write_pair(
     pkey: &PKeyRef<Private>,
     cert: &X509Ref,
-    pkey_path: &CStr,
-    cert_path: &CStr,
+    dir: BorrowedFd<'_>,
+    keys_dir: &CStr,
     force: bool,
 ) -> Result<(), ()> {
-    if !force {
-        write_new(Payload::Key(pkey), pkey_path)?;
-        if write_new(Payload::Cert(cert), cert_path).is_err() {
-            let _ = fs::remove_file(path(pkey_path));
-            return Err(());
-        }
-        return Ok(());
-    }
-    // The old pair goes only once the new one is on disk.
-    let beside = |p: &CStr, suffix: &[u8]| {
-        let name = [p.to_bytes(), suffix].concat();
-        CString::new(name)
-            .ok()
-            .filter(|n| n.as_bytes().len() < PATH_MAX)
-    };
-    let (Some(pkey_new), Some(cert_new), Some(pkey_old)) = (
-        beside(pkey_path, b".new"),
-        beside(cert_path, b".new"),
-        beside(pkey_path, b".old"),
-    ) else {
+    write_new(Payload::Key(pkey), dir, NEW_KEY)?;
+    write_new(Payload::Cert(cert), dir, NEW_CERT)?;
+    replace_pair(dir, force).map_err(|ret| {
         err(&[
-            b"genkey: no room for a temporary beside ",
-            pkey_path.to_bytes(),
+            b"genkey: cannot install the keypair in ",
+            keys_dir.to_bytes(),
+            b": ",
+            text(ret).as_bytes(),
         ]);
-        return Err(());
-    };
-    for p in [&pkey_new, &cert_new, &pkey_old] {
-        let _ = fs::remove_file(path(p));
-    }
-    write_new(Payload::Key(pkey), &pkey_new)?;
-    if write_new(Payload::Cert(cert), &cert_new).is_err() {
-        let _ = fs::remove_file(path(&pkey_new));
-        return Err(());
-    }
-    if replace_pair(&pkey_new, pkey_path, &cert_new, cert_path, &pkey_old).is_err() {
-        let _ = fs::remove_file(path(&pkey_new));
-        let _ = fs::remove_file(path(&cert_new));
-        return Err(());
-    }
-    Ok(())
+    })
+}
+
+/// Report a completed pair, including one resumed from staging.
+fn recorded(pkey_path: &CStr, cert_path: &CStr, keys_dir: &CStr) -> c_int {
+    let alg = GENKEY_ALG.to_bytes();
+    log::info(&[b"wrote ", pkey_path.to_bytes(), b" (", alg, b", mode 0600)"].concat());
+    log::info(
+        &[
+            b"wrote ",
+            cert_path.to_bytes(),
+            b" (X.509 self-signed, no expiration date)",
+        ]
+        .concat(),
+    );
+    log::audit(
+        &[
+            b"genkey: created shirudo ",
+            alg,
+            b" signing material at ",
+            keys_dir.to_bytes(),
+        ]
+        .concat(),
+    );
+    0
 }
 
 /// The command on `args`, its name first.
@@ -467,38 +672,52 @@ pub(super) fn cmd_genkey(args: &[&CStr]) -> c_int {
     }
 
     let keys_dir = keys_dir(keys_dir_arg);
-    let dir = keys_dir.to_bytes();
-    let (pkey_path, cert_path) = match key_files(dir) {
+    let dir_name = keys_dir.to_bytes();
+    let (pkey_path, cert_path) = match key_files(dir_name) {
         Ok(paths) => paths,
         Err(ret) => {
             err(&[
                 b"genkey: invalid keys dir ",
-                dir,
+                dir_name,
                 b": ",
                 text(ret).as_bytes(),
             ]);
             return 1;
         }
     };
-    if ensure_keys_dir(keys_dir).is_err() {
-        return 1;
+    let dir = match open_keys_dir(keys_dir) {
+        Ok(dir) => dir,
+        Err(()) => return 1,
+    };
+    let recovered = lock_exclusive(dir.as_fd()).and_then(|()| recover_pair(dir.as_fd()));
+    match recovered {
+        Err(ret) => {
+            err(&[
+                b"genkey: cannot recover the keypair in ",
+                dir_name,
+                b": ",
+                text(ret).as_bytes(),
+            ]);
+            return 1;
+        }
+        Ok(true) => return recorded(&pkey_path, &cert_path, keys_dir),
+        Ok(false) => {}
     }
-    if euid() != 0
-        && dir == KEYS_DIR.to_bytes()
-        && let Err(ret) = check_user_keys_dir(dir)
-    {
+    let targets = pair_target_regular(dir.as_fd(), SIGNING_KEY_FILE)
+        .and_then(|()| pair_target_regular(dir.as_fd(), CERT_FILE));
+    if let Err(ret) = targets {
         err(&[
-            b"genkey: default keys dir ",
-            KEYS_DIR.to_bytes(),
-            b" is not safe for user key generation: ",
+            b"genkey: cannot replace the keypair in ",
+            dir_name,
+            b": ",
             text(ret).as_bytes(),
         ]);
-        err(&[b"it must be owned by the current user and not writable by group or others"]);
-        err(&[b"rerun with sudo or pass --keys-dir <dir>"]);
         return 1;
     }
-
-    if !force && (path_exists(&pkey_path) || path_exists(&cert_path)) {
+    if !force
+        && (!matches!(key_entry_exists(dir.as_fd(), SIGNING_KEY_FILE), Ok(false))
+            || !matches!(key_entry_exists(dir.as_fd(), CERT_FILE), Ok(false)))
+    {
         err(&[
             b"genkey: ",
             pkey_path.to_bytes(),
@@ -515,27 +734,8 @@ pub(super) fn cmd_genkey(args: &[&CStr]) -> c_int {
     let Some(cert) = build_cert(&pkey) else {
         return 1;
     };
-    if write_pair(&pkey, &cert, &pkey_path, &cert_path, force).is_err() {
+    if write_pair(&pkey, &cert, dir.as_fd(), keys_dir, force).is_err() {
         return 1;
     }
-    let alg = GENKEY_ALG.to_bytes();
-    log::info(&[b"wrote ", pkey_path.to_bytes(), b" (", alg, b", mode 0600)"].concat());
-    log::info(
-        &[
-            b"wrote ",
-            cert_path.to_bytes(),
-            b" (X.509 self-signed, no expiration date)",
-        ]
-        .concat(),
-    );
-    log::audit(
-        &[
-            b"genkey: created shirudo ",
-            alg,
-            b" signing material at ",
-            dir,
-        ]
-        .concat(),
-    );
-    0
+    recorded(&pkey_path, &cert_path, keys_dir)
 }
