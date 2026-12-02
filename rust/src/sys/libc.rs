@@ -13,10 +13,10 @@ pub use libc::{
     _exit, AT_REMOVEDIR, access, calloc, close, closedir, execv, execvp, faccessat, fchmod, fclose,
     fcntl, fdopen, fdopendir, ferror, fflush, fgetxattr, flock, fputc, fputs, free, fsetxattr,
     fstatfs, fstatvfs, fsync, ftruncate, fwrite, getenv, geteuid, gethostname, getline, getrandom,
-    getsockopt, getxattr, gmtime_r, if_indextoname, ioctl, lgetxattr, link, lseek, lsetxattr,
+    getsockopt, getxattr, gmtime_r, if_indextoname, ioctl, lgetxattr, lseek, lsetxattr,
     memfd_create, mkdirat, mkdtemp, mknod, mkstemp, mkstemps, mlockall, mount, open, openat,
     opendir, openlog, personality, posix_memalign, prctl, pread, printf, putchar, raise, read,
-    readdir, readlinkat, recvmsg, renameat, rmdir, sendto, setenv, setitimer, setrlimit,
+    readdir, readlinkat, recvmsg, renameat, renameat2, sendto, setenv, setitimer, setrlimit,
     setsockopt, setxattr, sigaction, sigemptyset, snprintf, socket, statfs, statvfs, statx,
     strcasecmp, strerror, strftime, strlen, strptime, syscall, sysconf, syslog, timegm, umount2,
     uname, unlink, unlinkat, unsetenv, write,
@@ -40,10 +40,10 @@ pub use libc::{
     F_GETFD, F_OK, F_SETFD, ITIMER_PROF, ITIMER_REAL, ITIMER_VIRTUAL, LOCK_EX, LOCK_NB, LOCK_UN,
     MCL_CURRENT, MCL_FUTURE, MFD_CLOEXEC, MSG_CTRUNC, MSG_TRUNC, O_APPEND, O_CLOEXEC, O_CREAT,
     O_DIRECT, O_DIRECTORY, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_PATH, O_RDONLY, O_RDWR, O_TRUNC,
-    O_WRONLY, PR_SET_DUMPABLE, PR_SET_NO_NEW_PRIVS, PR_SET_PTRACER, R_OK, RLIM_INFINITY,
-    RLIMIT_CORE, RLIMIT_CPU, RLIMIT_FSIZE, SEEK_SET, SIG_DFL, SIGINT, SO_RCVTIMEO, SOCK_CLOEXEC,
-    SOCK_DGRAM, SOCK_RAW, SOL_SOCKET, STATX_BASIC_STATS, STATX_MNT_ID_UNIQUE, STATX_SIZE,
-    STATX_TYPE, W_OK, X_OK,
+    O_WRONLY, PR_SET_DUMPABLE, PR_SET_NO_NEW_PRIVS, PR_SET_PTRACER, R_OK, RENAME_NOREPLACE,
+    RLIM_INFINITY, RLIMIT_CORE, RLIMIT_CPU, RLIMIT_FSIZE, SEEK_SET, SIG_DFL, SIGINT, SO_RCVTIMEO,
+    SOCK_CLOEXEC, SOCK_DGRAM, SOCK_RAW, SOL_SOCKET, STATX_BASIC_STATS, STATX_MNT_ID_UNIQUE,
+    STATX_SIZE, STATX_TYPE, W_OK, X_OK,
 };
 
 pub type Dir = libc::DIR;

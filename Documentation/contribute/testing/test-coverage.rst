@@ -1088,10 +1088,10 @@ OCI registry. The macOS workflow checks the Lima template with
 Unit suites and fuzz targets
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The unit tests beside the Rust modules cover 34 modules in
+The unit tests beside the Rust modules cover 35 modules in
 :src:`rust/src/util/`: ``attest``, ``bpm_oci``, ``bpm_package``,
 ``bpm_state``, ``bpm_tree``, ``bpm_tree_overlap``, ``bpm_tree_state``,
-``chain``, ``conditions``, ``crypto_openssl``, ``curl``, ``decode``,
+``chain``, ``conditions``, ``crypto_openssl``, ``curl``, ``decode``, ``dm_verity``,
 ``eventlog``, ``format``, ``hex``, ``image_cache``, ``integrity``,
 ``io``, ``json``,
 ``keepalive``, ``keepalive_quote``, ``kernel_abi``,
@@ -1101,9 +1101,14 @@ The unit tests beside the Rust modules cover 34 modules in
 :src:`rust/src/text.rs` and the quote checks in
 :src:`rust/src/quote_check.rs`.
 
+The ``dm_verity`` suite checks that a mapping UUID names only its
+owner and stops at the device-mapper field limit.
+
 The ``image_cache`` suite interrupts a stalled HTTPS lookup and checks
 that libcurl returns promptly and restores the SIGINT disposition. It also
-checks a failed lookup.
+checks a failed lookup. The cache helper tests keep stale staging when
+mapping removal fails, remove it on retry, and check that publication
+moves all four image parts together and reuses an existing root.
 
 The ``upatch`` unit suite checks that a one- or two-offset UPUT record
 fills its metadata table, and refuses a mismatched count or unsorted

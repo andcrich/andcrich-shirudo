@@ -207,7 +207,9 @@ Activation
 ``shirudo image update <prefix>`` copies the four files, from a local
 prefix or an ``https://`` one, into a staging directory under
 ``/var/lib/shirudo/images``, maps and checks the image there, and only
-then publishes it in the cache as ``<root hash>.img`` and its siblings.
+then renames the complete directory to ``<root hash>``. Its file prefix
+is ``<root hash>/image``. Selections recorded by older versions can still
+refer to the flat cache prefix ``<root hash>``.
 It then activates it:
 
 #. Map and check the candidate as above, require the device record,

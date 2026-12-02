@@ -514,6 +514,10 @@ fn mount_runtime(s: &mut State, trusted_boot: bool) -> c_int {
                 dm_verity::inspect(RUNTIME_MAPPING, &image.image),
                 &mut device,
             );
+            if ret == -EKEYREJECTED && dm_verity::remove_incomplete(RUNTIME_MAPPING) == 0 {
+                ret = dm_verity::place(dm_verity::create(image, RUNTIME_MAPPING), &mut device);
+                created = ret == 0;
+            }
         }
         if ret == 0 {
             step = "verify runtime image";
@@ -560,21 +564,37 @@ fn mount_runtime(s: &mut State, trusted_boot: bool) -> c_int {
 /// or one an interrupted update left. One the guards did not watch being
 /// made is not shirudo's, and stays.
 fn collect_mapping(name: &CStr, device: u64, active: u64) -> c_int {
-    if device == active || device_observed(device, None, DEVICE_CONFIG) != 0 {
+    if device == active {
         return 0;
     }
-    let name = name.to_bytes();
+    let name_bytes = name.to_bytes();
+    if device_observed(device, None, DEVICE_CONFIG) != 0 {
+        if let Some(root) = name_bytes.strip_prefix(b"shirudo-config-") {
+            let mut digest = [0u8; 32];
+            if hex::decode(root, &mut digest).is_ok() {
+                let ret = dm_verity::remove_incomplete(name);
+                if ret != 0 && ret != -ENXIO && ret != -ENODEV && ret != -EKEYREJECTED {
+                    warn(format!(
+                        "image: cannot remove incomplete mapping {}: {}",
+                        String::from_utf8_lossy(name_bytes),
+                        text(ret)
+                    ));
+                }
+            }
+        }
+        return 0;
+    }
     let mut retired = DmVerity::empty();
-    if name.len() >= retired.name.len() {
+    if name_bytes.len() >= retired.name.len() {
         return -ENAMETOOLONG;
     }
-    copy_str(&mut retired.name, name);
+    copy_str(&mut retired.name, name_bytes);
     retired.device = device;
     let ret = dm_verity::remove(&mut retired, false);
     if ret != 0 && ret != -EBUSY && ret != -ENXIO && ret != -ENODEV {
         warn(format!(
             "image: cannot remove retired mapping {}: {}",
-            String::from_utf8_lossy(name),
+            String::from_utf8_lossy(name_bytes),
             text(ret)
         ));
     }
@@ -728,6 +748,9 @@ fn prepare_config(s: &mut State, target: &ConfigUpdateTarget, purpose: Prepare) 
         dm_verity::inspect(&name, &candidate.image),
         &mut s.candidate_device,
     );
+    if ret == -EKEYREJECTED && dm_verity::remove_incomplete(&name) == 0 {
+        ret = -ENXIO;
+    }
     if ret == -ENXIO || ret == -ENODEV || ret == -ENOENT {
         ret = dm_verity::place(dm_verity::create(candidate, &name), &mut s.candidate_device);
         created = ret == 0;
@@ -1519,7 +1542,7 @@ pub(crate) fn update(prefix: &CStr) -> c_int {
         ret = mkdir_owned(IMAGE_CACHE_DIR);
     }
     if ret == 0 {
-        ret = fetch_verified(prefix, &mut target, |image| {
+        ret = fetch_verified(IMAGE_CACHE_DIR, prefix, &mut target, |image| {
             with_state(|s| verify_config_root(&s.bootstrap, &s.certificates, image))
         });
     }
@@ -1543,7 +1566,7 @@ pub(crate) fn stage(prefix: &CStr) -> c_int {
         ret = mkdir_owned(IMAGE_CACHE_DIR);
     }
     if ret == 0 {
-        ret = fetch_verified(prefix, &mut target, |image| {
+        ret = fetch_verified(IMAGE_CACHE_DIR, prefix, &mut target, |image| {
             with_state(|s| verify_config_root(&s.bootstrap, &s.certificates, image))
         });
     }

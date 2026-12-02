@@ -35,6 +35,7 @@ pub(crate) mod hex;
 pub(crate) mod identity;
 pub(crate) mod image_bootstrap;
 mod image_cache;
+pub(crate) use image_cache::IMAGE_FETCH_INTERRUPTED;
 pub(crate) mod image_config;
 pub(crate) mod image_guards;
 pub(crate) mod image_keys;

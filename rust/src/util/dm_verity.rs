@@ -37,6 +37,7 @@ const DM_MAX_TYPE_NAME: usize = 16;
 const DM_LIST_DEVICES: c_ulong = 0xc138_fd02;
 const DM_DEV_CREATE: c_ulong = 0xc138_fd03;
 const DM_DEV_REMOVE: c_ulong = 0xc138_fd04;
+const DM_DEV_STATUS: c_ulong = 0xc138_fd07;
 const DM_DEV_SUSPEND: c_ulong = 0xc138_fd06;
 const DM_TABLE_LOAD: c_ulong = 0xc138_fd09;
 const DM_TABLE_STATUS: c_ulong = 0xc138_fd0c;
@@ -242,6 +243,18 @@ fn dm_init(buf: &mut DmBuffer, device: &DmVerity) {
 fn io(buf: &mut DmBuffer) -> &mut DmIoctl {
     // SAFETY: the header, which every bit pattern of the buffer is.
     unsafe { &mut buf.io }
+}
+
+/// The UUID reserved for a mapping this process made.
+fn owned_uuid(name: &[u8]) -> Result<[u8; DM_UUID_LEN], c_int> {
+    const PREFIX: &[u8] = b"shirudo:";
+    if name.len() + PREFIX.len() >= DM_UUID_LEN {
+        return Err(-ENAMETOOLONG);
+    }
+    let mut uuid = [0; DM_UUID_LEN];
+    uuid[..PREFIX.len()].copy_from_slice(PREFIX);
+    uuid[PREFIX.len()..PREFIX.len() + name.len()].copy_from_slice(name);
+    Ok(uuid)
 }
 
 /// dm_command(): the ioctl on the buffer, -EOVERFLOW when the answer did
@@ -670,6 +683,44 @@ pub(crate) fn remove(device: &mut DmVerity, deferred: bool) -> c_int {
     ret
 }
 
+/// Remove only a shirudo-owned mapping with no active table.
+pub(crate) fn remove_incomplete(name: &CStr) -> c_int {
+    let name_bytes = name.to_bytes();
+    if !dm_name_ok(name_bytes) {
+        return -EINVAL;
+    }
+    let uuid = match owned_uuid(name_bytes) {
+        Ok(uuid) => uuid,
+        Err(err) => return err,
+    };
+    let mut device = DmVerity::empty();
+    let _ = strscpy(&mut device.name, name_bytes);
+    let control = match dm_control_open() {
+        Ok(fd) => fd,
+        Err(err) => return err,
+    };
+    let mut buf = DmBuffer {
+        bytes: [0; DM_BUFFER_SIZE],
+    };
+    dm_init(&mut buf, &device);
+    io(&mut buf).name[0] = 0;
+    io(&mut buf).uuid = uuid;
+    let mut ret = dm_command(control.as_raw_fd(), DM_DEV_STATUS, &mut buf);
+    if ret == 0
+        && (io(&mut buf).flags & DM_ACTIVE_PRESENT_FLAG != 0
+            || cstr(&io(&mut buf).name) != name_bytes)
+    {
+        ret = -EKEYREJECTED;
+    }
+    if ret == 0 {
+        dm_init(&mut buf, &device);
+        io(&mut buf).name[0] = 0;
+        io(&mut buf).uuid = uuid;
+        ret = dm_command(control.as_raw_fd(), DM_DEV_REMOVE, &mut buf);
+    }
+    ret
+}
+
 /// signature_key(): the image's root hash signature as a "user" key on
 /// the thread keyring, where request_key() finds it, with its permissions
 /// fixed; its description into `description`.
@@ -884,7 +935,13 @@ pub(crate) fn create(image: &ConfigImageOpen, name: &CStr) -> Result<DmVerity, c
             }
         }
         dm_init(&mut buf, &device);
-        ret = dm_command(control, DM_DEV_CREATE, &mut buf);
+        ret = match owned_uuid(name) {
+            Ok(uuid) => {
+                io(&mut buf).uuid = uuid;
+                dm_command(control, DM_DEV_CREATE, &mut buf)
+            }
+            Err(err) => err,
+        };
         if ret != 0 {
             break 'out;
         }
@@ -1195,3 +1252,6 @@ pub(crate) fn mount_at(device: &DmVerity, mountpoint: &CStr, executable: bool) -
     }
     ret
 }
+
+#[cfg(test)]
+mod tests;

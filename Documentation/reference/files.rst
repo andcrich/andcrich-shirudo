@@ -198,14 +198,16 @@ the label as foreign. In the initrd, ``init`` binds
      - Candidate config for the next TPM boot and its parent activation
        sequence and boot counts. Removed on cancellation, successful
        boot initialization or a live update to a different root.
-   * - ``images/<root-hash>.img``, ``.verity``, ``.roothash``, ``.p7s``
+   * - ``images/<root-hash>/image.img``, ``.verity``, ``.roothash``, ``.p7s``
      - ``image update``, ``image stage``
      - ``0600``
-     - Fetched config images, named by their dm-verity root hash.
+     - Fetched config images, with a directory named by their dm-verity
+       root hash. Existing flat cache prefixes remain readable.
    * - ``images/incoming-XXXXXX/``
      - ``image update``, ``image stage``
      - none
-     - Staging directory of a fetch.
+     - Staging directory of a fetch. The next fetch removes one that a
+       killed fetch left behind.
 
 The paths in the table are relative to ``/var/lib/shirudo/``.
 

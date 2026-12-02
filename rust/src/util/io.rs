@@ -178,12 +178,12 @@ pub(crate) fn dir_names_at(
 }
 
 /// A directory stream, closed with its descriptor when it goes.
-struct DirStream(NonNull<Dir>);
+pub(crate) struct DirStream(NonNull<Dir>);
 
 impl DirStream {
     /// A stream on the directory open as `dir`, through a descriptor of
     /// its own: -errno.
-    fn open_at(dir: BorrowedFd<'_>) -> Result<Self, c_int> {
+    pub(crate) fn open_at(dir: BorrowedFd<'_>) -> Result<Self, c_int> {
         // SAFETY: the caller's fd, a C string and flags.
         let fd = unsafe {
             openat(
@@ -204,7 +204,7 @@ impl DirStream {
     }
 
     /// The name of the next entry, None at the end, or -errno.
-    fn next_name(&mut self) -> Result<Option<Vec<u8>>, c_int> {
+    pub(crate) fn next_name(&mut self) -> Result<Option<Vec<u8>>, c_int> {
         // The end of the stream tells from an error by errno alone.
         set_errno(0);
         // SAFETY: the stream's own DIR.

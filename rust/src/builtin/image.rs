@@ -7,9 +7,10 @@
 
 use core::ffi::{CStr, c_int};
 
-use crate::errno::{EINPROGRESS, EINTR, ENODEV};
+use crate::errno::{EINPROGRESS, ENODEV};
 use crate::ffi;
 use crate::sys::libc::strerror;
+use crate::util::IMAGE_FETCH_INTERRUPTED;
 use crate::util::help::{
     Help, HelpItem, HelpSection, help_suggest, is_help, is_list_cmds, print_help, print_subcmd_list,
 };
@@ -74,7 +75,7 @@ static HELP: Help = Help::new(
 );
 
 fn done(sub: &[u8], ret: c_int) -> c_int {
-    if ret == -EINTR {
+    if ret == IMAGE_FETCH_INTERRUPTED {
         return EXIT_INTERRUPTED;
     }
     if ret == -EINPROGRESS {
