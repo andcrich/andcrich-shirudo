@@ -190,3 +190,34 @@ fn a_child_on_another_mount_is_refused() {
     // SAFETY: the bind mount made above in this test thread's namespace.
     assert_eq!(unsafe { libc::umount2(target.as_ptr(), 0) }, 0);
 }
+
+#[test]
+#[cfg_attr(miri, ignore = "staged output uses libc openat, linkat and fsync")]
+fn output_appears_only_when_published() {
+    let dir = TempDir::new();
+    let path = dir.cpath("package.bee");
+    let first = StagedOutput::create(path.to_bytes(), 0o600).unwrap();
+    write_complete(first.file(), b"partial").unwrap();
+    drop(first);
+    assert!(!dir.join("package.bee").exists());
+
+    let first = StagedOutput::create(path.to_bytes(), 0o600).unwrap();
+    write_complete(first.file(), b"done").unwrap();
+    let second = StagedOutput::create(path.to_bytes(), 0o600).unwrap();
+    first.publish(true).unwrap();
+    drop(first);
+    assert!(matches!(second.publish(true), Err(err) if err == -EEXIST));
+    drop(second);
+    assert!(matches!(
+        StagedOutput::create(path.to_bytes(), 0o600),
+        Err(err) if err == -EEXIST
+    ));
+    assert_eq!(fs::read(dir.join("package.bee")).unwrap(), b"done");
+    assert!(fs::read_dir(dir.join("")).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".shirudo-pull-")
+    }));
+}

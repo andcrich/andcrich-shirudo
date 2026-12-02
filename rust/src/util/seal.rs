@@ -17,14 +17,14 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 
 use crate::errno::{
-    EEXIST, EINVAL, ELOOP, ENAMETOOLONG, ENODATA, ENOENT, ENOTDIR, EOPNOTSUPP, EPERM, ERANGE,
+    EEXIST, EINVAL, EIO, ELOOP, ENAMETOOLONG, ENODATA, ENOENT, ENOTDIR, EOPNOTSUPP, EPERM, ERANGE,
     EXDEV, text,
 };
 use crate::sys::libc::{
-    AT_FDCWD, AT_SYMLINK_NOFOLLOW, O_APPEND, O_CLOEXEC, O_CREAT, O_DIRECTORY, O_EXCL, O_NOFOLLOW,
-    O_NONBLOCK, O_RDONLY, O_RDWR, O_TRUNC, O_WRONLY, S_IFMT, S_IFREG, STATX_BASIC_STATS, Statx,
-    fchmod, fgetxattr, fsetxattr, fstatfs, fsync, ftruncate, lgetxattr, lsetxattr, mkdirat, openat,
-    renameat, statx, unlinkat,
+    AT_EMPTY_PATH, AT_FDCWD, AT_SYMLINK_NOFOLLOW, O_APPEND, O_CLOEXEC, O_CREAT, O_DIRECTORY,
+    O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_RDONLY, O_RDWR, O_TRUNC, O_WRONLY, S_IFMT, S_IFREG,
+    STATX_BASIC_STATS, Statx, fchmod, fgetxattr, fsetxattr, fstatfs, fsync, ftruncate, getrandom,
+    lgetxattr, linkat, lsetxattr, mkdirat, openat, renameat, statx, unlinkat,
 };
 use crate::sys::libc::{Statfs, Zeroed};
 use crate::util::io::{
@@ -680,6 +680,122 @@ fn unsealed_output(
 /// [`output_in_dir`] says.
 pub(crate) fn output_open(path: &[u8], flags: c_int, mode: u32) -> Result<OwnedFd, c_int> {
     output_in_dir(path, flags, mode).map(|(fd, _, _)| fd)
+}
+
+/// A downloaded output held under a private staging name until its
+/// contents have passed verification. Dropping it removes only the
+/// staging name that still names this open file.
+pub(crate) struct StagedOutput {
+    file: OwnedFd,
+    dir: OwnedFd,
+    name: CString,
+    staged: CString,
+}
+
+impl StagedOutput {
+    /// Make a temporary file beside `path` without taking an existing
+    /// final name. The caller verifies its contents before `publish`.
+    pub(crate) fn create(path: &[u8], mode: u32) -> Result<Self, c_int> {
+        let mut random = [0u32; 3];
+        let len = core::mem::size_of_val(&random);
+        // SAFETY: random is writable for its full length.
+        let got = unsafe { getrandom(random.as_mut_ptr().cast(), len, 0) };
+        if got < 0 {
+            return Err(-errno());
+        }
+        if usize::try_from(got) != Ok(len) {
+            return Err(-EIO);
+        }
+        let staged = CString::new(format!(
+            ".shirudo-pull-{:08x}{:08x}{:08x}",
+            random[0], random[1], random[2]
+        ))
+        .map_err(|_| -EINVAL)?;
+        let (dir, name) = open_parent(path)?;
+        let name = CString::new(name).map_err(|_| -EINVAL)?;
+        if sealed(dir.as_fd())? {
+            return Err(-EPERM);
+        }
+        match stat_at(dir.as_fd(), &name) {
+            Ok(_) => return Err(-EEXIST),
+            Err(err) if err == -ENOENT => {}
+            Err(err) => return Err(err),
+        }
+        let file = open_at(
+            Some(dir.as_fd()),
+            &staged,
+            O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC,
+            mode,
+        )?;
+        Ok(Self {
+            file,
+            dir,
+            name,
+            staged,
+        })
+    }
+
+    pub(crate) fn file(&self) -> BorrowedFd<'_> {
+        self.file.as_fd()
+    }
+
+    /// Give the verified file its final name without replacing a file.
+    /// The proc fallback is allowed only when the caller found no
+    /// enforcement.
+    pub(crate) fn publish(&self, allow_proc: bool) -> Result<(), c_int> {
+        if sealed(self.dir.as_fd())? {
+            return Err(-EPERM);
+        }
+        sync(self.file.as_fd())?;
+        // SAFETY: held descriptors, an empty path for AT_EMPTY_PATH, and a
+        // terminated final name in the held directory.
+        if unsafe {
+            linkat(
+                self.file.as_raw_fd(),
+                c"".as_ptr(),
+                self.dir.as_raw_fd(),
+                self.name.as_ptr(),
+                AT_EMPTY_PATH,
+            )
+        } == 0
+        {
+            return sync(self.dir.as_fd());
+        }
+        let err = errno();
+        if err != ENOENT || !allow_proc {
+            return Err(-err);
+        }
+        let proc = CString::new(format!("/proc/self/fd/{}", self.file.as_raw_fd()))
+            .map_err(|_| -EINVAL)?;
+        // SAFETY: the proc path points to the held file; the final name
+        // belongs to the held directory and must not already exist.
+        if unsafe {
+            linkat(
+                AT_FDCWD,
+                proc.as_ptr(),
+                self.dir.as_raw_fd(),
+                self.name.as_ptr(),
+                libc::AT_SYMLINK_FOLLOW,
+            )
+        } != 0
+        {
+            return Err(-errno());
+        }
+        sync(self.dir.as_fd())
+    }
+}
+
+impl Drop for StagedOutput {
+    fn drop(&mut self) {
+        let opened = stat_fd(self.file.as_fd());
+        let named = stat_at(self.dir.as_fd(), &self.staged);
+        if let (Ok(opened), Ok(named)) = (opened, named) {
+            let inode = |st: &Statx| (st.stx_dev_major, st.stx_dev_minor, st.stx_ino);
+            if inode(&opened) == inode(&named) {
+                unlink_at(self.dir.as_fd(), &self.staged);
+            }
+        }
+    }
 }
 
 /// A document a command writes for its caller: created by

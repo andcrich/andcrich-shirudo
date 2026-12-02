@@ -45,6 +45,11 @@ Operator host
      - ``0600``
      - Staging files during generation or replacement. The backup is
        present only during replacement.
+   * - ``./.shirudo-pull-*``
+     - ``bpm pull``
+     - As for the downloaded package
+     - Package download before publication. Safe to remove after the
+       command has stopped.
    * - ``/var/lib/shirudo/upatches/<name>.upatch``
      - none
      - none

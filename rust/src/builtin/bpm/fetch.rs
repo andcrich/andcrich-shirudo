@@ -13,10 +13,10 @@ use std::os::unix::ffi::OsStrExt;
 use super::source::{self, Source};
 use super::{
     INDEX_MEDIA, INDEX_SIG_MEDIA, INDEX_TAG, PACKAGE_MEDIA, REPOS_DIR, Result, TREE_ARTIFACTS_DIR,
-    UPATCH_MEDIA, curl_ready, fail, finish, lock, os_err, path, remove, status,
+    UPATCH_MEDIA, curl_ready, fail, finish, identity, lock, os_err, path, status,
 };
 use crate::errno::{EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT};
-use crate::sys::libc::{O_CREAT, O_EXCL, O_RDWR, R_OK, access, pread};
+use crate::sys::libc::{R_OK, access, pread};
 use crate::text::{cstr, strscpy};
 use crate::util::bpm_oci::{
     Buffer, Client, Descriptor, MANIFEST_MEDIA, MAX_ENTRIES, MAX_NAME, digest_matches,
@@ -170,24 +170,28 @@ pub(super) fn download(raw: &[u8], into: Option<BorrowedFd<'_>>) -> Result {
     if trim(layer.title(), &mut title).is_err() {
         title[0] = 0;
     }
-    let made = match into {
-        Some(_) => None,
-        None => {
-            let filename = pull_filename(&repository, &tag, package_name, cstr(&title))?;
-            let fd = seal::output_open(filename.to_bytes(), O_RDWR | O_CREAT | O_EXCL, 0o644)?;
-            Some((filename, fd))
-        }
+    let staged = if into.is_none() {
+        let filename = pull_filename(&repository, &tag, package_name, cstr(&title))?;
+        Some(seal::StagedOutput::create(filename.to_bytes(), 0o644)?)
+    } else {
+        None
     };
-    let fd = into.unwrap_or_else(|| made.as_ref().map(|(_, f)| f.as_fd()).expect("made"));
+    let fd = into
+        .or_else(|| staged.as_ref().map(seal::StagedOutput::file))
+        .ok_or(-EINVAL)?;
     let mut ret = c.get_file(&url, PACKAGE_MEDIA, fd.as_raw_fd(), layer.size());
     if ret.is_ok() && !checked(fd, layer) {
         ret = Err(-EKEYREJECTED);
     }
-    if let Some((filename, file)) = made {
-        drop(file);
-        if ret.is_err() {
-            remove(&filename);
-        }
+    if ret.is_ok()
+        && let Some(staged) = staged.as_ref()
+    {
+        let active = identity::enforcement_active();
+        ret = if active < 0 {
+            Err(active)
+        } else {
+            staged.publish(active == 0)
+        };
     }
     ret
 }

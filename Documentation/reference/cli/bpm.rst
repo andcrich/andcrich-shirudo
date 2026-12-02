@@ -458,8 +458,10 @@ pull and info
 -------------
 
 ``pull`` downloads the package layer of an ``oci://`` reference into a
-new file in the current directory and checks its digest against the
-manifest. The registry chooses the layer title without a signature, so
+temporary file in the current directory. The final name appears after
+the size and digest checks pass. A stopped transfer can leave a
+``.shirudo-pull-*`` file, which can be removed. The registry chooses the
+layer title without a signature, so
 the file takes that title only when it is a package name ending in
 ``.bee``, and is named ``<name>-<tag>.bee`` otherwise. ``pull`` never
 replaces a file: when one of that name exists, it fails with ``bpm
