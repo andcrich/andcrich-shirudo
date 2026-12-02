@@ -629,7 +629,7 @@ test_expect_success 'an operator VM serves without a TPM and alone gets the key'
 	grep -q "bindeb-pkg PKG_ROLES=operator" vm/guest.sh
 '
 test_expect_success 'test VMs require a CI kernel artifact' '
-	grep -q "testing/kernel" ../testing/Makefile &&
+	grep -q "built from kernel/" ../testing/Makefile &&
 	grep -q "^require-vm-kernel:" ../testing/Makefile &&
 	! grep -q "build-kernel.sh\|KERNEL_CONFIG\|KERNEL_PATCHES" ../testing/Makefile &&
 	grep -q "KERNEL_CI_ARTIFACT_DIR" ../.github/scripts/tests.sh &&

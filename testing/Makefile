@@ -63,7 +63,7 @@ TEST_VM_MEMORY ?= 4G
 TEST_VM_DISK_SIZE ?= 30G
 TEST_VM_UBUNTU_CODENAME ?= resolute
 TEST_VM_VERBOSE ?= 0
-# Test VMs use kernel artifacts built from testing/kernel.
+# Test VMs use kernel artifacts built from kernel/.
 VM_KERNEL ?= $(if $(strip $(KERNEL)),$(KERNEL),bpf-next)
 VM_KERNEL_VERSION := $(patsubst v%,%,$(VM_KERNEL))
 VM_KERNEL_MIN := 7.4

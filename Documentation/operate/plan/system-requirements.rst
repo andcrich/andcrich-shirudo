@@ -103,7 +103,7 @@ Kernel source
        there, and ``init`` fails without the hook.
 
 :doc:`/internals/kernel-patches` describes the required changes and
-their status. :src:`testing/kernel/` carries the patches and builds the
+their status. :src:`kernel/` carries the patches and builds the
 test kernel artifacts. The `shirudo-dev/kernel repository
 <https://github.com/shirudo-dev/kernel>`_ builds the production kernel
 artifacts.
@@ -120,7 +120,7 @@ Identify the kernel
   (``kernel_lsm_hooks``), and names the hooks a kernel built without
   the kernel project patch set lacks.
 - The test harness uses the pinned artifact built from
-  :src:`testing/kernel/`.
+  :src:`kernel/`.
 
 Kernel configuration
 ~~~~~~~~~~~~~~~~~~~~

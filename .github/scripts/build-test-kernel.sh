@@ -16,4 +16,4 @@ sudo sh .github/scripts/install-clang.sh lld-23 llvm-23-dev
 mkdir -p "$RUNNER_TEMP/gnu-coreutils-bin"
 ln -sf /usr/bin/gnuinstall "$RUNNER_TEMP/gnu-coreutils-bin/install"
 PATH="$RUNNER_TEMP/gnu-coreutils-bin:$PATH" \
-	testing/kernel/build-kernel.sh --llvm 23 --arch "$1"
+	kernel/build-kernel.sh --llvm 23 --arch "$1"

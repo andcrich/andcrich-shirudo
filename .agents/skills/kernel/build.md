@@ -7,9 +7,9 @@
 ## Build the test kernel by hand
 
 ```sh
-testing/kernel/build-kernel.sh --config-only   # patches and .config only
-testing/kernel/build-kernel.sh --llvm 23       # as CI builds, host arch
-testing/kernel/build-kernel.sh --llvm 23 --arch arm64
+kernel/build-kernel.sh --config-only   # patches and .config only
+kernel/build-kernel.sh --llvm 23       # as CI builds, host arch
+kernel/build-kernel.sh --llvm 23 --arch arm64
 ```
 
 - Install what `.github/scripts/build-test-kernel.sh` lists, or ask the
@@ -40,7 +40,7 @@ testing/kernel/build-kernel.sh --llvm 23 --arch arm64
     `System.map-<release>`, `vmlinux-<release>.btf`, the module signing
     certificate, `BUILD-INFO` and `SHA256SUMS`.
   - `kernel-ci-source.tar.zst`, the patched source with
-    `testing/kernel/`.
+    `kernel/`.
 - An arm64 build on an x86-64 host has no headers package.
 
 ## Stage a build for the VM

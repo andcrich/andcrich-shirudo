@@ -420,7 +420,7 @@ Project layout
      - Vendored libbpf and BPF UAPI headers.
    * - ``vendor/linux/``
      - The generated ``vmlinux.h``. Not tracked.
-   * - :src:`testing/kernel/`
+   * - :src:`kernel/`
      - The upstream kernel pin, configuration, patches and build script
        used by CI. See :doc:`/internals/kernel-patches`.
    * - :src:`upatches/`

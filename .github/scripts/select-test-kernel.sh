@@ -22,7 +22,7 @@ case "$base" in
 	;;
 esac
 
-changed=$(git diff --name-only "$base" HEAD -- testing/kernel \
+changed=$(git diff --name-only "$base" HEAD -- kernel/ \
 	.github/scripts/build-test-kernel.sh .github/workflows/build-kernel-packages.yml)
 if [ -n "$changed" ]; then
 	echo "build=true" >>"$GITHUB_OUTPUT"

@@ -12,7 +12,7 @@
 # functional-ci-N runs shard N of the functional tests.
 # With VM=0, setup installs only host test dependencies using the kernel
 # CI artifact's BTF, and run leaves out target VMs. CI supplies this artifact
-# built from testing/kernel.
+# built from kernel/.
 #
 #   .github/scripts/tests.sh setup|run [unit|functional|functional-ci-[1-4]|end2end]
 #
