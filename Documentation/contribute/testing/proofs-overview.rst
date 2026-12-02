@@ -240,8 +240,9 @@ a failure trace for a variant that retries an extension.
 
 The Lean model defines activation as transitions over the journal,
 selected config and TPM state. Bounded Kani checks link its event-order
-relation to the Rust journal. The full activation transitions remain
-outside those checks.
+relation to the Rust journal. Further harnesses check bootstrap paths,
+device-mapper names and device numbers, and kernel release matching.
+The full activation transitions remain outside those checks.
 
 .. _specifications-upatch:
 

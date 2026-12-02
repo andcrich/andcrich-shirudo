@@ -166,3 +166,4 @@ kernel_release_prefix
 dm_name_short
 dm_name_long
 dm_device_numbers
+dm_device_symbolic_output

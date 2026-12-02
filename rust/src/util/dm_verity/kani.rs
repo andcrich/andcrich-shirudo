@@ -68,15 +68,12 @@ fn device(token: &[u8]) -> Option<u64> {
     )
 }
 
-// Main's dm-names harness at 36d6243ed, dm_device().
-#[kani::proof]
-#[kani::unwind(10)]
-fn dm_device_numbers() {
+fn check_device_number(before: u64) {
     let token: [u8; 7] = kani::any();
     let len: usize = kani::any();
     kani::assume(len <= token.len());
     let token = &token[..len];
-    let mut result = u64::from_ne_bytes([0xa5; 8]);
+    let mut result = before;
     let ret = dm_device(token, &mut result);
 
     if let Some(expected) = device(token) {
@@ -84,9 +81,23 @@ fn dm_device_numbers() {
         assert_eq!(result, expected);
     } else {
         assert_eq!(ret, -EINVAL);
-        assert_eq!(result.to_ne_bytes(), [0xa5; 8]);
+        assert_eq!(result, before);
     }
     kani::cover!(ret == 0);
     kani::cover!(ret == 0 && result >= 1 << 44);
     kani::cover!(ret == -EINVAL && token.contains(&0));
+}
+
+// Main's dm-names harness at 36d6243ed, dm_device().
+#[kani::proof]
+#[kani::unwind(10)]
+fn dm_device_numbers() {
+    check_device_number(u64::from_ne_bytes([0xa5; 8]));
+}
+
+// The C harness leaves its output slot arbitrary.
+#[kani::proof]
+#[kani::unwind(10)]
+fn dm_device_symbolic_output() {
+    check_device_number(kani::any());
 }

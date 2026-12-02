@@ -443,15 +443,21 @@ Config input and journal checks
      - Tokens of 0 to 7 bytes
      - Accepts exactly two nonempty decimal numbers separated by a
        colon and preserves both in the Linux device number. Refusal
-       preserves the earlier output
+       preserves the output, initialized to bytes of ``0xa5``
+   * - ``dm_device_symbolic_output``
+     - The same device-number parser
+     - Tokens of 0 to 7 bytes and every prior output value
+     - The same decision and device encoding. Refusal preserves any
+       prior output value
 
 The four long-input proofs model out warning formatting, emission and
 scratch cleanup, as the short-input proof does.
 
 Against the 10 config harnesses on main:
 
-- ``config-auth``: covered at its 0-to-16-byte input bound.
-- ``config-auth-long``: covered at each length from 255 to 258.
+- ``config-auth``: partial at 0 to 16 bytes. The prior length and one
+  prior byte vary. An arbitrary prior buffer remains open.
+- ``config-auth-long``: the same prestate limitation at 255 to 258 bytes.
 - ``config-update-follows``: covered for decoded records with a PCR below
   16 and the zeroed predecessor, including the modeled equality.
 - ``config-hosts``: open. The full 0-to-7-byte comparison with the DNS
@@ -1792,9 +1798,8 @@ checksum comparison, member matching, version order and upatch member
 names, the TPM structures beyond the signer and signature checks above,
 policy digests and key derivations of :src:`rust/src/util/tpm_wire/`,
 the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
-of :src:`rust/src/util/config.rs`, the kernel's build ID and release
-match of :src:`rust/src/util/kernel_build_id.rs` and
-:src:`rust/src/util/kernel_release.rs`, the registry source and tree
+of :src:`rust/src/util/config.rs`, the kernel's build ID of
+:src:`rust/src/util/kernel_build_id.rs`, the registry source and tree
 lines of :src:`rust/src/util/bpm_source_config.rs`, the bootstrap file
 and config root event of :src:`rust/src/util/image_bootstrap.rs` and
 :src:`rust/src/util/config_measure.rs`, the config image's superblock
