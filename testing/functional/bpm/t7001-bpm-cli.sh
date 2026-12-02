@@ -69,6 +69,20 @@ test_expect_success 'bpm config register add takes --cert and refuses other opti
 	$SHIRUDO bpm config --help 2>&1 | grep -q -- "--cert <certificate>"
 '
 
+test_expect_success 'bpm config register add refuses a certificate that is not ML-DSA-87' '
+	work=$(mktemp -d) &&
+	openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/rsa.pem" \
+		-outform DER -out "$work/rsa.der" -days 1 -subj "/CN=t7001" \
+		>/dev/null 2>&1 &&
+	rc=0 &&
+	out=$($SHIRUDO bpm config register add t7001-rsa oci://registry.example \
+		--cert "$work/rsa.der" 2>&1) || rc=$? &&
+	rm -rf "$work" &&
+	[ "$rc" -eq 1 ] &&
+	echo "$out" | grep -q "rsa.der is RSA; shirudo accepts only ML-DSA-87" &&
+	! test -e /etc/shirudo/bpm/registries.d/t7001-rsa.conf
+'
+
 test_expect_success 'bpm uninstall and list validate their arguments' '
 	! $SHIRUDO bpm uninstall >/dev/null 2>&1 &&
 	! $SHIRUDO bpm uninstall ../etc >/dev/null 2>&1 &&

@@ -24,7 +24,7 @@ use crate::util::bpm_source_config::{parse_source_line, parse_tree_line};
 use crate::util::image_config::{self, REGISTRIES, TREE_CONF};
 use crate::util::io::open_trusted;
 use crate::util::json::JsonEmit;
-use crate::util::keys::read_der;
+use crate::util::keys::{read_der, require_mldsa87_cert};
 use crate::util::seal;
 
 /// `BPM_MAX_KEY`: the longest key file path, its NUL included.
@@ -284,12 +284,12 @@ pub(super) fn fits(name: &[u8], endpoint: &[u8]) -> bool {
 
 /// Read the certificate once and verify that its bytes parse. The
 /// same bytes are installed after the source options pass validation.
-fn source_cert_read(path: &CStr) -> Result<Vec<u8>> {
+fn source_cert_read(path: &CStr) -> Result<(Vec<u8>, X509)> {
     let der = read_der(path)?;
-    X509::from_der(&der)
+    let cert = X509::from_der(&der)
         .or_else(|_| X509::from_pem(&der))
         .map_err(|_| -EINVAL)?;
-    Ok(der)
+    Ok((der, cert))
 }
 
 /// Install the checked certificate under the source name, then write
@@ -341,8 +341,8 @@ pub(super) fn register(
         return 2;
     }
     let key = super::message(&[cert]);
-    let der = match source_cert_read(&key) {
-        Ok(der) => der,
+    let (der, parsed) = match source_cert_read(&key) {
+        Ok(read) => read,
         Err(_) => {
             error(&[
                 b"bpm: register add requires a valid endpoint, index repository and --cert certificate",
@@ -350,6 +350,9 @@ pub(super) fn register(
             return 2;
         }
     };
+    if require_mldsa87_cert(&parsed, key.to_bytes()) != 0 {
+        return 1;
+    }
     if source_install(&mut s, &der).is_err() {
         1
     } else {

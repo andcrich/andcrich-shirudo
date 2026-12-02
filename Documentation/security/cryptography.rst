@@ -70,9 +70,10 @@ All five use one format, produced by one function on the operator:
   directly
 
 ``shirudo genkey`` creates the ML-DSA-87 key and a self-signed X.509
-certificate. ``shirudo keys vouch``, ``shirudo keys add`` and the image
-generators, for every certificate a target of the image is to trust,
-refuse a certificate whose key is not ML-DSA-87.
+certificate. ``shirudo keys vouch``, ``shirudo keys add``, ``shirudo bpm
+config register add``, ``shirudo bpm key add`` and the image generators,
+for every certificate a target of the image is to trust, refuse a
+certificate whose key is not ML-DSA-87.
 
 What accepts other algorithms
 -----------------------------

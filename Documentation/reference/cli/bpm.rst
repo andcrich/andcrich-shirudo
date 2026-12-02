@@ -138,7 +138,10 @@ image, the image's ``etc/shirudo/bpm/registries.d/`` is used instead, and
 
 - ``add`` checks that the endpoint is ``oci://<host>[:<port>]`` without a
   path, checks ``--index-repository`` and that ``--cert`` is a
-  certificate, and refuses any other option. It copies the certificate to
+  certificate, and refuses any other option. It refuses a certificate
+  whose key is not ML-DSA-87, under which no index verifies, with
+  ``keys: <certificate> is <algorithm>; shirudo accepts only ML-DSA-87``,
+  before it writes anything. It copies the certificate to
   ``/etc/shirudo/bpm/keys/<source>.der`` and writes the source file.
 - ``list`` prints the registered source names, one per line.
 - ``remove`` and ``rm`` delete the source file and its certificate.
@@ -439,8 +442,9 @@ key
   ``/var/lib/shirudo/keys/cert.der`` does not exist, it links ``cert.der``
   to the new file, which makes it the host's primary BPF signing
   certificate. When ``cert.der`` exists with another public key, ``add``
-  refuses with ``EPERM``. On a target with a config image ``add`` is
-  refused.
+  refuses with ``EPERM``. It refuses a certificate whose key is not
+  ML-DSA-87, which no trusted set takes, with the message of ``config
+  register add``. On a target with a config image ``add`` is refused.
 - ``key list`` prints the fingerprints of the certificates in
   ``/var/lib/shirudo/keys`` under the heading ``Package certificates:``,
   or ``none``. With ``--json`` it prints one object with ``schema`` and
