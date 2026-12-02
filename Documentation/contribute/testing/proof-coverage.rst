@@ -868,6 +868,13 @@ Attestation, event logs, and TPM
      - Code
      - Inputs
      - Properties
+   * - ``tpm_attest_signer_name``
+     - ``attest_signer()`` of :src:`rust/src/util/tpm_wire/mod.rs`
+     - Every 34-byte attestation key name, signer bytes and signer length
+       from 0 to 34; SHA-256 returns any digest or ``-EIO``
+     - Hashes the endorsement hierarchy handle followed by the whole
+       key name, then accepts the signer exactly when its 34 bytes are
+       ``0x000b`` followed by that digest; propagates hash failure
    * - ``attest_fields``
      - ``record_word()`` of :src:`rust/src/util/attest.rs`
      - All byte strings up to 16 bytes
@@ -1682,7 +1689,7 @@ checks above, the package reader of
 :src:`rust/src/util/bpm_package/` beyond the bounded TAR fields,
 checksum rejection and relative paths above, including full header
 checksum comparison, member matching, version order and upatch member
-names, the TPM structures,
+names, the TPM structures beyond the signer and signature checks above,
 policy digests and key derivations of :src:`rust/src/util/tpm_wire/`,
 the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
 of :src:`rust/src/util/config.rs`, the kernel's build ID and release

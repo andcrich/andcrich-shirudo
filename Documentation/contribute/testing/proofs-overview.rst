@@ -209,9 +209,10 @@ The replay theorems depend on their stated hash assumptions.
 :src:`testing/proofs/lean4/Shirudo/AttestReplay.lean` gives a case
 that passes the modeled checks.
 
-Kani harnesses check bounded PCR value and name-digest parsing.
+Kani harnesses check bounded PCR value and name-digest parsing, and
+the qualified attestation signer name against a symbolic SHA-256 digest.
 Lean models represent events as typed records and register replay as
-hash extensions over their encodings. TPM wire structures and a
+hash extensions over their encodings. Other TPM wire structures and a
 production Rust replay bridge remain outside those harnesses.
 
 .. _specifications-config:

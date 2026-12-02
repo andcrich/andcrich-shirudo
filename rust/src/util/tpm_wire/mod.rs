@@ -11,6 +11,9 @@ mod fuzz;
 mod kdf;
 mod parse;
 mod policy;
+#[cfg(kani)]
+#[path = "kani.rs"]
+mod proofs;
 
 pub(crate) use kdf::{credential_protect, kdfe};
 pub(crate) use parse::{attest_parse, ecc_public_parse, public_marshal, public_parse};
