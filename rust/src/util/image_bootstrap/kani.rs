@@ -15,6 +15,7 @@ fn image_bootstrap_path_valid() {
     let accepted = path_valid(path);
     if len <= 1 || path[0] != b'/' {
         assert!(!accepted);
+        kani::cover!(!accepted);
         return;
     }
     let mut plain = !path.ends_with(b"/");

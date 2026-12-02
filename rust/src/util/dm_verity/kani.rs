@@ -21,6 +21,7 @@ fn dm_name_short() {
     let accepted = dm_name_ok(name);
     assert_eq!(accepted, expected);
     kani::cover!(accepted && len == 7);
+    kani::cover!(!accepted && name == b".");
     kani::cover!(!accepted && name == b"..");
     kani::cover!(!accepted && len != 0 && name.contains(&0));
 }

@@ -21,7 +21,9 @@ fn kernel_release_prefix() {
     let actual = prefix_matches(&release[..rlen], &prefix[..plen]);
 
     assert_eq!(actual, expected);
+    kani::cover!(actual && plen == 0 && rlen != 0);
     kani::cover!(actual && plen != 0 && plen == rlen);
+    kani::cover!(actual && plen != 0 && plen < rlen && release[plen] == 0);
     kani::cover!(actual && plen != 0 && plen < rlen && release[plen] == b'.');
     kani::cover!(actual && plen != 0 && plen < rlen && release[plen] == b'-');
     kani::cover!(!actual);
