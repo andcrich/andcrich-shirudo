@@ -226,6 +226,23 @@ fn image_set_refuses_non_mldsa87_primary_and_vouched_members() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
+fn only_an_mldsa87_certificate_is_taken() {
+    let accepted = signer("accepted");
+    assert_eq!(require_mldsa87(&accepted.der, b"accepted"), 0);
+    for algorithm in ["ML-DSA-65", "RSA"] {
+        let rejected = signer_with_algorithm(algorithm, algorithm);
+        assert_eq!(
+            require_mldsa87(&rejected.der, algorithm.as_bytes()),
+            -EKEYREJECTED
+        );
+    }
+    let invalid = require_mldsa87(b"no certificate", b"invalid");
+    assert_ne!(invalid, 0);
+    assert_ne!(invalid, -EKEYREJECTED);
+}
+
+#[test]
 fn a_set_holds_at_most_keys_max() {
     let [a, ..] = signers();
     let dir = keys_dir(a);

@@ -12,51 +12,15 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::IntoRawFd;
 
 use super::{KeyFiles, error, hex, info, last_err, print, strerr};
-use crate::errno::{EINVAL, EIO, EKEYREJECTED};
+use crate::errno::{EINVAL, EIO};
 use crate::sys::libc::close;
-use crate::util::crypto_openssl::{Cert, cert_is_mldsa87, cert_key_algorithm, cert_read_der};
 use crate::util::help::{Help, HelpSection};
-use crate::util::keys::{digest_der, read_der, vouch_payload};
+use crate::util::keys::{digest_der, read_der, require_mldsa87, vouch_payload};
 use crate::util::options::{EXIT_USAGE, OPT_ARG, OPT_DONE, OPT_END, OptParser, OptSpec};
 
 /// The room a vouch's CMS signature gets.
 const SIG_MAX: usize = 64 * 1024;
 const PATH_MAX: usize = 4096;
-
-/// Whether the certificate's key is ML-DSA-87, the one algorithm
-/// shirudo accepts.
-fn algorithm_ok(der: &[u8], what: &CStr) -> c_int {
-    let mut cert = Cert::new();
-    let mut name = [0u8; 64];
-
-    // SAFETY: the DER and the cert to fill.
-    let ret = unsafe { cert_read_der(der.as_ptr(), der.len(), &mut cert) };
-    if ret != 0 {
-        error(&[what.to_bytes(), b" is not a certificate"].concat());
-        return ret;
-    }
-    if !cert_is_mldsa87(&cert) {
-        // SAFETY: the certificate read above and room for the name.
-        let ret = unsafe { cert_key_algorithm(&cert, name.as_mut_ptr().cast(), name.len()) };
-        let name = crate::text::cstr(&name);
-        let alg: &[u8] = if ret != 0 {
-            b"of an unknown algorithm"
-        } else {
-            name
-        };
-        error(
-            &[
-                what.to_bytes(),
-                b" is ",
-                alg,
-                b"; shirudo accepts only ML-DSA-87",
-            ]
-            .concat(),
-        );
-        return -EKEYREJECTED;
-    }
-    0
-}
 
 /// `data` at `path`, created or truncated, mode 0644; removed again if
 /// any of it fails, its close included.
@@ -103,7 +67,7 @@ fn vouch(input: &CStr, output: &CStr, keys: &KeyFiles) -> c_int {
         error(&[b"keys vouch: ", input.to_bytes(), b" is not a certificate"].concat());
         return 1;
     };
-    let ret = algorithm_ok(&der, input);
+    let ret = require_mldsa87(&der, input.to_bytes());
     if ret != 0 {
         return ret;
     }

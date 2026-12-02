@@ -151,6 +151,37 @@ fn der_size(file: &File) -> Result<usize, c_int> {
         .ok_or(-EINVAL)
 }
 
+/// Require the certificate kind Shirudo trusts. Invalid DER keeps its
+/// parsing error; another key type is -EKEYREJECTED. Each failure names
+/// `what` in a diagnostic.
+pub(crate) fn require_mldsa87(der: &[u8], what: &[u8]) -> c_int {
+    let cert = match x509_from_der(der) {
+        Ok(cert) => cert,
+        Err(err) => {
+            crate::log::err(&[b"keys: ", what, b" is not a certificate"].concat());
+            return err;
+        }
+    };
+    if crypto_openssl::x509_is_mldsa87(&cert) {
+        return 0;
+    }
+    let name = crypto_openssl::key_algorithm(&cert, 64);
+    let algorithm = name
+        .as_ref()
+        .map_or(&b"of an unknown algorithm"[..], |name| name.as_bytes());
+    crate::log::err(
+        &[
+            b"keys: ",
+            what,
+            b" is ",
+            algorithm,
+            b"; shirudo accepts only ML-DSA-87",
+        ]
+        .concat(),
+    );
+    -EKEYREJECTED
+}
+
 /// The SHA-256 of a certificate's DER, and its fingerprint: the SHA-256
 /// of its public key.
 #[derive(Clone, Copy)]

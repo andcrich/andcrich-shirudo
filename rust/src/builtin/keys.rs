@@ -22,7 +22,7 @@ use openssl::x509::{X509, X509NameRef};
 use crate::builtin::upatch::{
     UPATCH_PURGE_NO_ARCHIVE, UPATCH_PURGE_NO_SIGNER, UPATCH_PURGE_OTHER_SIGNER,
 };
-use crate::errno::{EACCES, EINVAL, EIO, EKEYREJECTED, ENODEV, ENOENT, ENOKEY};
+use crate::errno::{EACCES, EINVAL, EIO, ENODEV, ENOENT, ENOKEY};
 use crate::ffi;
 use crate::sys::identity::Identity;
 use crate::sys::libc::{O_CLOEXEC, O_RDONLY, PATH_MAX, errno, fwrite, open, stdout, strerror};
@@ -30,8 +30,8 @@ use crate::sys::openssl::{EVP_PKEY_get_base_id, X509_NAME_oneline};
 use crate::text::{cstr, name_has_suffix};
 use crate::util::chain;
 use crate::util::crypto_openssl::{
-    Cert, cert_is_mldsa87, cert_key_algorithm, cert_read_der, complain_stack, key_type_name,
-    openssl_complain, sha256, utc, x509_from_der_bio,
+    Cert, cert_read_der, complain_stack, key_type_name, openssl_complain, sha256, utc,
+    x509_from_der_bio,
 };
 use crate::util::eventlog;
 use crate::util::format::fputs_sanitized;
@@ -45,7 +45,8 @@ use crate::util::io::{dir_names, open_trusted};
 use crate::util::json::JsonEmit;
 use crate::util::keyring;
 use crate::util::keys::{
-    KEYS_MAX, TrustedSet, digest_der, install, is_revoked, load, members, read_der, verify_vouch,
+    KEYS_MAX, TrustedSet, digest_der, install, is_revoked, load, members, read_der,
+    require_mldsa87, verify_vouch,
 };
 use crate::util::options::{EXIT_USAGE, OPT_ARG, OPT_DONE, OPT_END, OptParser, OptSpec};
 use crate::util::paths::{key_files, keys_dir, path_exists};
@@ -695,37 +696,6 @@ static REVOKE_HELP: Help = Help::new(
     None,
 );
 
-/// The public key must be one the kernel verifies loaders with.
-fn check_cert_algorithm(der: &[u8], what: &[u8]) -> c_int {
-    let mut cert = Cert::new();
-    let mut name = [0u8; 64];
-
-    // SAFETY: the bytes and a certificate to fill.
-    let ret = unsafe { cert_read_der(der.as_ptr(), der.len(), &mut cert) };
-    if ret != 0 {
-        error(&[b"keys add: ", what, b" is not a certificate"]);
-        return ret;
-    }
-    if !cert_is_mldsa87(&cert) {
-        // SAFETY: the certificate and room for its algorithm's name.
-        let ret = unsafe { cert_key_algorithm(&cert, name.as_mut_ptr().cast(), name.len()) };
-        let what_alg: &[u8] = if ret != 0 {
-            b"of an unknown algorithm"
-        } else {
-            cstr(&name)
-        };
-        error(&[
-            b"keys add: ",
-            what,
-            b" is ",
-            what_alg,
-            b"; shirudo accepts only ML-DSA-87",
-        ]);
-        return -EKEYREJECTED;
-    }
-    0
-}
-
 /// The vouching certificate must be one the kernel verifies against
 /// right now, not only one on disk, when the live target's set is the
 /// one being extended.
@@ -805,7 +775,7 @@ fn keys_add(args: &[&CStr]) -> c_int {
         return 1;
     };
     let fp = digests.fingerprint;
-    if check_cert_algorithm(&der, cert) != 0 {
+    if require_mldsa87(&der, cert) != 0 {
         return 1;
     }
     let fp_hex = hex(&fp);
