@@ -61,6 +61,35 @@ const IDENTITY_KEYS_MAX: u32 = 16;
 const EVP_PKEY_RSA: c_int = 6;
 const EVP_PKEY_EC: c_int = 408;
 
+#[cfg(feature = "test-helpers")]
+std::thread_local! {
+    static IMAGE_REVOKE_CALLS: std::cell::Cell<Option<u32>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Replaces image revocation with a counted failure in the image test helper.
+#[cfg(feature = "test-helpers")]
+pub(crate) struct ImageRevokeProbe;
+
+#[cfg(feature = "test-helpers")]
+impl ImageRevokeProbe {
+    pub(crate) fn new() -> Self {
+        IMAGE_REVOKE_CALLS.with(|calls| calls.set(Some(0)));
+        Self
+    }
+
+    pub(crate) fn mutations(&self) -> u32 {
+        IMAGE_REVOKE_CALLS.with(|calls| calls.get().unwrap_or(0))
+    }
+}
+
+#[cfg(feature = "test-helpers")]
+impl Drop for ImageRevokeProbe {
+    fn drop(&mut self) {
+        IMAGE_REVOKE_CALLS.with(|calls| calls.set(None));
+    }
+}
+
 fn print(text: &[u8]) {
     // SAFETY: the bytes, to the C library's stdout.
     unsafe { fwrite(text.as_ptr().cast(), 1, text.len(), stdout) };
@@ -1091,6 +1120,17 @@ fn purge_signed_by(der: &[u8], boot: bool) -> c_int {
 /// Revokes the certificate `der` of a config image: out of the .bpf
 /// keyring, measured unless at boot, and what it signed purged.
 pub(crate) fn revoke_image(der: &[u8], boot: bool) -> c_int {
+    #[cfg(feature = "test-helpers")]
+    if IMAGE_REVOKE_CALLS.with(|calls| match calls.get() {
+        Some(count) => {
+            calls.set(Some(count.saturating_add(1)));
+            true
+        }
+        None => false,
+    }) {
+        return -crate::errno::EPERM;
+    }
+
     let ring = keyring::bpf_serial();
 
     if ring < 0 {
@@ -1346,6 +1386,22 @@ pub(crate) fn cmd_keys(args: &[&CStr]) -> c_int {
             1
         }
         _ => super::build::forward(c"keys vouch", &[c"keys", c"vouch"], &args[2..]),
+    }
+}
+
+#[cfg(all(test, feature = "test-helpers"))]
+mod image_revoke_tests {
+    use super::*;
+
+    #[test]
+    fn probe_counts_a_revoke_call_without_mutating_the_keyring() {
+        let probe = ImageRevokeProbe::new();
+
+        assert_eq!(
+            revoke_image(b"invalid certificate", false),
+            -crate::errno::EPERM
+        );
+        assert_eq!(probe.mutations(), 1);
     }
 }
 

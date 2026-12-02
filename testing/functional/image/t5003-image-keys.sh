@@ -186,7 +186,7 @@ test_expect_success 'a vouched signer that is not ML-DSA-87 fails validation' '
 
 test_expect_success 'a runtime certificate that is not ML-DSA-87 fails validation' '
 	! "$H" "$W/rsa.der" "$W/initial" >"$W/result" 2>"$W/error" &&
-	grep -q "rc=-129 signers=0" "$W/result" &&
+	grep -q "rc=-129 mutations=0" "$W/result" &&
 	grep -q "rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/error"
 '
 
@@ -195,7 +195,7 @@ test_expect_success 'a live config with such a signer fails before its update, w
 	! "$H" "$W/a/cert.der" "$W/other-rsa" "$W/other-journal" \
 		"$W/a/cert.der" "$W/rsa.der" >"$W/result" &&
 	! grep -q "extends=" "$W/result" &&
-	grep -q "rc=-129 signers=0" "$W/result"
+	grep -q "rc=-129 mutations=0" "$W/result"
 '
 
 test_done
