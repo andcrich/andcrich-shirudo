@@ -9,6 +9,9 @@
 
 #[cfg(shirudo_fuzz)]
 mod fuzz;
+#[cfg(kani)]
+#[path = "kani.rs"]
+mod proofs;
 mod records;
 
 #[cfg(test)]

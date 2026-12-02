@@ -1189,6 +1189,13 @@ Attestation, event logs, and TPM
      - The same shape with a 257-byte name
      - Refuses an overlong name before decoding. A leading ``=``
        leaves no name; another early ``=`` leaves a wrong-length tail
+   * - ``eventlog_records``
+     - ``FileBuf::records()`` of :src:`rust/src/util/eventlog/mod.rs`
+     - Every log of 0 to 32 bytes
+     - Rejects a log containing a NUL without changing its bytes.
+       Otherwise inserts a terminator just after the last newline,
+       or at byte zero if there is no newline. The other bytes stay
+       as they were, and the buffer stays one byte longer than the log
    * - ``tpm_ecdsa_signature_parse``
      - ``ecdsa_signature_parse()`` of :src:`rust/src/util/tpm_wire/parse.rs`
      - Every byte slice, including oversized ones. Both output
@@ -1827,7 +1834,8 @@ checksum rejection and relative paths above, including full header
 checksum comparison, member matching, version order and upatch member
 names, the TPM structures beyond the signer and signature checks above,
 policy digests and key derivations of :src:`rust/src/util/tpm_wire/`,
-the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
+the eventlog's JSON record parsing of
+:src:`rust/src/util/eventlog/`, the site configuration
 of :src:`rust/src/util/config.rs`, the kernel's build ID of
 :src:`rust/src/util/kernel_build_id.rs`, the registry source and tree
 lines of :src:`rust/src/util/bpm_source_config.rs`, the bootstrap file
