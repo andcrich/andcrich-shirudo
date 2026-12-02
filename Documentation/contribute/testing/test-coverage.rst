@@ -1385,7 +1385,7 @@ The threats are those of :doc:`/security/threat-model`.
        ``t8005``, ``t9105``
    * - T8 Quantum-capable adversaries
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``, ``t5003``,
-       ``t7008``, ``t8005``. Unit: ``crypto_openssl``
+       ``t7008``, ``t8005``. Unit: ``bpm_package``, ``crypto_openssl``
    * - T9 A target lying about its state
      - ``t4001``, ``t4003``, ``t4004``, ``t4102``, ``t9105``, ``t9112``
    * - T10 An attempt that leaves no trace

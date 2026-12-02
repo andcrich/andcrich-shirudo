@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::*;
-use crate::errno::{EINVAL, ENAMETOOLONG};
+use crate::errno::{EINVAL, EKEYREJECTED, ENAMETOOLONG};
+use crate::testutil::cert::{sign_detached, signer_with_algorithm};
 use crate::text::cstr;
 use crate::util::bpm_oci::Descriptor;
 
@@ -34,6 +35,31 @@ fn index_entry_needs_its_package_size() {
     assert_eq!(index_of(&[sized("a", "10"), entry("b", "")]), Err(-EINVAL));
     assert_eq!(index_of(&[sized("a", "null")]), Err(-EINVAL));
     assert_eq!(index_of(&[sized("a", "0")]), Err(-EINVAL));
+}
+
+/// The signed index accepts only an ML-DSA-87 repository certificate,
+/// whether the certificate is opened by its path or by the caller.
+#[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
+fn index_verifies_under_mldsa87_alone() {
+    let payload = br#"{"packages":[]}"#;
+    for algorithm in ["ML-DSA-87", "ML-DSA-65", "RSA", "EC"] {
+        let signer = signer_with_algorithm(algorithm, algorithm);
+        let signature = sign_detached(&signer, payload);
+        let dir = TempDir::new();
+        fs::write(dir.join("cert.der"), &signer.der).unwrap();
+        let cert = File::open(dir.join("cert.der")).unwrap();
+        let expected = if algorithm == "ML-DSA-87" {
+            0
+        } else {
+            -EKEYREJECTED
+        };
+        assert_eq!(verify_cms_fd(payload, &signature, cert.as_fd()), expected);
+        assert_eq!(
+            verify_cms(payload, &signature, &dir.cpath("cert.der")),
+            expected
+        );
+    }
 }
 
 /// One rule for every member: an archive rooted at ./ unpacked, while
