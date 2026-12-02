@@ -167,3 +167,6 @@ dm_name_short
 dm_name_long
 dm_device_numbers
 dm_device_symbolic_output
+config_image_superblock_layout unwindset=memcmp.0:34
+config_image_hash_blocks
+config_measure_event_digest

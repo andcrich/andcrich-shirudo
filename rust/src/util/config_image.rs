@@ -266,3 +266,7 @@ fn open_parts(
         Err(e) => Err(e),
     }
 }
+
+#[cfg(kani)]
+#[path = "config_image/kani.rs"]
+mod proofs;

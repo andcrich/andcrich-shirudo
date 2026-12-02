@@ -242,6 +242,8 @@ The Lean model defines activation as transitions over the journal,
 selected config and TPM state. Bounded Kani checks link its event-order
 relation to the Rust journal. Further harnesses check bootstrap paths,
 device-mapper names and device numbers, and kernel release matching.
+Kani also checks the config image's superblock layout and hash-tree
+size, and the hash input for the event that measures a config root.
 The full activation transitions remain outside those checks.
 
 .. _specifications-upatch:

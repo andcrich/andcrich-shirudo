@@ -450,6 +450,26 @@ Config input and journal checks
      - The same decision and device encoding. Refusal preserves any
        prior output value
 
+   * - ``config_image_superblock_layout``
+     - ``superblock_ok()`` of :src:`rust/src/util/config_image.rs`
+     - Every 512-byte header
+     - Accepts exactly the verity version and hash type 1 layout, the
+       padded SHA-256 algorithm name, two 4096-byte block sizes and
+       a 32-byte salt size
+   * - ``config_image_hash_blocks``
+     - ``hash_blocks()`` of :src:`rust/src/util/config_image.rs`
+     - Every 64-bit data block count
+     - The superblock plus the sum of the per-level hash blocks for
+       1 to 2^28 data blocks, and ``-EFBIG`` otherwise
+   * - ``config_measure_event_digest``
+     - ``event()`` of :src:`rust/src/util/config_measure.rs`
+     - Every event kind and 32-byte root. SHA-256 gives any digest or
+       ``-EIO``
+     - For boot and update, hashes the config-root tag with its NUL,
+       the kind as a big-endian 32-bit integer and the exact root. The
+       digest or hash error is returned. Other kinds are refused
+       before hashing
+
 The four long-input proofs model out warning formatting, emission and
 scratch cleanup, as the short-input proof does.
 
@@ -462,12 +482,14 @@ Against the 10 config harnesses on main:
   16 and the zeroed predecessor, including the modeled equality.
 - ``config-hosts``: open. The full 0-to-7-byte comparison with the DNS
   and host-list model has not reached a solver verdict.
-- ``config-image``: open. File reads and the whole superblock contract
-  have not been proved.
+- ``config-image``: partial. The superblock layout and hash-tree
+  sizing are covered. Reading the header and transferring fields
+  such as the salt to the returned image remain open.
 - ``config-evidence-event``: open; no history-capacity or append proof.
 - ``config-evidence-parse``: open; no bounded JSON history parser proof.
 - ``config-evidence-roundtrip``: open; no emit-to-parse proof.
-- ``config-evidence-verify``: open; no bounded replay-and-quote proof.
+- ``config-evidence-verify``: partial. The root event's hash input is
+  covered. Replay and quote comparison remain open.
 - ``config-evidence-collect``: open; no journal collection proof.
 
 .. _kani-coverage-packages:
@@ -1801,9 +1823,8 @@ the eventlog of :src:`rust/src/util/eventlog/`, the site configuration
 of :src:`rust/src/util/config.rs`, the kernel's build ID of
 :src:`rust/src/util/kernel_build_id.rs`, the registry source and tree
 lines of :src:`rust/src/util/bpm_source_config.rs`, the bootstrap file
-and config root event of :src:`rust/src/util/image_bootstrap.rs` and
-:src:`rust/src/util/config_measure.rs`, the config image's superblock
-of :src:`rust/src/util/config_image.rs`, the ``.upatch`` container
+of :src:`rust/src/util/image_bootstrap.rs`, reading the config image's
+superblock in :src:`rust/src/util/config_image.rs`, the ``.upatch`` container
 reader of :src:`rust/src/util/upatch.rs` and its ``.rodata`` reader of
 :src:`rust/src/util/upatch_rodata.rs`, the package-tree publication
 reader and writer of :src:`rust/src/util/bpm_tree.rs`, the package-tree

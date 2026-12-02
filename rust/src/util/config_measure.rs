@@ -49,3 +49,7 @@ pub(crate) fn event(kind: c_int, root_hash: &[u8; 32]) -> Result<[u8; 32], c_int
     data[DOMAIN.len() + 4..].copy_from_slice(root_hash);
     sha256(&data)
 }
+
+#[cfg(kani)]
+#[path = "config_measure/kani.rs"]
+mod proofs;
