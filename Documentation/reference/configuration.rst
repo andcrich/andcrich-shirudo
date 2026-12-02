@@ -119,10 +119,17 @@ Bootstrap keys
      - Allowed
      - Required, or ``config.pcr``
      - Extend the config NvPCR, NV index ``0x01818E04``, instead of a PCR
+   * - ``image.<name>.allow``
+     - Permission names separated by spaces
+     - Allowed
+     - Allowed
+     - What the labelled programs of the program image ``<name>`` may
+       hold at most, see :doc:`/internals/config-images`. One line for
+       each image, at most 16. ``device-mapper`` is the one permission.
 
 The runtime bootstrap's ``config.*`` values are the ones in effect: the
 root file system's run of ``init`` and every later command read only the
-runtime bootstrap.
+runtime bootstrap. Its ``image.*`` lines replace the initrd bootstrap's.
 
 Bootstrap rules:
 
@@ -137,6 +144,11 @@ Bootstrap rules:
   certificates other than ML-DSA-87.
 - A ``config.verification_key`` outside ``/run/shirudo/runtime/`` is
   refused with ``EPERM``.
+- An ``image.`` key other than ``image.<name>.allow`` is refused with
+  ``EINVAL``, and so are a name that is not 1 to 31 lowercase letters,
+  digits and inner hyphens, an unknown permission, no permission and a
+  permission named twice. A second line for one name is refused with
+  ``EEXIST`` and more than 16 lines with ``E2BIG``.
 - A path is valid when it is absolute and contains no ``//``, ``/./`` or
   ``/../``, does not end in ``/..`` and is not ``/``.
 - A non-blank line that is not a comment and has no ``=`` is refused

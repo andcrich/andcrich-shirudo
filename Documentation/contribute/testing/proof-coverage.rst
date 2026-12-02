@@ -1016,8 +1016,9 @@ Config activation and system inputs
      - One settings line of 0 to 8 bytes, failed reads and allocations,
        and an initially empty state with the root flag and runtime
        presence varied. These lines cannot contain a complete setting.
-     - A short line cannot add a certificate or set a PCR; the runtime
-       and root presence flags stay unchanged
+     - A short line cannot add a certificate, set a PCR or allow a
+       program image anything; the runtime and root presence flags stay
+       unchanged
    * - ``image-bootstrap-certificates``
      - ``bootstrap_add_certificate()``
      - Every earlier key count through capacity, each of the runtime's
@@ -1037,6 +1038,11 @@ Config activation and system inputs
      - Up to 33 bytes
      - Accepted exactly when the name is 1 to 31 lowercase letters,
        digits and hyphens with no hyphen at either end
+   * - ``permissions``
+     - ``permissions_parse()``
+     - Up to 15 bytes, the one permission name and two more
+     - Accepted exactly when the text is that name between blanks; its
+       bit is returned, and a refusal leaves the mask as it was
    * - ``dm-names``
      - ``dm_name_ok()``, ``dm_device()``
      - Up to 7 bytes; names of 127 and 128 bytes, any 7 and then

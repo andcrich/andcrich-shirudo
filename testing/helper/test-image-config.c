@@ -29,6 +29,9 @@ static int read_bootstrap(int argc, char **argv)
 		printf("certificates=%zu\n", boot.n_certificates);
 		for (i = 0; i < boot.n_certificates; i++)
 			printf("certificate=%s\n", boot.certificates[i]);
+		for (i = 0; i < boot.n_allow; i++)
+			printf("allow=%s:%llu\n", boot.allow[i].name,
+			       boot.allow[i].permissions);
 	}
 	printf("rc=%d\n", ret);
 	return ret ? 1 : 0;

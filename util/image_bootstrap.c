@@ -18,6 +18,7 @@
 #include "io.h"
 #include "malloc.h"
 #include "paths.h"
+#include "permission.h"
 
 bool image_path_valid(const char *path)
 {
@@ -57,6 +58,39 @@ static int bootstrap_add_certificate(struct image_bootstrap *boot,
 		    sizeof(boot->certificates[i])) < 0)
 		return -ENAMETOOLONG;
 	boot->n_certificates++;
+	return 0;
+}
+
+/* key is image.<name>.allow, value the permissions the image may hold. */
+static int bootstrap_add_allow(struct image_bootstrap *boot, const char *key,
+			       const char *value)
+{
+	const char *name = str_after_prefix(key, "image.");
+	static const char suffix[] = ".allow";
+	struct image_allow *allow;
+	size_t len, i;
+	int ret;
+
+	len = strlen(name);
+	if (len < sizeof(suffix) ||
+	    strcmp(name + len - (sizeof(suffix) - 1), suffix))
+		return -EINVAL;
+	len -= sizeof(suffix) - 1;
+	if (!image_name_valid(name, len))
+		return -EINVAL;
+	for (i = 0; i < boot->n_allow; i++)
+		if (strlen(boot->allow[i].name) == len &&
+		    !memcmp(boot->allow[i].name, name, len))
+			return -EEXIST;
+	if (boot->n_allow == IMAGE_PROGRAMS_MAX)
+		return -E2BIG;
+	allow = &boot->allow[boot->n_allow];
+	ret = permissions_parse(value, strlen(value), &allow->permissions);
+	if (ret)
+		return ret;
+	memcpy(allow->name, name, len);
+	allow->name[len] = 0;
+	boot->n_allow++;
 	return 0;
 }
 
@@ -126,6 +160,8 @@ static int bootstrap_parse(FILE *file, struct image_bootstrap *boot,
 				boot->pcr = TPM_CONFIG_NVPCR_INDEX;
 				boot->have_pcr = true;
 			}
+		} else if (str_has_prefix(key, "image.")) {
+			ret = bootstrap_add_allow(boot, key, value);
 		} else if (str_has_prefix(key, "config.") ||
 			   str_has_prefix(key, "runtime.")) {
 			ret = -EINVAL;

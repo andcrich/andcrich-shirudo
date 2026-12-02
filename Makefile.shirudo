@@ -253,6 +253,7 @@ UTIL_SRCS := \
     util/integrity.c \
     util/initrd.c \
     util/paths.c \
+    util/permission.c \
     util/harden.c \
     util/preflight.c \
     util/kernel_abi.c \
@@ -1090,7 +1091,7 @@ testing/helper/test-image-keys: testing/helper/test-image-keys.c \
 	$(Q)$(CC) $(CFLAGS) -o $@ $^ $(REGISTER_LIBS)
 
 testing/helper/test-image-config: testing/helper/test-image-config.c \
-		util/image_bootstrap.o util/image_list.o \
+		util/image_bootstrap.o util/image_list.o util/permission.o \
 		util/json.o util/hex.o util/config_measure.o \
 		util/crypto_openssl.o util/config.o util/image_config.o \
 		util/io.o util/seal.o util/log.o util/malloc.o \
@@ -1330,7 +1331,7 @@ $(FUZZ_OUT)/fuzz-config: testing/fuzz/fuzz-config.c $(FUZZ_BASE) \
                           util/bpm_source_config.c
 $(FUZZ_OUT)/fuzz-image: testing/fuzz/fuzz-image.c $(FUZZ_BASE) \
                          util/image_bootstrap.c util/image_list.c \
-                         util/config_image.c \
+                         util/permission.c util/config_image.c \
                          util/config_measure.c util/crypto_openssl.c \
                          util/io.c util/paths.c \
                          $(FUZZ_SEAL)

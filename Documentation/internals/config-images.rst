@@ -78,8 +78,8 @@ file refuses none of the runtime image's keys.
        ``config.verification_key``, one or more certificate paths under
        ``/run/shirudo/runtime/``; ``config.pcr``, a PCR from 0 to 15
        other than 9 and 11, or ``config.nvpcr``, the config NvPCR
-     - ``tpm.tcti``, ``tpm.owner_auth``, ``tls.classical_hosts``. Any
-       ``runtime.*`` key is refused.
+     - ``tpm.tcti``, ``tpm.owner_auth``, ``tls.classical_hosts``,
+       ``image.<name>.allow``. Any ``runtime.*`` key is refused.
 
 The initrd's file must exist before the runtime image is known, and the
 runtime root hash it names is known only once the runtime image is built,
@@ -209,6 +209,10 @@ A program that needs one guarded action, and no more of the runtime
 authority than that, lives on a program image: a third kind of dm-verity
 image, built like the other two, that a target maps beside them. Three
 things decide what a program on it may do.
+
+The runtime image's bootstrap file allows a program image, by name, a
+set of permissions with ``image.<name>.allow``. Like every setting that
+decides trust, it changes only with the runtime image.
 
 The config image says which image carries a name.
 ``etc/shirudo/images.json`` lists a name and a root hash for each:
@@ -409,6 +413,8 @@ What can change without a reboot
    * - Revoking an enrolled BPF certificate
      - A new config image with the certificate in ``keys/revoked/``. It
        is unlinked, measured and its upatches purged.
+   * - What a program image is allowed
+     - Not live. The allow lines are on the runtime image.
    * - Adding a BPF certificate
      - Not live. The ``.bpf`` keyring is sealed, so activation refuses a
        candidate whose trust set holds a certificate the keyring lacks.

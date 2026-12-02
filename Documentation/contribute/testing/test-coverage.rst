@@ -479,7 +479,8 @@ signed config image.
      - Candidate removal and its ``EBUSY`` retries
    * - ``t5006-image-bootstrap``
      - Bootstrap settings in the initrd, ordered config verification keys,
-       duplicate paths and too many keys
+       duplicate paths and too many keys, and the allow lines of program
+       images
    * - ``t5007-config-update``
      - Activation events, the pending latch across a resume and a TPM
        restart, interruption, locks, symbolic links in state
@@ -1101,7 +1102,7 @@ The unit suites in :src:`testing/unit/` cover 45 of the modules in
 ``keepalive``, ``keepalive_quote``, ``kernel_build_id``,
 ``kernel_prereq``, ``kernel_release``, ``keys``, ``log``, ``measured``,
 ``options``,
-``paths``, ``report``, ``seal``, ``string``, ``sysinfo``, ``timefmt``, ``upatch``,
+``paths``, ``permission``, ``report``, ``seal``, ``string``, ``sysinfo``, ``timefmt``, ``upatch``,
 ``upatch_decode``, ``upatch_pins``, ``upatch_resolve``, ``upatch_verify``
 and ``xdp``, and
 ``overflow`` the arithmetic of

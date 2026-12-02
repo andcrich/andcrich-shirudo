@@ -141,4 +141,53 @@ test_expect_success 'unrelated settings remain available to the regular config r
 	grep -qx "root=$root" "$WORK/result"
 '
 
+test_expect_success 'an allow line names a program image and what its programs may hold' '
+	cp "$WORK/runtime.conf" "$WORK/allow.conf" &&
+	printf "image.storage.allow = device-mapper\nimage.node-agent-2.allow =\tdevice-mapper \n" \
+		>>"$WORK/allow.conf" &&
+	"$H" bootstrap "$WORK/initrd.conf" "$WORK/allow.conf" >"$WORK/result" &&
+	sed -n "s/^allow=//p" "$WORK/result" >"$WORK/allow" &&
+	printf "%s\n" storage:1 node-agent-2:1 >"$WORK/expected" &&
+	cmp "$WORK/allow" "$WORK/expected"
+'
+
+test_expect_success 'an allow line with an unknown or no permission, or a malformed image name, is rejected' '
+	for setting in "image.storage.allow = dm-verity" "image.storage.allow =" \
+		"image.storage.allow = device-mapper device-mapper" \
+		"image.Storage.allow = device-mapper" "image.-a.allow = device-mapper" \
+		"image.a-.allow = device-mapper" "image..allow = device-mapper" \
+		"image.a/b.allow = device-mapper" "image.a.b.allow = device-mapper" \
+		"image.storage.deny = device-mapper" "image.storage = device-mapper" \
+		"image.0123456789012345678901234567890a.allow = device-mapper"; do
+		cp "$WORK/runtime.conf" "$WORK/bad.conf" &&
+		printf "%s\n" "$setting" >>"$WORK/bad.conf" &&
+		! "$H" bootstrap "$WORK/initrd.conf" "$WORK/bad.conf" || exit 1
+	done &&
+	cp "$WORK/runtime.conf" "$WORK/longest.conf" &&
+	printf "image.012345678901234567890123456789a.allow = device-mapper\n" \
+		>>"$WORK/longest.conf" &&
+	"$H" bootstrap "$WORK/initrd.conf" "$WORK/longest.conf" >/dev/null
+'
+
+test_expect_success 'two allow lines for one program image are rejected' '
+	cp "$WORK/runtime.conf" "$WORK/bad.conf" &&
+	printf "image.storage.allow = device-mapper\nimage.storage.allow = device-mapper\n" \
+		>>"$WORK/bad.conf" &&
+	! "$H" bootstrap "$WORK/initrd.conf" "$WORK/bad.conf"
+'
+
+test_expect_success 'allow lines have a bounded count' '
+	python3 - ../util/image_list.h "$WORK/max.conf" "$WORK/too-many.conf" <<"PYTEST" &&
+import re, sys
+from pathlib import Path
+limit = int(re.search(r"#define IMAGE_PROGRAMS_MAX\s+(\d+)", Path(sys.argv[1]).read_text())[1])
+lines = [f"image.program-{i}.allow = device-mapper\n" for i in range(limit + 1)]
+Path(sys.argv[2]).write_text("".join(lines[:-1]))
+Path(sys.argv[3]).write_text("".join(lines))
+PYTEST
+	"$H" bootstrap "$WORK/initrd.conf" "$WORK/max.conf" >"$WORK/result" &&
+	test "$(grep -c "^allow=" "$WORK/result")" -eq 16 &&
+	! "$H" bootstrap "$WORK/initrd.conf" "$WORK/too-many.conf"
+'
+
 test_done

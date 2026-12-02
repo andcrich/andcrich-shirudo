@@ -27,6 +27,19 @@ static ssize_t short_line_copy(char *dst, const char *src, size_t size)
 #include "../../../util/image_bootstrap.c"
 #undef strscpy
 
+/* No allow line fits in the short input: its key alone is 13 bytes. */
+bool image_name_valid(const char *name, size_t len)
+{
+	__CPROVER_assert(false, "a short line cannot reach an image name");
+	return false;
+}
+
+int permissions_parse(const char *text, size_t len, __u64 *permissions)
+{
+	__CPROVER_assert(false, "a short line cannot reach the permissions");
+	return -EINVAL;
+}
+
 static struct image_bootstrap boot;
 
 void harness(void)
@@ -51,6 +64,8 @@ void harness(void)
 			 "a short line cannot add a certificate");
 	__CPROVER_assert(!boot.have_pcr,
 			 "a short line cannot set a PCR");
+	__CPROVER_assert(boot.n_allow == 0,
+			 "a short line cannot allow an image anything");
 	__CPROVER_assert(boot.have_root == had_root &&
 			 !boot.runtime[0] == !had_runtime,
 			 "a short line cannot change the runtime");

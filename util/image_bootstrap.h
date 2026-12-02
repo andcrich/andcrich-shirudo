@@ -10,13 +10,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "image_list.h"
 #include "keys.h"
+
+/* What the runtime image lets the labelled programs of one image hold. */
+struct image_allow {
+	char name[IMAGE_NAME_MAX];
+	__u64 permissions;
+};
 
 struct image_bootstrap {
 	char runtime[PATH_MAX];
 	char config[PATH_MAX];
 	char certificates[KEYS_MAX][PATH_MAX];
 	size_t n_certificates;
+	struct image_allow allow[IMAGE_PROGRAMS_MAX];
+	size_t n_allow;
 	__u8 runtime_root[32];
 	__u32 pcr;
 	bool have_root;

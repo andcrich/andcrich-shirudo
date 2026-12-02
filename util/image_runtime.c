@@ -370,6 +370,7 @@ static int load_runtime_config(bool trusted_boot)
 	if (fd < 0)
 		return fd;
 	image.bootstrap.n_certificates = 0;
+	image.bootstrap.n_allow = 0;
 	ret = image_bootstrap_read_fd(fd, &image.bootstrap, false);
 	if (!ret)
 		ret = config_load_fd(&image.bootstrap_config, fd,
