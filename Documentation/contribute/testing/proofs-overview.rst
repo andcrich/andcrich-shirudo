@@ -109,10 +109,11 @@ requires agreement on decoded text. Local writer contracts govern
 lossy replacement, buffer growth, errors, and container nesting.
 
 The Lean JSON model defines string decoding and writing and proves
-a round trip for its model. Kani compares the Rust writer with a
-byte model of Lean's ``writeBody``, and checks the Rust reader and writer
-together at the bounds in :ref:`Kani proof coverage <kani-coverage-json>`.
-The full reader and document contracts remain open.
+a round trip for its model. Kani checks typed field dispatch, compares
+the Rust writer with a byte model of Lean's ``writeBody``, and checks
+the reader and writer together at the bounds in
+:ref:`Kani proof coverage <kani-coverage-json>`. The full reader and
+document contracts remain open.
 
 .. _specifications-packages:
 
