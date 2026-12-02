@@ -191,3 +191,7 @@ mod fuzz;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "image_bootstrap/kani.rs"]
+mod proofs;

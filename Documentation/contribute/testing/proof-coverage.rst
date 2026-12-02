@@ -416,6 +416,35 @@ Config input and journal checks
      - Equal exactly when reset count, sequence, PCR, kind, initial
        value and root agree
 
+   * - ``image_bootstrap_path_valid``
+     - ``path_valid()`` of :src:`rust/src/util/image_bootstrap.rs`
+     - Every counted byte string of 0 to 8 bytes
+     - An accepted path is absolute and beyond the root, without parent
+       or interior empty components. Every absolute path of plain
+       components is accepted
+   * - ``kernel_release_prefix``
+     - ``prefix_matches()`` of :src:`rust/src/util/kernel_release.rs`
+     - Every pair of counted byte strings of 0 to 8 bytes
+     - Matches the empty prefix, or equal prefix bytes that end with
+       the release or before a dot, dash or NUL
+   * - ``dm_name_short``
+     - ``dm_name_ok()`` of :src:`rust/src/util/dm_verity.rs`
+     - Names of 0 to 7 bytes
+     - Accepts exactly nonempty names of letters, digits, dots,
+       underscores or dashes, excluding the two names ``.`` and ``..``
+   * - ``dm_name_long``
+     - The same name validator
+     - Names of 127 or 128 bytes with any first seven bytes and
+       ``a`` after them
+     - Accepts the 127-byte name exactly when its first seven bytes
+       are allowed. Refuses the 128-byte name
+   * - ``dm_device_numbers``
+     - ``dm_device()`` of :src:`rust/src/util/dm_verity.rs`
+     - Tokens of 0 to 7 bytes
+     - Accepts exactly two nonempty decimal numbers separated by a
+       colon and preserves both in the Linux device number. Refusal
+       preserves the earlier output
+
 The four long-input proofs model out warning formatting, emission and
 scratch cleanup, as the short-input proof does.
 

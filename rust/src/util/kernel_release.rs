@@ -15,3 +15,7 @@ pub(crate) fn prefix_matches(release: &[u8], prefix: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "kernel_release/kani.rs"]
+mod proofs;

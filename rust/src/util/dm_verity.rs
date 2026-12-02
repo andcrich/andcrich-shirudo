@@ -1255,3 +1255,7 @@ pub(crate) fn mount_at(device: &DmVerity, mountpoint: &CStr, executable: bool) -
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+#[path = "dm_verity/kani.rs"]
+mod proofs;
