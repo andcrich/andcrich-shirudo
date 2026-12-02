@@ -805,12 +805,10 @@ impl ConfigUpdate<'_> {
         self.selection_save(&record, c"next-boot", c".next-boot.tmp", false)
     }
 
-    /// The staged target when the boot with `reset` after `previous` takes
-    /// it, or None to keep the selection in force.
-    pub(crate) fn staged(
+    fn next_boot_target(
         &self,
         previous: &ConfigUpdateRecord,
-        reset: u32,
+        reset: Option<u32>,
     ) -> Result<Option<ConfigUpdateTarget>, c_int> {
         let staged = match self.read_staged() {
             Ok(staged) => staged,
@@ -820,14 +818,38 @@ impl ConfigUpdate<'_> {
         if staged.pending {
             return Err(-EBADMSG);
         }
-        if staged.reset_count == reset || same_target(&staged.target, &previous.target) {
+        if reset.is_some_and(|reset| staged.reset_count == reset)
+            || same_target(&staged.target, &previous.target)
+        {
             return Ok(None);
         }
         if staged.sequence != previous.sequence || !same_boot(&staged, previous) {
-            crate::log::warn(b"image: ignoring staged config because the active selection changed");
+            if reset.is_some() {
+                crate::log::warn(
+                    b"image: ignoring staged config because the active selection changed",
+                );
+            }
             return Ok(None);
         }
         Ok(Some(staged.target))
+    }
+
+    /// The next boot selection, before checking the next TPM reset.
+    pub(crate) fn next_boot(
+        &self,
+        previous: &ConfigUpdateRecord,
+    ) -> Result<Option<ConfigUpdateTarget>, c_int> {
+        self.next_boot_target(previous, None)
+    }
+
+    /// The staged target when the boot with `reset` after `previous` takes
+    /// it, or None to keep the selection in force.
+    pub(crate) fn staged(
+        &self,
+        previous: &ConfigUpdateRecord,
+        reset: u32,
+    ) -> Result<Option<ConfigUpdateTarget>, c_int> {
+        self.next_boot_target(previous, Some(reset))
     }
 
     /// A staged selection the boot in force came from goes with it.

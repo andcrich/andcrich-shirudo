@@ -1449,13 +1449,12 @@ pub(crate) fn status(json: bool) -> c_int {
         Ok(record) => record,
         Err(err) => return err,
     };
-    let staged = match with_journal(|j| j.read_staged()) {
-        Ok(staged) => Some(staged),
-        Err(err) if err == -ENOENT => None,
+    let staged = match with_journal(|j| j.next_boot(&record)) {
+        Ok(staged) => staged,
         Err(err) => return err,
     };
     let hex = |root: &[u8; 32]| -> String { root.iter().map(|b| format!("{b:02x}")).collect() };
-    let next_root = staged.map(|staged| hex(&staged.target.root_hash));
+    let next_root = staged.map(|staged| hex(&staged.root_hash));
     let root = hex(&record.target.root_hash);
     let ret = if record.pending {
         -EINPROGRESS

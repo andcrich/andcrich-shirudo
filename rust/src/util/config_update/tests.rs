@@ -244,3 +244,35 @@ fn saved_record_rejects_disallowed_pcr() {
 
     assert!(matches!(record_decode(encoded, true), Err(err) if err == -EBADMSG));
 }
+
+#[test]
+#[cfg_attr(miri, ignore = "journal uses libc openat, flock and fsync")]
+fn next_boot_view_ignores_obsolete_stage() {
+    let case = JournalCase::new();
+    assert_eq!(case.init(b'A'), Ok(()));
+    assert_eq!(case.stage(b'B'), Ok(()));
+    {
+        let journal = case.open();
+        let current = journal.read_state().unwrap();
+        assert_eq!(
+            journal
+                .next_boot(&current)
+                .unwrap()
+                .map(|target| target.root_hash),
+            Some([b'B'; 32])
+        );
+    }
+    std::fs::rename(case._dir.join("next-boot"), case._dir.join("saved-stage")).unwrap();
+    assert_eq!(case.update(b'C'), Ok(()));
+    // Leave the old stage on disk as a stop after completion would.
+    std::fs::rename(case._dir.join("saved-stage"), case._dir.join("next-boot")).unwrap();
+    let journal = case.open();
+    let current = journal.read_state().unwrap();
+    assert_eq!(
+        journal
+            .next_boot(&current)
+            .unwrap()
+            .map(|target| target.root_hash),
+        None
+    );
+}

@@ -1124,7 +1124,9 @@ and package member names.
 
 The ``bpm_state`` suite reopens the pending package record at each phase.
 ``bpm_install`` checks that discarding an incomplete version preserves the
-old one and leaves the version name free for retry.
+old one and leaves the version name free for retry. ``config_update``
+checks that an obsolete stage can stay on disk without appearing as a
+selection for the next boot.
 
 The tests in :src:`rust/src/builtin/bpm/cleanup/tests.rs` check that
 uninstall holds each directive open through detach, removes older package

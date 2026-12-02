@@ -277,8 +277,9 @@ It rechecks the exact root, signature, image contents and certificate
 vouches before enrollment. The normal boot event measures its activation.
 
 A live update that activates a different root removes the stage.
-Updating to the already active root preserves it. A stale stage is ignored
-with a warning. A valid stage stays on disk until full init succeeds,
+Updating to the already active root preserves it. Boot warns and ignores
+a stale stage. Image status omits it. A valid stage stays on disk until
+full init succeeds,
 including upatch restore and register binding. An interrupted init uses
 the normal pending-activation recovery rules. Staging again replaces the
 record; ``image stage --cancel`` removes it. Neither operation reboots.
