@@ -303,8 +303,8 @@ fn write_new(payload: Payload<'_>, dir: BorrowedFd<'_>, name: &CStr) -> Result<(
     written
 }
 
-/// The new file is 0600 whatever the umask. OpenSSL's allocated key text
-/// is scrubbed by the allocator when it goes.
+/// The new file is 0600 whatever the umask. OpenSSL clears its own
+/// key buffer; the Rust allocator zeroes the serialized copy on free.
 fn fill(file: &File, payload: Payload<'_>, fail: &dyn Fn(&[u8], &io::Error)) -> Result<(), ()> {
     file.set_permissions(Permissions::from_mode(0o600))
         .map_err(|e| fail(b"fchmod", &e))?;
@@ -318,7 +318,7 @@ fn fill(file: &File, payload: Payload<'_>, fail: &dyn Fn(&[u8], &io::Error)) -> 
     };
     let text = text.map_err(|e| complain_stack(what, &e))?;
     let mut out = file;
-    out.write_all(&text).map_err(|e| fail(b"write", &e))?;
+    out.write_all(&text).map_err(|_| openssl_complain(what))?;
     file.sync_all().map_err(|e| fail(sync, &e))
 }
 
