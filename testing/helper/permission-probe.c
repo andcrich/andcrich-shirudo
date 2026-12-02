@@ -4,7 +4,9 @@
 /*
  * A program for a program image of the test VM: what its task may do
  * with the device-mapper permission, and where its code may come from.
- * Each probe prints the errno it met, 0 for none.
+ * Each probe prints the errno it met, 0 for none. The paths are those of
+ * the VM, where the image is mounted under the name probe: none comes
+ * from the command line.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -20,6 +22,10 @@
 #include "../../include/shirudo/misc.h"
 
 #define PROBE_DEVICE "shirudo-permission-probe"
+#define IMAGE_BIN "/run/shirudo/images/probe/usr/bin"
+#define LABELLED IMAGE_BIN "/probe"
+#define UNLABELLED IMAGE_BIN "/plain"
+#define OUTSIDE "/bin/true"
 
 static int dm_request(int fd, __u64 request)
 {
@@ -69,6 +75,17 @@ static int probe_map(const char *path)
 	return ret;
 }
 
+/* Run the image's labelled or unlabelled program, to probe the DM guard. */
+static int exec_dm(const char *path)
+{
+	char name[] = "probe", command[] = "dm";
+	char *const args[] = { name, command, NULL };
+
+	execv(path, args);
+	printf("exec=%d\n", errno);
+	return 1;
+}
+
 int main(int argc, char **argv)
 {
 	const char *command = argc > 1 ? argv[1] : "";
@@ -87,14 +104,16 @@ int main(int argc, char **argv)
 		}
 		if (waitpid(child, &status, 0) != child)
 			return 1;
-	} else if (!strcmp(command, "map") && argc == 3) {
-		printf("map=%d\n", -probe_map(argv[2]));
+	} else if (!strcmp(command, "map-image")) {
+		printf("map=%d\n", -probe_map(UNLABELLED));
+	} else if (!strcmp(command, "map-outside")) {
+		printf("map=%d\n", -probe_map(OUTSIDE));
 	} else if (!strcmp(command, "map-anonymous")) {
 		printf("map=%d\n", -probe_map(NULL));
-	} else if (!strcmp(command, "exec") && argc > 2) {
-		execv(argv[2], argv + 2);
-		printf("exec=%d\n", errno);
-		return 1;
+	} else if (!strcmp(command, "exec-labelled")) {
+		return exec_dm(LABELLED);
+	} else if (!strcmp(command, "exec-unlabelled")) {
+		return exec_dm(UNLABELLED);
 	} else if (!strcmp(command, "wait")) {
 		printf("pid=%d\n", getpid());
 		fflush(stdout);

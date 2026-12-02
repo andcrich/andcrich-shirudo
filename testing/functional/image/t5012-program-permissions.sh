@@ -87,20 +87,20 @@ os.setxattr(sys.argv[1], \"security.bpf.shirudo.allow\", (1).to_bytes(8, \"littl
 test_expect_success 'a fork keeps the permission and the next exec decides it again' '
 	"$P/probe" fork-dm >"$W/out" &&
 	grep -qx "dm=0" "$W/out" &&
-	"$P/probe" exec "$P/plain" dm >"$W/out" &&
+	"$P/probe" exec-unlabelled >"$W/out" &&
 	grep -qx "dm=1" "$W/out" &&
-	"$P/plain" exec "$P/probe" dm >"$W/out" &&
+	"$P/plain" exec-labelled >"$W/out" &&
 	grep -qx "dm=0" "$W/out"
 '
 
 test_expect_success 'a task with a permission maps executable code of its own image alone' '
-	"$P/probe" map "$P/plain" >"$W/out" &&
+	"$P/probe" map-image >"$W/out" &&
 	grep -qx "map=0" "$W/out" &&
-	"$P/probe" map /bin/true >"$W/out" &&
+	"$P/probe" map-outside >"$W/out" &&
 	grep -qx "map=13" "$W/out" &&
 	"$P/probe" map-anonymous >"$W/out" &&
 	grep -qx "map=13" "$W/out" &&
-	"$P/plain" map /bin/true >"$W/out" &&
+	"$P/plain" map-outside >"$W/out" &&
 	grep -qx "map=0" "$W/out"
 '
 
