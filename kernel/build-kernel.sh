@@ -77,9 +77,10 @@ riscv64) KARCH=riscv ;;
 *) die "unsupported --arch $ARCH (x86-64, arm64, riscv64)" ;;
 esac
 
-# Symbols a full-profile fragment may ask for that only some LLVM
-# versions or architectures provide. They are dropped with a warning;
-# every other symbol must land in the final .config exactly as requested.
+# Symbols a full-profile fragment asks for that the pinned tree and clang
+# 23 do not give one architecture, each with the reason. They are dropped
+# with a warning on that architecture only; every other symbol must land
+# in the final .config exactly as requested.
 ALLOW_DROP=()
 case "$PROFILE" in
 ci)
@@ -94,20 +95,27 @@ full)
 	BLACKLIST="$REPO/blacklist.conf"
 	BASE=defconfig
 	SFX=-full
-	ALLOW_DROP=(
-		# clang 21 or later
-		KSTACK_ERASE
-		# arm64 refuses kernel BTI with clang 21 or later,
-		# https://github.com/llvm/llvm-project/issues/215547
-		ARM64_BTI_KERNEL
-		# needs HAVE_LIVEPATCH, absent on riscv
-		LIVEPATCH
-		# needs ARCH_SUPPORTS_MSEAL_SYSTEM_MAPPINGS
-		MSEAL_SYSTEM_MAPPINGS
-		# riscv: -fzero-call-used-regs, -fcf-protection and the Zabha
-		# assembler support arrive with clang 19
-		ZERO_CALL_USED_REGS RISCV_USER_CFI RISCV_ISA_ZABHA
-	)
+	case "$ARCH" in
+	arm64)
+		ALLOW_DROP=(
+			# no kernel BTI with clang 21 or later,
+			# https://github.com/llvm/llvm-project/issues/215547
+			ARM64_BTI_KERNEL
+		)
+		;;
+	riscv64)
+		ALLOW_DROP=(
+			# no HAVE_LIVEPATCH on riscv
+			LIVEPATCH
+			# riscv's defconfig sets CHECKPOINT_RESTORE, which
+			# MSEAL_SYSTEM_MAPPINGS excludes
+			MSEAL_SYSTEM_MAPPINGS
+			# clang 23 takes Zicfiss only as an experimental
+			# extension, so the Kconfig probe fails
+			RISCV_USER_CFI
+		)
+		;;
+	esac
 	;;
 *) die "unsupported --profile $PROFILE (ci, full)" ;;
 esac
@@ -310,7 +318,7 @@ for sym in $(printf '%s\n' "${!WANT[@]}" | sort); do
 	esac
 	[ "$ok" = 1 ] && continue
 	if [ "$want" != n ] && allowed_drop "$sym"; then
-		log "warning: CONFIG_$sym=$want (${WANTSRC[$sym]}) not available with this LLVM or architecture (got $got)"
+		log "warning: CONFIG_$sym=$want (${WANTSRC[$sym]}) not available on $ARCH (got $got)"
 		WARN=$((WARN + 1))
 	else
 		log "error: CONFIG_$sym wanted $want by ${WANTSRC[$sym]}, final .config has $got"

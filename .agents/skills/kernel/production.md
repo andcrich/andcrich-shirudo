@@ -38,10 +38,11 @@ result.
   inside a comment.
 - A symbol goes into `kernel.conf` only if every architecture can set
   it, otherwise into the architecture's file.
-- A symbol that only some LLVM versions or architectures provide is
-  listed in `ALLOW_DROP` in `build-kernel.sh` with the reason, and is
-  dropped with a warning; every other symbol must land exactly as
-  written or the build stops. Do not weaken that check to make a run
+- A symbol the pinned tree and clang 23 cannot give one architecture is
+  listed in that architecture's `ALLOW_DROP` in `build-kernel.sh` with
+  the reason, and is dropped there with a warning; every other symbol
+  must land exactly as written on every architecture or the build
+  stops. A drop that only an older clang causes gets no entry. Do not weaken that check to make a run
   pass.
 - No choice member goes in `blacklist.conf`, where Kconfig reselects the
   default: set the wanted member in a fragment instead.
@@ -96,7 +97,8 @@ kernel/build-kernel.sh --profile full --arch riscv64 --config-only
 ```
 
 A change that adds or removes a symbol is done when all three pass with
-no new error, and every new warning is a symbol of `ALLOW_DROP`.
+no new error, and every new warning is a symbol of that architecture's
+`ALLOW_DROP`.
 
 - The ML-DSA module key needs an `openssl` with ML-DSA-87, OpenSSL 3.5
   or later, on `PATH` even for `--config-only`, because Kconfig offers
