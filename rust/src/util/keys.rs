@@ -19,9 +19,7 @@ use openssl::x509::X509;
 use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ENOKEY, ENOMEM, text};
 use crate::sys::libc::{F_OK, O_DIRECTORY, O_RDONLY, PATH_MAX, S_IFMT, S_IFREG, access, faccessat};
 use crate::text::name_has_suffix;
-use crate::util::crypto_openssl::{
-    self, cert_der_is_mldsa87, pubkey_digest, verify_detached_x509, x509_from_der,
-};
+use crate::util::crypto_openssl::{self, pubkey_digest, verify_detached_x509, x509_from_der};
 use crate::util::hex::encode;
 use crate::util::image_config;
 use crate::util::io::{dir_names, dir_names_at, open_beneath, open_trusted, read_whole, stat_fd};
@@ -202,6 +200,17 @@ pub(crate) fn digest_der(der: &[u8]) -> Result<CertDigests, c_int> {
     })
 }
 
+/// A certificate about to join a trusted set: digest its DER first,
+/// then require ML-DSA-87 and name the offending path on refusal.
+fn member_digest_der(path: &[u8], der: &[u8]) -> Result<CertDigests, c_int> {
+    let digests = digest_der(der)?;
+    let ret = require_mldsa87(der, path);
+    if ret != 0 {
+        return Err(ret);
+    }
+    Ok(digests)
+}
+
 /// A copy of the certificate with digest `sha256` kept for the life of
 /// the process, once: -E2BIG with the store full, or -ENOMEM.
 fn der_keep(sha256: &[u8; 32], der: &[u8]) -> Result<(), c_int> {
@@ -241,13 +250,9 @@ pub(crate) fn cert_x509(c: &TrustedCert) -> Result<X509, c_int> {
 
 /// The digests of the certificate at `path`, its bytes kept for the
 /// set.
-fn take_file(path: &CStr, require_mldsa87: bool) -> Result<CertDigests, c_int> {
+fn take_file(path: &CStr) -> Result<CertDigests, c_int> {
     let der = read_der(path)?;
-    let digests = digest_der(&der)?;
-
-    if require_mldsa87 && !cert_der_is_mldsa87(&der) {
-        return Err(-EKEYREJECTED);
-    }
+    let digests = member_digest_der(path.to_bytes(), &der)?;
     der_keep(&digests.sha256, &der)?;
     Ok(digests)
 }
@@ -501,9 +506,6 @@ fn admit_vouched(
                 c.done = true;
                 continue;
             }
-            if !cert_der_is_mldsa87(&c.der) {
-                continue;
-            }
             let Ok(sig) = read_vouch(c, trusted) else {
                 continue;
             };
@@ -544,7 +546,7 @@ fn scan_trusted(keys_dir: &[u8], revoked_dir: &CStr) -> Result<Vec<Candidate>, c
         }
         let path = path_of(&[dir.to_bytes(), b"/", &name])?;
         let der = read_der(&path)?;
-        let digests = digest_der(&der)?;
+        let digests = member_digest_der(path.to_bytes(), &der)?;
 
         if !is_revoked(revoked_dir, &digests.fingerprint) {
             cands.push(Candidate {
@@ -579,7 +581,7 @@ fn scan_trusted_at(keys: BorrowedFd<'_>) -> Result<Option<(OwnedFd, Vec<Candidat
         let name = CString::new(name).map_err(|_| -EINVAL)?;
         let path = path_of(&[IMAGE_KEYS_DIR.to_bytes(), b"/trusted/", name.to_bytes()])?;
         let der = read_der_at(trusted.as_fd(), &name)?;
-        let digests = digest_der(&der)?;
+        let digests = member_digest_der(path.to_bytes(), &der)?;
 
         cands.push(Candidate {
             path: path.into_bytes(),
@@ -610,7 +612,7 @@ fn load_set(
             default_revoked.as_c_str()
         }
     };
-    let digests = take_file(primary, false)?;
+    let digests = take_file(primary)?;
 
     if !is_revoked(revoked_dir, &digests.fingerprint) {
         set.add(primary.to_bytes(), &digests, None, None)?;
@@ -636,7 +638,7 @@ pub(crate) fn load_image_at(
     with_trusted: bool,
 ) -> Result<TrustedSet, c_int> {
     let mut set = TrustedSet::default();
-    let digests = take_file(primary, true)?;
+    let digests = take_file(primary)?;
 
     set.add(primary.to_bytes(), &digests, None, None)?;
     let Some(keys) = keys else {

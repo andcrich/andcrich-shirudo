@@ -80,8 +80,9 @@ the switch to the root file system. It needs
    completely and validate its contents.
 #. Build the BPF trust set from the runtime's ``keys/cert.der`` and the
    config's vouched certificates, less its revocations, with the
-   runtime certificate always included. Enroll the set in the ``.bpf``
-   keyring, seal it, and check that it holds exactly that set.
+   runtime certificate always included. A certificate among them whose
+   key is not ML-DSA-87 ends ``init`` here. Enroll the set in the
+   ``.bpf`` keyring, seal it, and check that it holds exactly that set.
 #. Unmount the runtime and the candidate config and remove their
    mappings.
 #. Label the state tree on the first boot, and mark the directories

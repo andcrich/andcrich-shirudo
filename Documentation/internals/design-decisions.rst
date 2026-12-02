@@ -110,10 +110,10 @@ the target needs no code of its own for it.
 
 The costs: OpenSSL 3.5 or later on both sides, ``CONFIG_CRYPTO_MLDSA``
 in the target kernel, and signatures of several kilobytes. TPM evidence
-stays classical, because TPMs sign with ECDSA and RSA. The target checks
-the algorithm of the certificates its pre-flight reads; it does not check
-repository certificates or certificates a signed config adds, which
-:doc:`/security/threat-model` lists.
+stays classical, because TPMs sign with ECDSA and RSA. The kernel does
+not know the rule: it verifies with whatever key its keyrings hold, so
+the target keeps it by enrolling ML-DSA-87 certificates alone and by
+verifying its own signatures only under one.
 
 A per-boot NV register
 ----------------------

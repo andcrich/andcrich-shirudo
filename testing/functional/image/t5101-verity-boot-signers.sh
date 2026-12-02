@@ -18,7 +18,7 @@ x86_64|aarch64|riscv64) ;;
 *) verity_required "no keyctl syscall numbers for this architecture" ;;
 esac
 : "${SHIRUDO_TEST_KEY_FIXTURES:=/root/verity-key-fixtures}"
-for name in config-boot-keys config-live-new-key; do
+for name in config-boot-keys config-live-new-key config-rsa-signer; do
 	for suffix in img verity roothash p7s; do
 		[ -r "$SHIRUDO_TEST_KEY_FIXTURES/$name.$suffix" ] ||
 			verity_required "missing signed key fixture: $name.$suffix"
@@ -48,6 +48,10 @@ test_expect_success 'boot enrolls the vouched signer and quotes its signed CONFI
 
 test_expect_success 'a signed CONFIG needing a new live signer refuses before changes' '
 	python3 functional/image/t5101-verity-boot-signers.py new-signer "$work"
+'
+
+test_expect_success 'a signed CONFIG vouching for an RSA signer refuses before changes' '
+	python3 functional/image/t5101-verity-boot-signers.py other-signer "$work"
 '
 
 test_expect_success 'the current CONFIG with two boot-enrolled signers is a no-op' '

@@ -388,11 +388,6 @@ pub(crate) fn cert_is_mldsa87(cert: &Cert) -> bool {
     cert.imp.as_deref().is_some_and(x509_is_mldsa87)
 }
 
-/// Whether the DER holds an ML-DSA-87 certificate.
-pub(crate) fn cert_der_is_mldsa87(der: &[u8]) -> bool {
-    x509_from_der(der).is_ok_and(|cert| x509_is_mldsa87(&cert))
-}
-
 /// The certificate in `der` into `cert`: 0 or -EINVAL.
 ///
 /// # Safety

@@ -551,6 +551,23 @@ if [[ "${TEST_VM_SUITE:-}" == register ]]; then
 	exit 0
 fi
 
+if [[ "${TEST_VM_SUITE:-}" == signer-algorithm ]]; then
+	log "running the signer algorithm tests on a boot config that vouches for an RSA signer"
+	: >/mnt/shirudo-out/failed-tests
+	: >/mnt/shirudo-out/failed-suites
+	(
+		cd testing
+		. ./test-filter.sh
+		for t in functional/image/t5010-*.sh; do
+			test_matches "$t" || continue
+			SHIRUDO_TEST_SIGNER_ALGORITHM_VM=1 \
+				SHIRUDO_TEST_FAILURES_FILE=/mnt/shirudo-out/failed-tests \
+				sh "$t"
+		done
+	)
+	exit 0
+fi
+
 (cd "$BUNDLE/verity" && sha256sum -c manifest)
 if ! mountpoint -q /run/shirudo/runtime ||
    ! mountpoint -q /run/shirudo/config; then

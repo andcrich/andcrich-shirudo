@@ -782,13 +782,22 @@ fn keys_add(args: &[&CStr]) -> c_int {
     let set = match load(keys_dir, None, true) {
         Ok(set) => set,
         Err(ret) => {
-            error(&[
-                b"keys add: no trusted set under ",
-                keys_dir.to_bytes(),
-                b": ",
-                strerr(-ret),
-                b" (install the primary certificate first)",
-            ]);
+            if ret == -ENOENT {
+                error(&[
+                    b"keys add: no trusted set under ",
+                    keys_dir.to_bytes(),
+                    b": ",
+                    strerr(-ret),
+                    b" (install the primary certificate first)",
+                ]);
+            } else {
+                error(&[
+                    b"keys add: load the trusted set under ",
+                    keys_dir.to_bytes(),
+                    b": ",
+                    strerr(-ret),
+                ]);
+            }
             return 1;
         }
     };

@@ -15,6 +15,7 @@ fn anchor_digest_of_one_is_that_one() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to hash certificates")]
 fn anchor_digest_hashes_the_sorted_digests() {
     let mut sorted = Vec::new();
     for d in [digest(1), digest(2), digest(3)] {
@@ -33,6 +34,7 @@ fn anchor_digest_hashes_the_sorted_digests() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to hash certificates")]
 fn anchor_digest_wants_one_to_keys_max() {
     assert_eq!(anchor_digest(&[]), Err(-EINVAL));
     assert!(anchor_digest(&[digest(0); KEYS_MAX]).is_ok());
@@ -49,6 +51,7 @@ fn vouch_payload_is_the_prefix_its_nul_and_the_der() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to parse certificates")]
 fn digest_der_refuses_what_is_not_a_certificate() {
     assert_eq!(digest_der(b"").err(), Some(-EINVAL));
     assert_eq!(digest_der(b"\x30\x03abc").err(), Some(-EINVAL));
@@ -103,6 +106,7 @@ fn signers() -> &'static [Signer; 4] {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
 fn a_set_takes_vouched_members_in_rounds_sorted_by_sha256() {
     let [a, b, c, _] = signers();
     let dir = keys_dir(a);
@@ -154,6 +158,7 @@ fn a_set_takes_vouched_members_in_rounds_sorted_by_sha256() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
 fn a_set_counts_the_unvouched_and_leaves_out_the_revoked() {
     let [a, b, c, d] = signers();
     let dir = keys_dir(a);
@@ -174,6 +179,7 @@ fn a_set_counts_the_unvouched_and_leaves_out_the_revoked() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
 fn an_image_set_counts_vouches_of_the_revoked() {
     let [a, b, c, _] = signers();
     let dir = keys_dir(a);
@@ -202,27 +208,57 @@ fn an_image_set_counts_vouches_of_the_revoked() {
 
 #[test]
 #[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
-fn image_set_refuses_non_mldsa87_primary_and_vouched_members() {
-    for algorithm in ["EC", "ML-DSA-65"] {
+fn trusted_sets_take_mldsa87_primary_and_members_alone() {
+    let primary = signer("primary");
+    let member = signer("member");
+    let dir = keys_dir(&primary);
+    trust(&dir, "member", &member, Some(&primary));
+    let keys = File::open(dir.join("keys")).unwrap();
+    assert_eq!(load(&dir.cpath("keys"), None, true).unwrap().len(), 2);
+    assert_eq!(
+        load_image_at(&dir.cpath("keys/cert.der"), Some(keys.as_fd()), true)
+            .unwrap()
+            .len(),
+        2
+    );
+
+    for algorithm in ["ML-DSA-65", "RSA"] {
         let other = signer_with_algorithm(algorithm, algorithm);
         let dir = keys_dir(&other);
-
+        assert_eq!(
+            load(&dir.cpath("keys"), None, true).err(),
+            Some(-EKEYREJECTED)
+        );
         assert_eq!(
             load_image_at(&dir.cpath("keys/cert.der"), None, true).err(),
             Some(-EKEYREJECTED)
         );
-        assert_eq!(load(&dir.cpath("keys"), None, false).unwrap().len(), 1);
 
-        let primary = signer("primary");
         let dir = keys_dir(&primary);
         trust(&dir, "other", &other, Some(&primary));
-        let host_set = load(&dir.cpath("keys"), None, true).unwrap();
-        assert_eq!((host_set.len(), host_set.n_unvouched()), (1, 1));
         let keys = File::open(dir.join("keys")).unwrap();
-        let image_set =
-            load_image_at(&dir.cpath("keys/cert.der"), Some(keys.as_fd()), true).unwrap();
-        assert_eq!((image_set.len(), image_set.n_unvouched()), (1, 1));
+        assert_eq!(
+            load(&dir.cpath("keys"), None, true).err(),
+            Some(-EKEYREJECTED)
+        );
+        assert_eq!(
+            load_image_at(&dir.cpath("keys/cert.der"), Some(keys.as_fd()), true).err(),
+            Some(-EKEYREJECTED)
+        );
     }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
+fn revoked_certificates_keep_their_original_algorithm() {
+    let primary = signer("primary");
+    let member = signer("member");
+    let retired = signer_with_algorithm("retired", "RSA");
+    let dir = keys_dir(&primary);
+    trust(&dir, "member", &member, Some(&primary));
+    revoke(&dir, &retired);
+    let set = load(&dir.cpath("keys"), None, true).unwrap();
+    assert_eq!((set.len(), set.n_revoked()), (2, 1));
 }
 
 #[test]
@@ -243,6 +279,7 @@ fn only_an_mldsa87_certificate_is_taken() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
 fn a_set_holds_at_most_keys_max() {
     let [a, ..] = signers();
     let dir = keys_dir(a);
@@ -255,6 +292,7 @@ fn a_set_holds_at_most_keys_max() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
 fn a_scan_looks_at_scan_max_certificates() {
     let [a, b, ..] = signers();
     let dir = keys_dir(a);
@@ -269,6 +307,7 @@ fn a_scan_looks_at_scan_max_certificates() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to generate certificates")]
 fn revoked_certificates_count_toward_both_scan_limits() {
     let [a, b, c, ..] = signers();
     let dir = keys_dir(a);
@@ -287,6 +326,7 @@ fn revoked_certificates_count_toward_both_scan_limits() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "scans a 1 MiB file under Miri")]
 fn read_der_wants_a_regular_file_of_one_to_der_max_bytes() {
     let dir = TempDir::new();
     std::fs::write(dir.join("empty"), b"").unwrap();

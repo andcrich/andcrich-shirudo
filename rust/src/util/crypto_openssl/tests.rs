@@ -5,6 +5,7 @@ use super::*;
 use crate::testutil::cert::{sign_detached, signer_with_algorithm};
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to compute the digest")]
 fn sha256_matches_fips_180_vector() {
     let d = sha256(b"abc").unwrap();
 
@@ -25,6 +26,7 @@ fn sha256_buffer_zeroes_a_failed_digest() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to parse CMS and certificates")]
 fn signers_need_a_complete_envelope() {
     let corpus = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -55,7 +57,6 @@ fn signers_need_a_complete_envelope() {
 #[cfg_attr(miri, ignore = "uses OpenSSL to generate and sign certificates")]
 fn only_mldsa87_certificates_verify_detached_cms() {
     assert!(!cert_is_mldsa87(&Cert::new()));
-    assert!(!cert_der_is_mldsa87(b"bad certificate"));
 
     for algorithm in [
         "ML-DSA-87",
@@ -72,7 +73,6 @@ fn only_mldsa87_certificates_verify_detached_cms() {
 
         assert_eq!(cms_signed_by(&signature, &cert), 1);
         assert_eq!(cert_is_mldsa87(&cert), algorithm == "ML-DSA-87");
-        assert_eq!(cert_der_is_mldsa87(&signer.der), algorithm == "ML-DSA-87");
         if algorithm == "ML-DSA-87" {
             assert_eq!(verify_detached(b"index", &signature, &cert), 0);
             assert_eq!(verify_detached(b"other", &signature, &cert), -EINVAL);
@@ -87,6 +87,7 @@ fn only_mldsa87_certificates_verify_detached_cms() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to parse certificates")]
 fn certificate_owner_clears_on_reparse() {
     let corpus = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -106,6 +107,7 @@ fn certificate_owner_clears_on_reparse() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to parse certificates")]
 fn der_bio_reads_one_certificate_and_rejects_bad_input() {
     let corpus = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -164,6 +166,7 @@ fn oaep_encryption_uses_the_supplied_label() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "uses OpenSSL to decode base64")]
 fn base64_decode_keeps_libcrypto_input_rules() {
     let mut out = [0u8; 6];
 
