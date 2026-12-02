@@ -4,11 +4,13 @@
 import Shirudo.Chain
 
 /-!
-`bpm tree sync`, `cmd_bpm_tree_sync()` of builtin-bpm.c. It reads the
+`bpm tree sync` follows `sync()` and `recover_pending()` of
+`rust/src/builtin/bpm/tree.rs`, ported from `cmd_bpm_tree_sync()` and
+`tree_recover_pending()` of `builtin-bpm.c` on main. It reads the
 node's state, fetches a signed tree publication, refuses one that
 `TreePublication::parse()`, `publication_check()`, `operation_validate()` or
 `publication_follows()` refuses, cuts the outcomes record to the cursor,
-runs `tree_recover_pending()` and writes the state with the publication's
+runs `recover_pending()` and writes the state with the publication's
 generation, manifest digest and head. Then, for each operation past the
 cursor that its selector matches, it writes `pending.json`, installs the
 upatch, extends the register and records the `tree_op` event, appends a line
@@ -69,7 +71,7 @@ the head on the state written at acceptance and on the cursor check of
 `Follows`. The parent check of `Follows` is not needed by any of these
 theorems. `Assumptions` states what the code cannot show.
 
-The model also assumes what review of the C shows: only sync writes these
+The model also assumes what review of the Rust shows: only sync writes these
 files, which the seal ensures; a write is whole or absent, as
 `seal::write_file()` renames and `append_line()` drops a line it did not
 finish, and `outcome_append()` appends the same way, with every reader
@@ -80,9 +82,9 @@ eventlog record is one write, as a stop between them leaves the register
 ahead of the log. Installing or removing the upatch writes nothing the model
 holds: it succeeds or stops the sync. A stop after an install and before its
 measure leaves the operation pending and unmeasured, so the next sync
-applies it again, and that goes on to measure it: `upatch_install()` takes
+applies it again, and that goes on to measure it: `upatch::install()` takes
 the payload already loaded under the name as installed, and
-`upatch_remove()` an upatch already gone as removed.
+`upatch::remove()` an upatch already gone as removed.
 The CBMC harnesses for the former C tree implementation were removed
 when that implementation moved to Rust. This model remains a review
 reference for the Rust implementation.
@@ -514,7 +516,7 @@ def passed (lo hi : Int) (root : D) : List (Op I D) → List (OLine D)
     else if o.seq ≤ lo then passed lo hi root os
     else ⟨o.seq, false, root⟩ :: passed lo hi root os
 
-/-- The lines `tree_recover_pending()` appends once the pending operation
+/-- The lines `recover_pending()` appends once the pending operation
 `p` is applied, from the state `st` it starts from: those of the operations
 passed over, then the operation's own. -/
 def recLines (H : D → D → D) (pub : Pub T M I D) (st : State T M D)
@@ -530,10 +532,10 @@ section sync
 variable [DecidableEq T] [DecidableEq M] [DecidableEq I] [DecidableEq D]
 variable (H : D → D → D) (init : D)
 
-/-- The state `cmd_bpm_tree_sync()` starts from when the node has none. -/
+/-- The state `sync()` starts from when the node has none. -/
 def fresh (t : T) : State T M D := ⟨t, 0, 0, init, none, 0⟩
 
-/-- `tree_recover_pending()`: the writes it makes and the state the loop
+/-- `recover_pending()`: the writes it makes and the state the loop
 goes on from, or `none` for a refusal before it writes anything. Every
 refusal after a write stops the run as a crash there does. A pending
 operation at or below the cursor is removed before the publication is
@@ -566,7 +568,7 @@ def recover (n : Node T M I D) (pub : Pub T M I D) (st : State T M D) :
           else if r = st.root then unapplied
           else none
 
-/-- The loop of `cmd_bpm_tree_sync()` over the operations, with `sel` what
+/-- The loop of `sync()` over the operations, with `sel` what
 `selector_matches()` says of each: the writes and the state it ends
 with. An operation at or below the cursor is passed over, one the selector
 does not match gets its outcome line and moves the cursor in memory, and one
@@ -592,7 +594,7 @@ def loop (sel : Op I D → Bool) :
 digest `m`, run to its end: the writes it makes, in order. A publication it
 accepts has the outcomes record cut to the cursor first, and is recorded
 with its head once recovery is done and before the loop: `acc` is the state
-`cmd_bpm_tree_sync()` writes at acceptance. The check that the record covers
+`sync()` writes at acceptance. The check that the record covers
 the cursor is not a branch here: `outcomes_cover` shows that no node a
 history of syncs leaves fails it. -/
 def run (n : Node T M I D) (pub : Pub T M I D) (m : M) (sel : Op I D → Bool) :
@@ -1357,7 +1359,7 @@ theorem LoopRel.start {Signed : Pub T M I D → M → Prop}
     hsuf, hr, Int.le_of_eq hc.symm, ha, nolog_of_clean H init hinv hclean, ht,
     hsig, hg, hb⟩
 
-/-- What `tree_recover_pending()` writes, by where the run before it
+/-- What `recover_pending()` writes, by where the run before it
 stopped: nothing without a pending operation; the unlink alone when the
 cursor is at or past it; nothing, leaving the cursor below it, when it is
 neither measured nor appended; its line, then its outcome lines, the state
@@ -1382,7 +1384,7 @@ def RecoverSpec (n : Node T M I D) (lines : Op I D → List (OLine D))
       ws = complete (lines p) st ∧
       st.lastSeq = p.seq ∧ ∀ s, n.state = some s → st.headSeq = s.headSeq)
 
-/-- `tree_recover_pending()`, stopped after any of its writes: every node
+/-- `recover_pending()`, stopped after any of its writes: every node
 it leaves keeps the invariant and goes forward, the loop goes on from a
 clean node, and it writes what `RecoverSpec` says. -/
 theorem recover_inv {Signed : Pub T M I D → M → Prop}
@@ -2574,7 +2576,7 @@ theorem ocomplete_inv {H : D → D → D} {pub : Pub T M I D} {n : Node T M I D}
     fun q hq => absurd (show (none : Option (Op I D)) = some q from hq)
       (by simp)⟩
 
-/-- `tree_recover_pending()`, as far as the outcomes record and the head
+/-- `recover_pending()`, as far as the outcomes record and the head
 go, stopped after any of its writes, from a record cut to the cursor. The
 loop goes on from a record that holds exactly the lines up to its cursor,
 and an operation still pending is one of the publication. -/
@@ -2854,7 +2856,7 @@ theorem loop_lastSeq (sel : Op I D → Bool) :
         simp only at this ⊢
         omega
 
-/-- `tree_recover_pending()` refuses no reachable node that a publication
+/-- `recover_pending()` refuses no reachable node that a publication
 holding its pending operation reaches, when that operation is above the
 cursor: one at or below the cursor is removed whatever the publication
 holds, and one above it is found, its record and its line telling whether

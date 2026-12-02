@@ -1124,11 +1124,11 @@ and package member names.
 
 The ``bpm_state`` suite reopens the pending package record at each phase.
 ``bpm_install`` checks that discarding an incomplete version preserves the
-old one and leaves the version name free for retry. ``seal`` checks that a
-pulled package appears under its final name only after publication and
-that failed or competing staging files are removed. ``config_update``
+old one and leaves the version name free for retry. ``config_update``
 checks that an obsolete stage can stay on disk without appearing as a
-selection for the next boot.
+selection for the next boot. ``seal`` checks that staged output only
+appears under its final name after publication and preserves existing
+output.
 
 The tests in :src:`rust/src/builtin/bpm/cleanup/tests.rs` check that
 uninstall holds each directive open through detach, removes older package

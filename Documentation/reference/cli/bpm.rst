@@ -457,7 +457,7 @@ compare the result with a fingerprint you obtained out of band.
 pull and info
 -------------
 
-``pull`` downloads the package layer of an ``oci://`` reference into a
+``pull`` downloads the package layer of an ``oci://`` reference into an
 temporary file in the current directory. The final name appears after
 the size and digest checks pass. A stopped transfer can leave a
 ``.shirudo-pull-*`` file, which can be removed. The registry chooses the
