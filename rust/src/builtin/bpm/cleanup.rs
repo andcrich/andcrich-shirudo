@@ -11,7 +11,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use super::{Result, error, path};
 use crate::errno::{E2BIG, EINVAL, EIO, ENAMETOOLONG, ENODATA, ENODEV, ENOENT, ENOTDIR};
 use crate::sys::libc::{
-    AT_REMOVEDIR, O_DIRECTORY, O_NONBLOCK, O_RDONLY, S_IFMT, S_IFREG, errno, unlinkat,
+    AT_REMOVEDIR, O_DIRECTORY, O_NONBLOCK, O_RDONLY, S_IFMT, S_IFREG, errno, fsync, unlinkat,
 };
 use crate::text::cstr;
 use crate::util::bpm_oci::{name_ok, version_ok};
@@ -199,7 +199,12 @@ fn uninstall_at(
         Err(err) if err == -ENOENT => {}
         Err(err) => return Err(err),
     }
-    remove_dir(store, &package_name, package, 0)
+    remove_dir(store, &package_name, package, 0)?;
+    // SAFETY: store remains open after removing its child.
+    if unsafe { fsync(store.as_raw_fd()) } != 0 {
+        return Err(-errno());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

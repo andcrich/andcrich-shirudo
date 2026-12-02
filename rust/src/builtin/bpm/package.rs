@@ -11,19 +11,21 @@ use std::os::fd::AsRawFd;
 
 use super::cleanup;
 use super::fetch;
+use super::install::{self, MemberAction};
 use super::source::{self, Source};
 use super::{
     PACKAGE_MEDIA, PACKAGES_DIR, Result, curl_ready, error, fail, finish, lock, needs_enforcement,
-    path, print,
+    path, print, strerr,
 };
-use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT};
-use crate::text::{cstr, strscpy, strsprintf};
+use crate::errno::{E2BIG, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ESTALE};
+use crate::text::{cstr, strscpy};
 use crate::util::bpm_oci::{
     Client, MAX_NAME, digest_matches, manifest_layers, name_ok, version_ok,
 };
 use crate::util::bpm_package::{IndexEntry, semver_compare};
-use crate::util::bpm_state::{self, BpmStateEntry};
+use crate::util::bpm_state::{self, BpmStateEntry, PendingPhase};
 use crate::util::format::name_column_width;
+use crate::util::identity;
 use crate::util::json::JsonEmit;
 
 /// `BPM_MAX_STATE`: the most packages the state records.
@@ -31,11 +33,7 @@ const MAX_STATE: usize = 256;
 
 /// Fetch and install the package version through one opened archive and
 /// directories beneath this boot's checked state root.
-pub(super) fn package_install(
-    s: &Source,
-    entry: &IndexEntry,
-    old_version: Option<&[u8]>,
-) -> Result {
+pub(super) fn package_install(s: &Source, entry: &IndexEntry, next: &BpmStateEntry) -> Result {
     let mut c = Client::new();
     let name = cstr(&entry.name);
     let version = cstr(&entry.version);
@@ -69,6 +67,8 @@ pub(super) fn package_install(
     let url = c.url(repository, b"blobs", layer.digest())?;
     let mut install = super::install::Install::open(name, version)?;
     let result = (|| {
+        install.version_absent()?;
+        bpm_state::pending_write(next, PendingPhase::Prepare)?;
         c.get_file(
             &url,
             PACKAGE_MEDIA,
@@ -82,8 +82,10 @@ pub(super) fn package_install(
         }
         install.extract()?;
         install.check_cert()?;
-        install.load(old_version)
+        install.publish()?;
+        bpm_state::pending_advance(PendingPhase::Prepare, PendingPhase::Unload)
     })();
+    install.keep_extracted();
     install.finish(result)
 }
 
@@ -91,6 +93,158 @@ pub(super) fn package_install(
 /// directory init recorded for this boot.
 fn package_uninstall(st: &BpmStateEntry) -> Result {
     cleanup::uninstall(st)
+}
+
+fn package_next(source: &[u8], selected: &IndexEntry) -> Result<BpmStateEntry> {
+    let mut next = BpmStateEntry::new();
+    set(&mut next.name, cstr(&selected.name));
+    set(&mut next.version, cstr(&selected.version));
+    set(&mut next.source, source);
+    let path = package_path(cstr(&next.name), cstr(&next.version))?;
+    set(&mut next.path, &path);
+    Ok(next)
+}
+
+fn package_resume_rollback(
+    old: Option<&BpmStateEntry>,
+    next: &BpmStateEntry,
+    phase: PendingPhase,
+) -> Result {
+    if phase == PendingPhase::Undo {
+        install::apply(next, MemberAction::Undo)?;
+        bpm_state::pending_advance(phase, PendingPhase::Restore)?;
+    }
+    if let Some(old) = old {
+        install::apply(old, MemberAction::Load)?;
+    }
+    bpm_state::pending_advance(PendingPhase::Restore, PendingPhase::Prepare)?;
+    install::discard(next)?;
+    bpm_state::pending_clear(PendingPhase::Prepare)
+}
+
+fn package_rollback(
+    old: Option<&BpmStateEntry>,
+    next: &BpmStateEntry,
+    phase: PendingPhase,
+    error_code: c_int,
+) -> Result {
+    let rollback = if phase == PendingPhase::Unload {
+        PendingPhase::Restore
+    } else {
+        PendingPhase::Undo
+    };
+    let ret = bpm_state::pending_advance(phase, rollback)
+        .and_then(|()| package_resume_rollback(old, next, rollback));
+    if let Err(err) = ret {
+        error(&[
+            b"bpm: rollback of ",
+            cstr(&next.name),
+            b" ",
+            cstr(&next.version),
+            b" is pending: ",
+            strerr(-err),
+        ]);
+    }
+    Err(error_code)
+}
+
+fn package_resume_install(
+    state: &mut Vec<BpmStateEntry>,
+    next: &BpmStateEntry,
+    phase: PendingPhase,
+    index: usize,
+) -> Result {
+    let old = state.get(index).copied();
+    if old
+        .as_ref()
+        .is_some_and(|old| cstr(&old.version) == cstr(&next.version))
+    {
+        return bpm_state::pending_clear(phase);
+    }
+    if index == MAX_STATE {
+        return Err(-E2BIG);
+    }
+    if phase == PendingPhase::Unload {
+        if let Some(ref old) = old
+            && let Err(err) = install::apply(old, MemberAction::Unload)
+        {
+            return package_rollback(Some(old), next, phase, err);
+        }
+        bpm_state::pending_advance(phase, PendingPhase::Load)?;
+    }
+    if let Err(err) = install::apply(next, MemberAction::Load) {
+        return package_rollback(old.as_ref(), next, PendingPhase::Load, err);
+    }
+    if index == state.len() {
+        state.push(*next);
+    } else {
+        state[index] = *next;
+    }
+    bpm_state::write(state)?;
+    bpm_state::pending_clear(PendingPhase::Load)
+}
+
+fn package_resume_remove(
+    state: &mut Vec<BpmStateEntry>,
+    entry: &BpmStateEntry,
+    index: usize,
+) -> Result {
+    let Some(current) = state.get(index) else {
+        return bpm_state::pending_clear(PendingPhase::Remove);
+    };
+    if cstr(&current.version) != cstr(&entry.version) {
+        return Err(-ESTALE);
+    }
+    package_uninstall(entry)?;
+    state.remove(index);
+    bpm_state::write(state)?;
+    bpm_state::pending_clear(PendingPhase::Remove)
+}
+
+/// Recover one pending package change before another command begins.
+/// True means an interrupted removal of `uninstall` completed.
+fn package_resume(state: &mut Vec<BpmStateEntry>, uninstall: Option<&[u8]>) -> Result<bool> {
+    let Some((next, phase)) = bpm_state::pending_read()? else {
+        return Ok(false);
+    };
+    package_resume_entry(state, uninstall, &next, phase)
+}
+
+fn package_resume_entry(
+    state: &mut Vec<BpmStateEntry>,
+    uninstall: Option<&[u8]>,
+    next: &BpmStateEntry,
+    phase: PendingPhase,
+) -> Result<bool> {
+    let index = state
+        .iter()
+        .position(|st| cstr(&st.name) == cstr(&next.name))
+        .unwrap_or(state.len());
+    match phase {
+        PendingPhase::Prepare => {
+            if state
+                .get(index)
+                .is_some_and(|st| cstr(&st.version) == cstr(&next.version))
+            {
+                return Err(-ESTALE);
+            }
+            install::discard(next)?;
+            bpm_state::pending_clear(phase)?;
+            Ok(false)
+        }
+        PendingPhase::Remove => {
+            package_resume_remove(state, next, index)?;
+            Ok(uninstall.is_some_and(|name| name == cstr(&next.name)))
+        }
+        PendingPhase::Undo | PendingPhase::Restore => {
+            package_resume_rollback(state.get(index), next, phase)?;
+            Ok(false)
+        }
+        PendingPhase::Unload | PendingPhase::Load => {
+            package_resume_install(state, next, phase, index)?;
+            Ok(false)
+        }
+    }
 }
 
 /// `<source>/<name>[@<version>]`.
@@ -139,6 +293,13 @@ pub(super) fn install(reference: &[u8]) -> c_int {
         Ok(held) => held,
         Err(err) => return finish(None, Err(err), b"lock"),
     };
+    let mut state = match bpm_state::read_all().and_then(|mut state| {
+        package_resume(&mut state, None)?;
+        Ok(state)
+    }) {
+        Ok(state) => state,
+        Err(err) => return finish(Some(held), Err(err), b"resume package change"),
+    };
     let direct = reference.starts_with(b"oci://");
     let picked = if direct {
         fetch::direct(reference).map(|(s, e)| (Some((s, e)), None))
@@ -147,10 +308,6 @@ pub(super) fn install(reference: &[u8]) -> c_int {
     };
     let (prepared, named) = match picked {
         Ok(p) => p,
-        Err(err) => return finish(Some(held), Err(err), b"install"),
-    };
-    let mut state = match bpm_state::read_all() {
-        Ok(state) => state,
         Err(err) => return finish(Some(held), Err(err), b"install"),
     };
     let name: Vec<u8> = match (&prepared, named) {
@@ -171,45 +328,20 @@ pub(super) fn install(reference: &[u8]) -> c_int {
         }),
         (None, None) => unreachable!(),
     };
-    let (s, entry) = match chosen {
+    let (source, selected) = match chosen {
         Ok(c) => c,
         Err(err) => return finish(Some(held), Err(err), b"install"),
     };
     if state.len() >= MAX_STATE {
         return finish(Some(held), Err(-E2BIG), b"install");
     }
-    if let Err(err) = package_install(&s, &entry, None) {
-        return finish(Some(held), Err(err), b"install");
-    }
-    let mut added = BpmStateEntry::new();
-    set(&mut added.name, &name);
-    set(&mut added.version, cstr(&entry.version));
-    let src = match named {
-        Some((src, _, _)) => src,
-        None => b"direct",
-    };
-    set(&mut added.source, src);
-    let Ok(dir) = package_path(&name, cstr(&entry.version)) else {
-        return finish(Some(held), Err(-ENAMETOOLONG), b"install");
-    };
-    if strsprintf(&mut added.path, &[&dir]).is_err() {
-        return finish(Some(held), Err(-ENAMETOOLONG), b"install");
-    }
-    state.push(added);
-    let ret = bpm_state::write(&state);
-    if ret.is_err() {
-        // Unlisted, the package could never be removed.
-        if package_uninstall(&added).is_err() {
-            error(&[b"bpm install: ", &name, b" stays installed but unlisted"]);
-        } else {
-            error(&[
-                b"bpm install: ",
-                &name,
-                b" removed again, the state could not be written",
-            ]);
-        }
-    }
-    finish(Some(held), ret, b"write state")
+    let source_name = named.map_or(&b"direct"[..], |(source, _, _)| source);
+    let ret = package_next(source_name, &selected).and_then(|next| {
+        package_install(&source, &selected, &next)?;
+        package_resume(&mut state, None)?;
+        Ok(())
+    });
+    finish(Some(held), ret, b"install")
 }
 
 /// `shirudo bpm upgrade`: each package of a repository to the newest
@@ -227,9 +359,12 @@ pub(super) fn upgrade() -> c_int {
         Ok(held) => held,
         Err(err) => return finish(None, Err(err), b"lock"),
     };
-    let mut state = match bpm_state::read_all() {
+    let mut state = match bpm_state::read_all().and_then(|mut state| {
+        package_resume(&mut state, None)?;
+        Ok(state)
+    }) {
         Ok(state) => state,
-        Err(err) => return finish(Some(held), Err(err), b"read state"),
+        Err(err) => return finish(Some(held), Err(err), b"resume package change"),
     };
     let mut ret = Ok(());
     for i in 0..state.len() {
@@ -242,7 +377,7 @@ pub(super) fn upgrade() -> c_int {
             let entries = fetch::cached_index(&src)?;
             Ok((s, fetch::find_entry(&entries, cstr(&st.name), None)?))
         });
-        let (s, entry) = match newest {
+        let (source, selected) = match newest {
             Ok(found) => found,
             Err(err) if err == -ENOENT => continue,
             Err(err) => {
@@ -250,24 +385,16 @@ pub(super) fn upgrade() -> c_int {
                 break;
             }
         };
-        if semver_compare(cstr(&entry.version), cstr(&st.version)) <= 0 {
+        if semver_compare(cstr(&selected.version), cstr(&st.version)) <= 0 {
             continue;
         }
-        let dir = match package_path(cstr(&st.name), cstr(&entry.version)) {
-            Ok(dir) => dir,
-            Err(err) => {
-                ret = Err(err);
-                break;
-            }
-        };
-        if let Err(err) = package_install(&s, &entry, Some(cstr(&st.version))) {
-            ret = Err(err);
+        ret = package_next(&src, &selected).and_then(|next| {
+            package_install(&source, &selected, &next)?;
+            package_resume(&mut state, None)?;
+            Ok(())
+        });
+        if ret.is_err() {
             break;
-        }
-        set(&mut state[i].version, cstr(&entry.version));
-        set(&mut state[i].path, &dir);
-        if let Err(err) = bpm_state::write(&state) {
-            return finish(Some(held), Err(err), b"write state");
         }
     }
     finish(Some(held), ret, b"upgrade")
@@ -287,8 +414,16 @@ pub(super) fn list(json: bool) -> c_int {
         Ok(state) => state,
         Err(err) => return fail(b"list", err),
     };
+    let pending = if identity::enforcement_active() > 0 {
+        match bpm_state::pending_read() {
+            Ok(pending) => pending,
+            Err(err) => return fail(b"list", err),
+        }
+    } else {
+        None
+    };
     if json {
-        let mut buf = vec![0u8; 256 + state.len() * 3 * MAX_NAME];
+        let mut buf = vec![0u8; 512 + (state.len() + 1) * 3 * MAX_NAME];
         let mut e = JsonEmit::fixed(&mut buf);
 
         e.obj_open();
@@ -302,6 +437,20 @@ pub(super) fn list(json: bool) -> c_int {
             e.obj_close();
         }
         e.arr_close();
+        if let Some((entry, phase)) = pending {
+            e.obj_open_key(b"pending");
+            e.kv_string(b"name", cstr(&entry.name));
+            e.kv_string(b"version", cstr(&entry.version));
+            e.kv_string(
+                b"operation",
+                if phase == PendingPhase::Remove {
+                    b"uninstall"
+                } else {
+                    b"install"
+                },
+            );
+            e.obj_close();
+        }
         e.obj_close();
         if e.err() != 0 {
             return fail(b"list", e.err());
@@ -339,6 +488,25 @@ pub(super) fn list(json: bool) -> c_int {
             .concat(),
         );
     }
+    if let Some((entry, phase)) = pending {
+        let operation: &[u8] = if phase == PendingPhase::Remove {
+            b"uninstall"
+        } else {
+            b"install"
+        };
+        print(
+            &[
+                b"\nPending package: ",
+                cstr(&entry.name),
+                b" ",
+                cstr(&entry.version),
+                b" (",
+                operation,
+                b")\n",
+            ]
+            .concat(),
+        );
+    }
     0
 }
 
@@ -356,13 +524,19 @@ pub(super) fn uninstall(name: &[u8]) -> c_int {
         Err(err) => return finish(None, Err(err), b"lock"),
     };
     let ret = bpm_state::read_all().and_then(|mut state| {
+        if package_resume(&mut state, Some(name))? {
+            return Ok(());
+        }
         let i = state
             .iter()
             .position(|st| cstr(&st.name) == name)
             .ok_or(-ENOENT)?;
-        package_uninstall(&state[i])?;
-        state.remove(i);
-        bpm_state::write(&state)
+        bpm_state::pending_write(&state[i], PendingPhase::Remove)?;
+        package_resume(&mut state, None)?;
+        Ok(())
     });
     finish(Some(held), ret, b"uninstall")
 }
+
+#[cfg(test)]
+mod tests;

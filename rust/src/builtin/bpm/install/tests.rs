@@ -337,3 +337,30 @@ fn bind_mounts_below_the_state_root_are_refused() {
     );
     assert!(!dir.join("bpm/packages/sample/2").exists());
 }
+
+#[test]
+#[cfg_attr(miri, ignore = "openat2 and syncfs are unavailable in Miri")]
+fn discard_an_interrupted_prepare_keeps_other_versions() {
+    let dir = TempDir::new();
+    old_version(&dir);
+    let mut install = prepared(&dir);
+    install.publish().unwrap();
+    assert_eq!(install.finish(Ok(())), Ok(()));
+    let root = File::open(dir.join("")).unwrap();
+    let mut next = BpmStateEntry::new();
+    next.name[..6].copy_from_slice(b"sample");
+    next.version[0] = b'2';
+
+    assert_eq!(discard_at(root.as_fd(), &next), Ok(()));
+    assert_eq!(discard_at(root.as_fd(), &next), Ok(()));
+    assert!(
+        dir.join("bpm/packages/sample/1/upatches/a.unload.upatch")
+            .exists()
+    );
+    assert!(!dir.join("bpm/packages/sample/2").exists());
+    assert!(!dir.join("bpm/packages/sample/sample-2.bee").exists());
+    assert!(!dir.join("bpm/staging/sample-2.bee").exists());
+    let install = prepared(&dir);
+    assert_eq!(install.finish(Ok(())), Ok(()));
+    assert!(dir.join("bpm/packages/sample/sample-2.bee").exists());
+}

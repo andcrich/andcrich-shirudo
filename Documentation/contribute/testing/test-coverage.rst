@@ -1122,6 +1122,10 @@ check extraction below one opened directory, including rejected links and
 multiple top-level trees. The same module checks TAR header checksums
 and package member names.
 
+The ``bpm_state`` suite reopens the pending package record at each phase.
+``bpm_install`` checks that discarding an incomplete version preserves the
+old one and leaves the version name free for retry.
+
 The tests in :src:`rust/src/builtin/bpm/cleanup/tests.rs` check that
 uninstall holds each directive open through detach, removes older package
 versions, refuses an active load without its directive, and can retry a

@@ -6,17 +6,21 @@
 
 use core::ffi::CStr;
 use std::ffi::CString;
+use std::fs::File;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 
 use super::{PACKAGES_DIR, Result, STAGING_DIR, cleanup, key, path, strerr, warn};
-use crate::errno::{E2BIG, EINVAL, EIO, ENODEV, ENOENT};
+use crate::errno::{E2BIG, EBADMSG, EEXIST, EINVAL, EIO, ENAMETOOLONG, ENODEV, ENOENT};
 use crate::sys::libc::{
     AT_SYMLINK_NOFOLLOW, O_CREAT, O_DIRECTORY, O_NONBLOCK, O_RDONLY, O_RDWR, O_TRUNC, S_IFMT,
-    S_IFREG, renameat, unlinkat,
+    S_IFREG, errno, fsync, renameat, unlinkat,
 };
 use crate::text::cstr;
 use crate::util::bpm_oci::{name_ok, version_ok};
 use crate::util::bpm_package::{UpatchMember, extract_fd, upatch_member, upatch_pair};
+use crate::util::bpm_state::BpmStateEntry;
+use crate::util::upatch::{Upatch, name_valid};
+use crate::util::upatch_verify::loaded_payload;
 use crate::util::{identity, io, seal};
 
 const MAX_UPATCHES: usize = 128;
@@ -31,6 +35,8 @@ pub(super) struct Install {
     archive: OwnedFd,
     archive_name: CString,
     dir: Option<OwnedFd>,
+    published: bool,
+    keep_extracted: bool,
 }
 
 fn bpm_dir(root: BorrowedFd<'_>, name: &CStr) -> Result<OwnedFd> {
@@ -72,6 +78,8 @@ impl Install {
             archive,
             archive_name,
             dir: None,
+            published: false,
+            keep_extracted: false,
         })
     }
 
@@ -102,26 +110,132 @@ impl Install {
         }
     }
 
-    /// Unload the old version in reverse name order, then load the new
-    /// one in name order. On failure undo the changes made in this call.
-    pub(super) fn load(&self, old_version: Option<&[u8]>) -> Result {
-        self.load_with(old_version, &mut |path, fd, load| {
-            if load {
-                crate::builtin::upatch::install_fd(path, fd)
-            } else {
-                crate::builtin::upatch::remove_fd(path, fd)
-            }
-        })
+    /// The staged archive must not replace an existing version.
+    pub(super) fn version_absent(&self) -> Result {
+        let mut st = core::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: an opened package directory, a NUL-terminated name and room for stat.
+        let ret = unsafe {
+            libc::fstatat(
+                self.package.as_raw_fd(),
+                self.version.as_ptr(),
+                st.as_mut_ptr(),
+                AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if ret == 0 {
+            Err(-EEXIST)
+        } else if errno() == ENOENT {
+            Ok(())
+        } else {
+            Err(-errno())
+        }
     }
 
-    /// The callback is the upatch loader. Tests supply one that records
-    /// which opened file was handed to it.
+    /// Keep the verified archive beside its extracted version before a
+    /// pending phase can apply upatches from it.
+    pub(super) fn publish(&mut self) -> Result {
+        // SAFETY: the archive descriptor remains open.
+        if unsafe { fsync(self.archive.as_raw_fd()) } != 0 {
+            return Err(-errno());
+        }
+        // SAFETY: both directories are open and the child name is NUL-terminated.
+        if unsafe {
+            renameat(
+                self.staging.as_raw_fd(),
+                self.archive_name.as_ptr(),
+                self.package.as_raw_fd(),
+                self.archive_name.as_ptr(),
+            )
+        } != 0
+        {
+            return Err(-errno());
+        }
+        self.published = true;
+        // SAFETY: the package directory remains open across the sync.
+        if unsafe { libc::syncfs(self.package.as_raw_fd()) } != 0 {
+            return Err(-errno());
+        }
+        Ok(())
+    }
+
+    /// The pending record owns cleanup after the prepare phase changes.
+    pub(super) fn keep_extracted(&mut self) {
+        self.keep_extracted = true;
+    }
+
+    /// A test seam for the loaded and unloaded member order.
+    #[cfg(test)]
     fn load_with<F>(&self, old_version: Option<&[u8]>, apply: &mut F) -> Result
     where
         F: FnMut(&CStr, BorrowedFd<'_>, bool) -> i32,
     {
-        let version = self.dir.as_ref().ok_or(-EINVAL)?;
-        let new_dir = seal::open_child(version.as_fd(), c"upatches", O_RDONLY | O_DIRECTORY)?;
+        let dir = self.dir.as_ref().ok_or(-EINVAL)?;
+        let version = Version {
+            name: &self.name,
+            version: &self.version,
+            package: self.package.as_fd(),
+            dir: dir.as_fd(),
+        };
+        version.load_with(old_version, apply)
+    }
+
+    /// End the install. A successful rename keeps the archive beside
+    /// the version. A failed install removes its archive and version.
+    pub(super) fn finish(mut self, result: Result) -> Result {
+        if result.is_ok() {
+            if !self.published && self.publish().is_err() {
+                warn(&[
+                    b"bpm: cannot keep ",
+                    STAGING_DIR.as_bytes(),
+                    b"/",
+                    self.archive_name.to_bytes(),
+                    b"; dropping it",
+                ]);
+                self.remove_archive();
+            }
+        } else {
+            self.remove_archive();
+            if self.dir.is_some() && !self.keep_extracted {
+                let ret = cleanup::remove_partial_version_at(self.package.as_fd(), &self.version);
+                if let Err(err) = ret
+                    && err != -ENOENT
+                {
+                    warn(&[
+                        b"bpm install: could not clean up ",
+                        PACKAGES_DIR.as_bytes(),
+                        b"/",
+                        self.name.to_bytes(),
+                        b"/",
+                        self.version.to_bytes(),
+                        b": ",
+                        strerr(-err),
+                    ]);
+                }
+            }
+        }
+        result
+    }
+
+    fn remove_archive(&self) {
+        // SAFETY: the opened staging directory and a NUL-terminated name.
+        unsafe { unlinkat(self.staging.as_raw_fd(), self.archive_name.as_ptr(), 0) };
+    }
+}
+
+/// One extracted version, with its package and member directory held open.
+struct Version<'a> {
+    name: &'a CStr,
+    version: &'a CStr,
+    package: BorrowedFd<'a>,
+    dir: BorrowedFd<'a>,
+}
+
+impl Version<'_> {
+    fn load_with<F>(&self, old_version: Option<&[u8]>, apply: &mut F) -> Result
+    where
+        F: FnMut(&CStr, BorrowedFd<'_>, bool) -> i32,
+    {
+        let new_dir = seal::open_child(self.dir, c"upatches", O_RDONLY | O_DIRECTORY)?;
         let loads = members(new_dir.as_fd(), UpatchMember::Load)?;
         if loads.is_empty() {
             return Err(-EINVAL);
@@ -167,12 +281,11 @@ impl Install {
             return Ok(None);
         };
         let old_version = CString::new(old_version).map_err(|_| -EINVAL)?;
-        let version =
-            match seal::open_child(self.package.as_fd(), &old_version, O_RDONLY | O_DIRECTORY) {
-                Ok(version) => version,
-                Err(err) if err == -ENOENT => return Ok(None),
-                Err(err) => return Err(err),
-            };
+        let version = match seal::open_child(self.package, &old_version, O_RDONLY | O_DIRECTORY) {
+            Ok(version) => version,
+            Err(err) if err == -ENOENT => return Ok(None),
+            Err(err) => return Err(err),
+        };
         match seal::open_child(version.as_fd(), c"upatches", O_RDONLY | O_DIRECTORY) {
             Ok(dir) => Ok(Some(dir)),
             Err(err) if err == -ENOENT => Ok(None),
@@ -246,56 +359,130 @@ impl Install {
         self.member_apply(dir, version, cstr(&pair), load, apply)
     }
 
-    /// End the install. A successful rename keeps the archive beside
-    /// the version. A failed install removes its archive and version.
-    pub(super) fn finish(self, result: Result) -> Result {
-        if result.is_ok() {
-            // SAFETY: both opened directories and a NUL-terminated child name.
-            let ret = unsafe {
-                renameat(
-                    self.staging.as_raw_fd(),
-                    self.archive_name.as_ptr(),
-                    self.package.as_raw_fd(),
-                    self.archive_name.as_ptr(),
-                )
-            };
-            if ret != 0 {
-                warn(&[
-                    b"bpm: cannot keep ",
-                    STAGING_DIR.as_bytes(),
-                    b"/",
-                    self.archive_name.to_bytes(),
-                    b"; dropping it",
-                ]);
-                self.remove_archive();
-            }
-        } else {
-            self.remove_archive();
-            if self.dir.is_some() {
-                let ret = cleanup::remove_partial_version_at(self.package.as_fd(), &self.version);
-                if let Err(err) = ret
-                    && err != -ENOENT
-                {
-                    warn(&[
-                        b"bpm install: could not clean up ",
-                        PACKAGES_DIR.as_bytes(),
-                        b"/",
-                        self.name.to_bytes(),
-                        b"/",
-                        self.version.to_bytes(),
-                        b": ",
-                        strerr(-err),
-                    ]);
-                }
-            }
+    fn undo_member<F>(&self, dir: BorrowedFd<'_>, name: &[u8], apply: &mut F) -> Result
+    where
+        F: FnMut(&CStr, BorrowedFd<'_>, bool) -> i32,
+    {
+        let file_name = CString::new(name).map_err(|_| -EINVAL)?;
+        let fd = seal::open_child(dir, &file_name, O_RDONLY | O_NONBLOCK)?;
+        let directive = Upatch::read(&File::from(fd))?;
+        let payload = directive.signed_unload_payload().ok_or(-EBADMSG)?;
+        if !name_valid(Some(directive.name())) || !directive.name_signed() {
+            return Err(-EBADMSG);
         }
-        result
+        match loaded_payload(directive.name()) {
+            Err(err) if err == -ENOENT => {
+                self.member_apply(dir, self.version.to_bytes(), name, false, apply)
+            }
+            Ok(live) if &live == payload => {
+                self.member_apply(dir, self.version.to_bytes(), name, false, apply)
+            }
+            Ok(_) => Ok(()),
+            Err(err) => Err(err),
+        }
     }
 
-    fn remove_archive(&self) {
-        // SAFETY: the opened staging directory and a NUL-terminated name.
-        unsafe { unlinkat(self.staging.as_raw_fd(), self.archive_name.as_ptr(), 0) };
+    fn unload_with<F>(&self, undo: bool, apply: &mut F) -> Result
+    where
+        F: FnMut(&CStr, BorrowedFd<'_>, bool) -> i32,
+    {
+        let dir = seal::open_child(self.dir, c"upatches", O_RDONLY | O_DIRECTORY)?;
+        let names = members(dir.as_fd(), UpatchMember::Unload)?;
+        for name in names.iter().rev() {
+            if undo {
+                self.undo_member(dir.as_fd(), name, apply)?;
+            } else {
+                self.member_apply(dir.as_fd(), self.version.to_bytes(), name, false, apply)?;
+            }
+        }
+        Ok(())
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum MemberAction {
+    Load,
+    Unload,
+    Undo,
+}
+
+fn apply_at<F>(
+    store: BorrowedFd<'_>,
+    entry: &BpmStateEntry,
+    action: MemberAction,
+    apply: &mut F,
+) -> Result
+where
+    F: FnMut(&CStr, BorrowedFd<'_>, bool) -> i32,
+{
+    let name = CString::new(cstr(&entry.name)).map_err(|_| -EINVAL)?;
+    let version = CString::new(cstr(&entry.version)).map_err(|_| -EINVAL)?;
+    let package = seal::open_child(store, &name, O_RDONLY | O_DIRECTORY)?;
+    let dir = seal::open_child(package.as_fd(), &version, O_RDONLY | O_DIRECTORY)?;
+    let current = Version {
+        name: &name,
+        version: &version,
+        package: package.as_fd(),
+        dir: dir.as_fd(),
+    };
+    match action {
+        MemberAction::Load => current.load_with(None, apply),
+        MemberAction::Unload => current.unload_with(false, apply),
+        MemberAction::Undo => current.unload_with(true, apply),
+    }
+}
+
+pub(super) fn apply(entry: &BpmStateEntry, action: MemberAction) -> Result {
+    let root =
+        identity::state_root_open().map_err(|err| if err == -ENOENT { -ENODEV } else { err })?;
+    let bpm = seal::open_child(root.as_fd(), c"bpm", O_RDONLY | O_DIRECTORY)?;
+    let store = seal::open_child(bpm.as_fd(), c"packages", O_RDONLY | O_DIRECTORY)?;
+    apply_at(store.as_fd(), entry, action, &mut |path, fd, load| {
+        if load {
+            crate::builtin::upatch::install_fd(path, fd)
+        } else {
+            crate::builtin::upatch::remove_fd(path, fd)
+        }
+    })
+}
+
+fn discard_archive(dir: BorrowedFd<'_>, name: &CStr) -> Result {
+    // SAFETY: the directory is open and the filename is NUL-terminated.
+    if unsafe { unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } != 0 && errno() != ENOENT {
+        return Err(-errno());
+    }
+    // SAFETY: the directory remains open for this sync.
+    if unsafe { fsync(dir.as_raw_fd()) } != 0 {
+        return Err(-errno());
+    }
+    Ok(())
+}
+
+fn discard_at(root: BorrowedFd<'_>, entry: &BpmStateEntry) -> Result {
+    let name = CString::new(cstr(&entry.name)).map_err(|_| -EINVAL)?;
+    let version = CString::new(cstr(&entry.version)).map_err(|_| -EINVAL)?;
+    let archive =
+        path(&[name.to_bytes(), b"-", version.to_bytes(), b".bee"]).map_err(|_| -ENAMETOOLONG)?;
+    let store = bpm_dir(root, c"packages")?;
+    let package = match seal::open_child(store.as_fd(), &name, O_RDONLY | O_DIRECTORY) {
+        Ok(package) => Some(package),
+        Err(err) if err == -ENOENT => None,
+        Err(err) => return Err(err),
+    };
+    if let Some(package) = package {
+        match cleanup::remove_partial_version_at(package.as_fd(), &version) {
+            Err(err) if err == -ENOENT => {}
+            ret => ret?,
+        }
+        discard_archive(package.as_fd(), &archive)?;
+    }
+    let staging = bpm_dir(root, c"staging")?;
+    discard_archive(staging.as_fd(), &archive)
+}
+
+pub(super) fn discard(entry: &BpmStateEntry) -> Result {
+    let root = identity::state_root_open()?;
+    discard_at(root.as_fd(), entry)
 }
 
 /// Names of one kind of upatch in the opened directory, sorted as in

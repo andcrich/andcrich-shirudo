@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Authors of shirudo
 
 use super::*;
+use crate::testutil::TempDir;
+use std::fs::File;
 
 /// An entry of `name` at `version` from the main source, where its
 /// package is installed.
@@ -78,4 +80,62 @@ fn state_refuses_an_entry_out_of_place() {
     assert_eq!(parsed(br#"{"schema":1}"#).0, -EINVAL);
     e.name[0] = 0;
     assert_eq!(parsed(&emitted(&[e], 4096).1).0, -EINVAL);
+}
+
+struct PendingRootGuard;
+
+impl PendingRootGuard {
+    fn new(root: BorrowedFd<'_>) -> Self {
+        TEST_PENDING_ROOT.with(|slot| {
+            assert!(slot.borrow().is_none());
+            *slot.borrow_mut() = Some(root.try_clone_to_owned().unwrap());
+        });
+        Self
+    }
+}
+
+impl Drop for PendingRootGuard {
+    fn drop(&mut self) {
+        TEST_PENDING_ROOT.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "pending files use libc openat and fsync")]
+fn pending_package_survives_reopen_at_each_phase() {
+    let root_dir = TempDir::new();
+    let root = File::open(root_dir.join("")).unwrap();
+    let _guard = PendingRootGuard::new(root.as_fd());
+    let expected = entry(b"fix", b"1.0.0");
+
+    assert!(pending_read().unwrap().is_none());
+    assert!(!root_dir.join("bpm").exists());
+    pending_write(&expected, PendingPhase::Prepare).unwrap();
+    assert!(root_dir.join("bpm").exists());
+    let (actual, phase) = pending_read().unwrap().unwrap();
+    assert_eq!(phase, PendingPhase::Prepare);
+    assert_eq!(actual, expected);
+
+    let transitions = [
+        (PendingPhase::Prepare, PendingPhase::Unload),
+        (PendingPhase::Unload, PendingPhase::Load),
+        (PendingPhase::Load, PendingPhase::Undo),
+        (PendingPhase::Undo, PendingPhase::Restore),
+    ];
+    for (from, to) in transitions {
+        pending_advance(from, to).unwrap();
+        let (actual, phase) = pending_read().unwrap().unwrap();
+        assert_eq!(phase, to);
+        assert_eq!(actual, expected);
+    }
+    pending_clear(PendingPhase::Restore).unwrap();
+    pending_write(&expected, PendingPhase::Remove).unwrap();
+    let (actual, phase) = pending_read().unwrap().unwrap();
+    assert_eq!(phase, PendingPhase::Remove);
+    assert_eq!(actual, expected);
+    pending_clear(PendingPhase::Remove).unwrap();
+    assert!(pending_read().unwrap().is_none());
+    std::fs::remove_dir(root_dir.join("bpm")).unwrap();
 }

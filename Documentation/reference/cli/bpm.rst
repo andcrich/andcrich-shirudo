@@ -563,8 +563,17 @@ is computed from the descriptor the download was written through, and
 the extraction reads that same descriptor. A mount below the state root
 stops the install with ``Invalid cross-device link``, a bind on the same
 file system and one file bound over another included. A symbolic link or
-an entry without the seal label stops it too. The version a failed
-install extracted is removed again.
+an entry without the seal label stops it too.
+
+``install``, ``upgrade`` and ``uninstall`` finish a pending package
+change under the BPM lock before starting another. A stop during
+download or extraction discards the incomplete version on retry.
+Before changing the loaded set, BPM records which version it is about
+to unload or load. The next command resumes that phase with the files
+already on disk. If applying an install or upgrade fails, BPM records the
+rollback first and finishes it on retry if interrupted.
+A pending package change also pauses ``bpm tree sync`` until a package
+command completes recovery. Tree previews can still run.
 
 ``upgrade`` takes no argument. For every package not installed ``direct``
 it installs the greatest version in the cached index when that version is
@@ -589,9 +598,13 @@ the state root, as install and upgrade do.
 
 ``list`` prints the installed packages under the heading ``Installed
 packages:`` as a table with the columns ``NAME``, ``VERSION`` and
-``SOURCE``, or ``none``. With ``--json`` it prints one object with
+``SOURCE``, or ``none``. When a package change is pending, it prints
+``Pending package`` after the table. With ``--json`` it prints one object with
 ``schema`` and ``packages``, a list of ``name``, ``version`` and
 ``source``.
+While an operation is pending, the object also has ``pending`` with
+``name``, ``version`` and ``operation``. The operation reads
+``install`` for an install or an upgrade and ``uninstall`` for a removal.
 
 Exit status
 -----------

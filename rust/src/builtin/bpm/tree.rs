@@ -14,7 +14,7 @@ use super::{
     Result, TREE_PENDING_PATH, TREE_STATUS_DIR, curl_ready, error, fail, finish, lock, message,
     path, print, remove, status, warn,
 };
-use crate::errno::{EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ENOMEM, ERANGE};
+use crate::errno::{EINPROGRESS, EINVAL, EIO, EKEYREJECTED, ENAMETOOLONG, ENOENT, ENOMEM, ERANGE};
 use crate::sys::upatch::UPATCH_INSTALL_TARGET_MISSING;
 use crate::text::{cstr, strscpy};
 use crate::util::bpm_oci::Client;
@@ -860,7 +860,26 @@ pub(super) fn sync_cmd(dry_run: bool, report: Option<&[u8]>) -> c_int {
         Ok(held) => held,
         Err(err) => return finish(None, Err(err), b"lock"),
     };
-    finish(Some(held), sync(dry_run, report), b"tree sync")
+    let active = crate::util::identity::enforcement_active();
+    let ret = if active < 0 {
+        Err(active)
+    } else if active > 0 && !dry_run {
+        match crate::util::bpm_state::pending_read() {
+            Ok(Some((entry, _))) => {
+                error(&[
+                    b"bpm tree sync: ",
+                    cstr(&entry.name),
+                    b" has a pending package change; retry a package command first",
+                ]);
+                Err(-EINPROGRESS)
+            }
+            Ok(None) => sync(dry_run, report),
+            Err(err) => Err(err),
+        }
+    } else {
+        sync(dry_run, report)
+    };
+    finish(Some(held), ret, b"tree sync")
 }
 
 #[cfg(test)]
