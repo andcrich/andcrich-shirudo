@@ -177,8 +177,11 @@ Every HTTPS connection, to a registry, an image download or a
 collector, uses the same policy:
 
 - TLS 1.3 only.
-- Key exchange groups ``X25519MLKEM768`` (preferred) and
-  ``SecP256r1MLKEM768``, both hybrid with ML-KEM-768.
+- Key exchange groups ``SecP384r1MLKEM1024`` (preferred),
+  ``X25519MLKEM768`` and ``SecP256r1MLKEM768``. All three are hybrid.
+  The first combines ECDH with ML-KEM-1024, the other two with
+  ML-KEM-768. The client sends key shares for the first two, and the
+  server selects the group.
 - ``tls.classical_hosts`` in the runtime image's bootstrap settings
   lists exact host names that may also use ``X25519`` and
   ``secp256r1``. Each host of a redirect must be listed itself, and

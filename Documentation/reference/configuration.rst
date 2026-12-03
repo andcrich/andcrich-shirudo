@@ -235,7 +235,8 @@ Settings
    * - ``tls.classical_hosts``
      - HTTPS hosts that may negotiate ``X25519`` or ``secp256r1`` key
        exchange in addition to the hybrid ML-KEM groups. Every other
-       host is held to ``X25519MLKEM768`` and ``SecP256r1MLKEM768``.
+       host is held to ``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and
+       ``SecP256r1MLKEM768``.
        Each host, redirect targets included, must be listed by its exact
        name, compared without case. IP addresses cannot be listed. A
        classical handshake is logged as a warning.

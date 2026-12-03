@@ -1285,11 +1285,11 @@ does not cover, the target's parser skips: a malformed one cannot make
 it refuse a publication.
 
 The transport is TLS 1.3 only, with the hybrid groups
-``X25519MLKEM768`` and ``SecP256r1MLKEM768`` and certificate
-verification. ``tls.classical_hosts`` in the runtime image's bootstrap
-settings opts exact host names into the classical groups ``X25519`` and
-``secp256r1`` as well, and shirudo logs a warning when one is
-negotiated.
+``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and ``SecP256r1MLKEM768``
+and certificate verification. ``tls.classical_hosts`` in the runtime
+image's bootstrap settings opts exact host names into the classical
+groups ``X25519`` and ``secp256r1`` as well, and shirudo logs a warning
+when one is negotiated.
 
 A registry can still withhold or replay signed content (R8), and the
 environment of the bpm units selects parts of the transport (U3).

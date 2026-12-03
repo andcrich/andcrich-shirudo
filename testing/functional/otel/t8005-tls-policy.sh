@@ -8,9 +8,12 @@
 # through `test-otel-map send-keepalive` against local servers: a
 # TLS 1.2-only HTTPS server, which must be refused before any request
 # reaches it; an `openssl s_server` limited to X25519, which must also be
-# refused; and an `openssl s_server` with handshake tracing, which must
-# see X25519MLKEM768 offered and select it. The s_server cases need an
-# OpenSSL >= 3.5 (skipped otherwise); the first runs everywhere.
+# refused; an `openssl s_server` with default groups and handshake
+# tracing, which must see key shares for SecP384r1MLKEM1024 and
+# X25519MLKEM768 and select X25519MLKEM768; and an `openssl s_server`
+# with both groups, which must select SecP384r1MLKEM1024. The s_server
+# cases need an OpenSSL >= 3.5 (skipped otherwise); the first runs
+# everywhere.
 
 cd "$(dirname "$0")/../.."
 . ./test-lib.sh
@@ -129,12 +132,15 @@ if openssl list -tls1_3 -tls-groups 2>/dev/null | grep -qi 'X25519MLKEM768'; the
 	done
 	export_status "$port13" || :
 
-	test_expect_success 'the client offers X25519MLKEM768 as its first key share' '
+	test_expect_success 'the client sends key shares for SecP384r1MLKEM1024, then X25519MLKEM768' '
 		awk "/ClientHello, Length/{c=1} /ServerHello, Length/{c=0} c" "$WORK/trace.log" |
-			grep "NamedGroup:" | head -1 | grep -q "X25519MLKEM768"
+			grep "NamedGroup:" >"$WORK/shares" &&
+		test "$(wc -l <"$WORK/shares")" -eq 2 &&
+		sed -n 1p "$WORK/shares" | grep -q "SecP384r1MLKEM1024" &&
+		sed -n 2p "$WORK/shares" | grep -q "X25519MLKEM768"
 	'
 
-	test_expect_success 'the server selects X25519MLKEM768 for the key exchange' '
+	test_expect_success 'a server with its default groups selects X25519MLKEM768' '
 		awk "/ServerHello, Length/{s=1} s" "$WORK/trace.log" |
 			grep -q "NamedGroup: X25519MLKEM768"
 	'
@@ -142,6 +148,24 @@ if openssl list -tls1_3 -tls-groups 2>/dev/null | grep -qi 'X25519MLKEM768'; the
 	test_expect_success 'the handshake is TLS 1.3' '
 		awk "/ServerHello, Length/{s=1} s" "$WORK/trace.log" |
 			grep -q "supported_versions"
+	'
+
+	port1024=$(free_port)
+	openssl s_server -accept "$port1024" -cert "$WORK/cert.pem" -key "$WORK/key.pem" \
+		-tls1_3 -groups X25519MLKEM768:SecP384r1MLKEM1024 -naccept 1 -www \
+		-trace >"$WORK/trace-1024.log" 2>&1 &
+	echo $! >"$WORK/s_server_1024.pid"
+	i=0
+	while ! grep -q '^ACCEPT' "$WORK/trace-1024.log" 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 100 ] || test_skip_all "openssl s_server did not start"
+		sleep .05
+	done
+	export_status "$port1024" || :
+
+	test_expect_success 'a server that also has SecP384r1MLKEM1024 selects it' '
+		awk "/ServerHello, Length/{s=1} s" "$WORK/trace-1024.log" |
+			grep -q "NamedGroup: SecP384r1MLKEM1024"
 	'
 else
 	printf '# openssl lacks X25519MLKEM768 (needs OpenSSL >= 3.5); hybrid key exchange case not run\n'

@@ -154,9 +154,12 @@ Transport
 ---------
 
 Every HTTPS client in shirudo, for registries, config image downloads
-and OTLP export, requires TLS 1.3 and offers only ``X25519MLKEM768``
-and ``SecP256r1MLKEM768``. A server that supports neither fails the
-handshake.
+and OTLP export, requires TLS 1.3 and offers only the hybrid groups
+``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and ``SecP256r1MLKEM768``, in
+this order of preference. The client sends key shares for the first
+two, so a server that selects one of them does not need a second round
+trip. The handshake fails with a server that supports none of the
+three.
 
 ``tls.classical_hosts`` lists exact DNS names for which shirudo also
 offers ``X25519`` and ``secp256r1``, for servers that do not support

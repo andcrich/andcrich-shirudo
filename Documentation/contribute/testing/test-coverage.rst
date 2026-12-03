@@ -944,7 +944,8 @@ signed config image.
        endpoint, and the keepalive log record: its string body, its one
        quote attribute and a body JSON cannot carry
    * - ``t8005-tls-policy``
-     - TLS 1.3 with ``X25519MLKEM768`` only
+     - TLS 1.3 with a hybrid ML-KEM group only, the key shares the
+       client sends and the group a server selects
    * - ``t8006-otel-transport``
      - OTLP environment variables, headers and limits
    * - ``t8007-keepalive-fixtures``

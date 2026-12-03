@@ -250,9 +250,9 @@ The target speaks OTLP/HTTP with JSON bodies and nothing else:
 ``POST <base>/v1/logs`` and ``POST <base>/v1/metrics`` with
 ``Content-Type: application/json``, optional ``Content-Encoding: gzip``
 and ``X-Tenant-ID``. It uses TLS 1.3 with the hybrid key exchange groups
-``X25519MLKEM768`` and ``SecP256r1MLKEM768`` only. A collector that
-offers no hybrid group is refused, unless its exact DNS name is in
-``tls.classical_hosts`` in the runtime image's
+``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and ``SecP256r1MLKEM768``
+only. A collector that offers no hybrid group is refused, unless its
+exact DNS name is in ``tls.classical_hosts`` in the runtime image's
 ``etc/shirudo/shirudo.conf``, which takes a new runtime image and a
 reboot.
 

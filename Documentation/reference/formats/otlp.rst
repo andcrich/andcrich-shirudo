@@ -57,7 +57,8 @@ Transport
      - ``none`` (default) or ``gzip``.
    * - TLS
      - TLS 1.3 only, hybrid ML-KEM key exchange
-       (``X25519MLKEM768``, ``SecP256r1MLKEM768``). A host listed in
+       (``SecP384r1MLKEM1024``, ``X25519MLKEM768``,
+       ``SecP256r1MLKEM768``). A host listed in
        ``tls.classical_hosts`` may also use ``X25519`` and
        ``secp256r1``, see :doc:`/reference/configuration`.
    * - Cleartext

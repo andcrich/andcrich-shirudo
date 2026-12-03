@@ -454,9 +454,10 @@ Network
 -------
 
 Every HTTPS connection to a registry, an OTLP collector or an S3
-endpoint uses TLS 1.3 with the hybrid key exchange ``X25519MLKEM768`` or
-``SecP256r1MLKEM768``. A server that offers neither fails the handshake,
-unless its exact host name is listed in ``tls.classical_hosts``. Then
+endpoint uses TLS 1.3 with one of the hybrid key exchange groups
+``SecP384r1MLKEM1024``, ``X25519MLKEM768`` and ``SecP256r1MLKEM768``. A
+server that offers none of them fails the handshake, unless its exact
+host name is listed in ``tls.classical_hosts``. Then
 shirudo also offers ``X25519`` and ``secp256r1`` and logs a warning when
 the handshake uses one of them.
 
