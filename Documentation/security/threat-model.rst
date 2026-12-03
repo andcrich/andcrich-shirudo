@@ -34,13 +34,13 @@ Every entry has a stable ID that commits, issues and other pages cite:
      - Meaning
    * - G1 to G8
      - Security goals: what shirudo sets out to provide.
-   * - A1 to A15
+   * - A1 to A16
      - Assumptions the goals depend on, and whether shirudo checks them.
    * - ADV-A to ADV-G
      - Adversaries.
    * - T1 to T15
      - Threats shirudo addresses, each with a fact box.
-   * - R1 to R23
+   * - R1 to R25
      - Residual risks: known and bounded limits of the mechanisms.
    * - U1 to U20
      - Threats to resolve: gaps in the code that are not closed yet.
@@ -286,6 +286,17 @@ without the protection.
        key live in it.
      - Partly. ``init`` requires ECC endorsement-key creation, salted
        session setup and RSA-3072 NV writer creation.
+   * - A16
+     - The cryptographic algorithms are not broken. ML-DSA-87 signatures
+       cannot be forged without the key, and SHA-256 and SHA-512 resist
+       preimage and collision attacks, with or without a quantum
+       computer. For TPM evidence the same is assumed of ECDSA P-256,
+       RSA, HMAC and AES.
+     - Every artifact is authorized by one ML-DSA-87 signature. SHA-256
+       ties a loader to its payload, the register to its events and an
+       image to its dm-verity root. Neither algorithm has a fallback
+       (R25).
+     - No.
 
 Assets
 ------
@@ -1315,13 +1326,18 @@ environment of the bpm units selects parts of the transport (U3).
    ``json-limits``
 :Residual: R8, R9, U3, U15
 
-T8 Quantum-capable adversaries against the trust anchor
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+T8 Quantum and cryptanalytic attacks on the trust anchor
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Embedded fleets keep trusting a certificate for years. A signature that
 a future adversary could forge would let it install BPF on every device
-that still trusts the old certificate. shirudo signs with ML-DSA-87
-(FIPS 204) only. ``shirudo genkey`` makes nothing else, every operator
+that still trusts the old certificate. RSA and elliptic-curve
+signatures can be forged with a large enough quantum computer, and a
+classical advance in factoring or in computing discrete logarithms
+would have the same effect.
+
+shirudo signs with ML-DSA-87 (FIPS 204) only, which depends on neither
+problem. ``shirudo genkey`` makes nothing else, every operator
 signature refuses a key that is not ML-DSA-87, and ``shirudo keys
 vouch``, ``shirudo keys add``, ``shirudo bpm config register add``,
 ``shirudo bpm key add`` and the image generators refuse another kind of
@@ -1343,8 +1359,10 @@ certificates that ``init`` does not enroll.
 
 .. rst-class:: facts
 
-:Adversary: a future adversary with a cryptographically relevant
-   quantum computer and recorded signatures and traffic
+:Adversary: a future adversary that can forge RSA or elliptic-curve
+   signatures, with a cryptographically relevant quantum computer or
+   through a cryptanalytic advance, and that has recorded signatures
+   and traffic
 :Enforced at: no hook; the operator's signing code, shirudo's check of
    a signature and the trusted set ``init`` enrolls
 :Refusal: the signing command fails; a signature does not verify;
@@ -1352,7 +1370,7 @@ certificates that ``init`` does not enroll.
 :Counters: none
 :Tests: ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``,
    ``t5003``, ``t5010``, ``t5101``, ``t7001``, ``t7003``, ``t7008``
-:Residual: R9
+:Residual: R9, R25
 
 .. _tm-t9:
 
@@ -1808,13 +1826,19 @@ R8 Registry withholding and replay
 R9 Classical pieces
    The WebPKI certificates of registries and collectors authenticate
    the transport, not the artifacts. Hosts opted into
-   ``tls.classical_hosts`` get a classical key exchange, so recorded
-   traffic to them may be exposed to a future quantum-capable
-   adversary. The attestation key is ECDSA P-256, because TPMs sign
-   with nothing post-quantum today, the NV writer's authorization is
-   RSA-3072, and credential activation uses the endorsement key's RSA
-   or ECC algorithm. The evidence is therefore classical even though
-   the artifacts it describes are not.
+   ``tls.classical_hosts`` get a classical key exchange. An adversary
+   that records this traffic and later breaks X25519 or P-256, with a
+   quantum computer or through cryptanalysis, can decrypt it. The
+   attestation key is ECDSA P-256, because TPMs sign with nothing
+   post-quantum today, the NV writer's authorization is RSA-3072, and
+   credential activation uses the endorsement key's RSA or ECC
+   algorithm. The evidence is therefore classical even though the
+   artifacts it describes are not. An adversary that computes the
+   private attestation key from its public part can sign evidence for a
+   state the target is not in (G5). An adversary that forges a WebPKI
+   certificate can impersonate a registry or a collector. It receives
+   the credentials a target sends and can do what R8 and R17 describe,
+   but it cannot make a target accept an artifact.
 
 R10 Endorsement key trust
    Credential activation ties the attestation key to the endorsement
@@ -2088,6 +2112,26 @@ These gaps are in the code today and are not closed. Each entry says
 what it affects, the consequence, whether it is confirmed in the code
 or a reading of a code path that is not reproduced yet, and what a
 deployer can do meanwhile.
+
+R25 ML-DSA-87 and SHA-2 as single points of failure
+   Every loader, Java upatch, index, tree publication, vouch and config
+   root is authorized by one ML-DSA-87 signature. With OpenSSL 3.x the
+   signature covers the SHA-512 digest of the content. SHA-256 ties a
+   loader to its payload, the register to its events and an image to
+   its dm-verity root. If ML-DSA-87 signatures can be forged, G1 and G7
+   no longer hold on any target. With a second preimage for SHA-512, an
+   existing signature is valid for other content. With one for SHA-256,
+   a signed dm-verity root or a measured event matches other content
+   (G1, G5, G7). Neither algorithm has a fallback. The TLS key exchange
+   combines ML-KEM with an elliptic curve, so an adversary has to break
+   both (T7), but an artifact carries only one signature. The kernel
+   shirudo requires does not allow a second signature of another kind
+   on a loader. Its X.509 parser accepts RSA, ECDSA, EC-RDSA and ML-DSA
+   keys, but no hash-based scheme. It also accepts a PKCS#7 message as
+   soon as one of the signers chains to the keyring, so it cannot be
+   told to require two. A move to another algorithm needs a shirudo
+   release that accepts it, a kernel that verifies it and a new runtime
+   image on every target. A signed config cannot switch the algorithm.
 
 U1 Verification passes without a pinned key or an expected state
    :Affects: ``shirudo attest verify``.
