@@ -175,6 +175,9 @@ signed config image.
    * - ``t1013-libbpf-parity``
      - Compare the Rust BTF dumper and light skeleton loader with the
        vendored libbpf on the test kernel and BPF objects
+   * - ``t1013-target-deps-pins``
+     - ``make target-deps`` refuses a tarball that does not match the
+       recorded SHA-256 and a tpm2-tss checkout at another commit
 
 ``signing`` (2)
 ~~~~~~~~~~~~~~~

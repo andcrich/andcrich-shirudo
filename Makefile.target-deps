@@ -34,9 +34,18 @@ override TARGET_CURL_PREFIX := $(call target-absolute,$(TARGET_CURL_PREFIX))
 override TARGET_SOURCE_DIR := $(call target-absolute,$(TARGET_SOURCE_DIR))
 
 # OpenSSL 3.5 is the LTS release that introduced ML-DSA and ML-KEM.
+# A download is only authenticated by the TLS certificate of its site,
+# so each tarball is checked against the SHA-256 below and the tpm2-tss
+# checkout against the commit. A build of another version passes the
+# matching hash or commit on the command line. The commit is read from
+# .git/HEAD, since git refuses to run in a checkout that another user
+# owns.
 OPENSSL_VERSION ?= 3.5.9
+OPENSSL_SHA256 ?= 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 CURL_VERSION ?= 8.18.0
+CURL_SHA256 ?= 40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
 TSS_VERSION ?= 4.2.0
+TSS_COMMIT ?= 506c5e6db0c8514f321dc16a0da2580483f3df04
 
 TARGET_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || gcc -print-multiarch)
 
@@ -96,6 +105,19 @@ TSS_ARCHIVES := \
 
 .PHONY: all openssl clean check-system-archives
 
+# $(call fetch-source,<url>,<tarball>,<sha256>) downloads the tarball if
+# it is missing and fails the recipe if its hash does not match. A
+# download is renamed from <tarball>.part only after its hash matched.
+# A tarball from an earlier run is checked again.
+define fetch-source
+	@if test ! -f "$(2)"; then \
+		curl -fsSL "$(1)" -o "$(2).part" && \
+		printf '%s  %s\n' "$(3)" "$(2).part" | sha256sum -c --quiet && \
+		mv "$(2).part" "$(2)"; \
+	fi
+	@printf '%s  %s\n' "$(3)" "$(2)" | sha256sum -c --quiet
+endef
+
 all: $(OPENSSL_STAMP) $(CURL_STAMP) $(TSS_STAMP) $(STATIC_ARCHIVES_STAMP) $(LICENSES_STAMP) \
 	$(ENV_FILE)
 	@printf 'shirudo: target dependencies ready\n'
@@ -111,10 +133,7 @@ openssl: $(OPENSSL_STAMP)
 # lookups land on the target's CA store, not on this build prefix.
 $(OPENSSL_STAMP):
 	@mkdir -p "$(TARGET_SOURCE_DIR)" "$(TARGET_OPENSSL_PREFIX)"
-	@if test ! -f "$(OPENSSL_TARBALL)"; then \
-		curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_VERSION)/openssl-$(OPENSSL_VERSION).tar.gz" \
-			-o "$(OPENSSL_TARBALL)"; \
-	fi
+	$(call fetch-source,https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_VERSION)/openssl-$(OPENSSL_VERSION).tar.gz,$(OPENSSL_TARBALL),$(OPENSSL_SHA256))
 	@rm -rf "$(OPENSSL_SOURCE)"
 	@tar -C "$(TARGET_SOURCE_DIR)" -xf "$(OPENSSL_TARBALL)"
 	@cd "$(OPENSSL_SOURCE)" && \
@@ -129,10 +148,7 @@ $(OPENSSL_STAMP):
 
 $(CURL_STAMP): $(OPENSSL_STAMP)
 	@mkdir -p "$(TARGET_SOURCE_DIR)" "$(TARGET_CURL_PREFIX)"
-	@if test ! -f "$(CURL_TARBALL)"; then \
-		curl -fsSL "https://curl.se/download/curl-$(CURL_VERSION).tar.xz" \
-			-o "$(CURL_TARBALL)"; \
-	fi
+	$(call fetch-source,https://curl.se/download/curl-$(CURL_VERSION).tar.xz,$(CURL_TARBALL),$(CURL_SHA256))
 	@rm -rf "$(CURL_SOURCE)"
 	@tar -C "$(TARGET_SOURCE_DIR)" -xf "$(CURL_TARBALL)"
 	@cd "$(CURL_SOURCE)" && \
@@ -157,6 +173,11 @@ $(TSS_STAMP): Makefile.target-deps $(OPENSSL_STAMP)
 		git clone --depth 1 --branch "$(TSS_VERSION)" \
 			https://github.com/tpm2-software/tpm2-tss.git "$(TSS_SOURCE)"; \
 	fi
+	@test "$$(cat "$(TSS_SOURCE)/.git/HEAD")" = "$(TSS_COMMIT)" || { \
+		printf 'shirudo: %s is not at the pinned commit %s\n' \
+			"$(TSS_SOURCE)" "$(TSS_COMMIT)" >&2; \
+		exit 1; \
+	}
 	@cd "$(TSS_SOURCE)" && ./bootstrap
 	@cd "$(TSS_SOURCE)" && \
 		PKG_CONFIG_PATH="$(OPENSSL_PKG_CONFIG_PATH)" \

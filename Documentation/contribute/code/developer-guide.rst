@@ -267,7 +267,14 @@ source, and the distribution's static ``zlib`` and LuaJIT archives.
 
    ``make target`` runs ``make target-deps`` first. It builds OpenSSL
    3.5.9, libcurl 8.18.0 and tpm2-tss 4.2.0 under ``build/target-deps``
-   and stages every archive in ``build/target-deps/lib``.
+   and stages every archive in ``build/target-deps/lib``. The build
+   fails if the OpenSSL or curl tarball does not match the SHA-256 in
+   :src:`Makefile.target-deps`, or if the tpm2-tss checkout is not at
+   the commit recorded there. To build another version, pass its hash
+   as well, for example
+   ``make target-deps OPENSSL_VERSION=<version> OPENSSL_SHA256=<hash>``.
+   For curl and tpm2-tss the variables are ``CURL_SHA256`` and
+   ``TSS_COMMIT``.
 
 3. Verify that the result is a static PIE without an interpreter,
    shared dependencies or library search paths:
