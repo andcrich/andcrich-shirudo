@@ -295,6 +295,8 @@ when a JVM maps ``libjvm.so`` and freed when its process exits or
 executes another program, so every read returns the whole list and
 takes nothing away. A slot's sequence word carries its state and a
 generation, and the serializer reads it as a seqlock reader.
+``t3121-java-watch`` loads it with real JVMs
+(:doc:`/contribute/testing/test-coverage`).
 
 .. include:: ../../../upatches/java-watch/README.md
    :parser: myst_parser.sphinx_
