@@ -85,6 +85,9 @@ jobs:
 
             curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
               -o /tmp/openssl-3.5.9.tar.gz
+            printf '%s  %s\n' \
+              603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a \
+              /tmp/openssl-3.5.9.tar.gz | sha256sum -c --quiet
             tar -C /tmp -xf /tmp/openssl-3.5.9.tar.gz
             cd /tmp/openssl-3.5.9
             ./Configure --prefix=/tmp/shirudo-openssl --openssldir=/etc/ssl \

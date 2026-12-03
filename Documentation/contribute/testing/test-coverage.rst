@@ -118,6 +118,11 @@ signed config image.
        judged with the pushes, the runs of a pull request, by hand,
        cancelled or skipped passed over, and the issue of another
        workflow left alone
+   * - ``t0012-dependency-pins``
+     - The versions, hashes and commit of OpenSSL, curl and tpm2-tss in
+       ``lvh-target-deps.sh``, ``msan-deps.sh``,
+       ``sanitizer-openssl-deps.sh``, ``vm-toolchain.sh`` and the
+       Coverity workflow match ``Makefile.target-deps``
 
 ``build`` (1)
 ~~~~~~~~~~~~~

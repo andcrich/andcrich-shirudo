@@ -21,6 +21,7 @@ ELFUTILS_SHA256=1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904
 CURL_VERSION=8.18.0
 CURL_SHA256=40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
 TSS_VERSION=4.2.0
+TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
 
 CC=${CC:-clang-23}
 prefix=${MSAN_PREFIX:-/tmp/shirudo-msan}
@@ -98,6 +99,12 @@ fetch "https://curl.se/download/curl-$CURL_VERSION.tar.xz" "$CURL_SHA256"
 	git clone --quiet --depth 1 --branch "$TSS_VERSION" \
 		https://github.com/tpm2-software/tpm2-tss.git \
 		"$work/tpm2-tss-$TSS_VERSION"
+tss_head=$(git -C "$work/tpm2-tss-$TSS_VERSION" rev-parse HEAD)
+[ "$tss_head" = "$TSS_COMMIT" ] || {
+	printf 'tpm2-tss is at %s, not at the pinned %s\n' \
+		"$tss_head" "$TSS_COMMIT" >&2
+	exit 1
+}
 (cd "$work/tpm2-tss-$TSS_VERSION" && ./bootstrap &&
 	./configure --prefix="$prefix" --libdir="$prefix/lib" \
 		--disable-defaultflags --disable-fapi --disable-policy \

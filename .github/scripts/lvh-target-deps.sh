@@ -3,8 +3,14 @@
 # Copyright (c) 2026 Authors of shirudo
 #
 # Prepare static target dependencies in the LVH guest, reusing the host cache.
+# The packages that CI publishes link these libraries, so each source is
+# checked against its pin from Makefile.target-deps.
 
 set -eu
+
+OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+CURL_SHA256=40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
+TSS_COMMIT=506c5e6db0c8514f321dc16a0da2580483f3df04
 
 cache=/host/build/lvh-target-deps
 openssl=/tmp/shirudo-openssl
@@ -39,6 +45,8 @@ mkdir -p "$tss/lib"
 
 curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
 	-o /tmp/openssl-3.5.9.tar.gz
+printf '%s  %s\n' "$OPENSSL_SHA256" /tmp/openssl-3.5.9.tar.gz |
+	sha256sum -c --quiet
 tar -C /tmp -xf /tmp/openssl-3.5.9.tar.gz
 cd /tmp/openssl-3.5.9
 ./Configure --prefix="$openssl" --openssldir=/etc/ssl \
@@ -48,6 +56,8 @@ make install_sw
 
 curl -fsSL https://curl.se/download/curl-8.18.0.tar.xz \
 	-o /tmp/curl-8.18.0.tar.xz
+printf '%s  %s\n' "$CURL_SHA256" /tmp/curl-8.18.0.tar.xz |
+	sha256sum -c --quiet
 tar -C /tmp -xf /tmp/curl-8.18.0.tar.xz
 cd /tmp/curl-8.18.0
 PKG_CONFIG_PATH="$openssl/lib/pkgconfig" \
@@ -75,6 +85,12 @@ git clone --depth 1 --branch 4.2.0 \
 	https://github.com/tpm2-software/tpm2-tss.git \
 	"$tss/tpm2-tss"
 cd "$tss/tpm2-tss"
+tss_head=$(git rev-parse HEAD)
+[ "$tss_head" = "$TSS_COMMIT" ] || {
+	printf 'tpm2-tss is at %s, not at the pinned %s\n' \
+		"$tss_head" "$TSS_COMMIT" >&2
+	exit 1
+}
 ./bootstrap
 PKG_CONFIG_PATH="$openssl/lib/pkgconfig" \
 ./configure \
