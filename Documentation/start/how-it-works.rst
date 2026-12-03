@@ -18,9 +18,9 @@ mechanisms in depth.
 
 .. figure:: /images/start-how-it-works.svg
    :alt: The operator host builds, signs and pushes to an OCI registry. The
-         target pulls, its kernel checks the signature and runs the loader,
-         its TPM extends the register and signs evidence, which the
-         operator verifies.
+         target pulls from the registry, its kernel checks the signature
+         and runs the loader, and its TPM extends the register and signs
+         evidence, which the operator verifies.
 
    Figure 1. The life of a upatch. Only the operator host holds the
    signing key, and only the target's TPM signs evidence.
