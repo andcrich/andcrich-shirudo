@@ -38,21 +38,22 @@ code here is written, with
 Claude Code loads it as the `coding` skill, Codex from `.agents/skills/`,
 and an agent that does not load skills reads the file.
 
-Load the `commits` skill before every commit, of code, documentation,
-tests, scripts and CI alike. Work another skill covers loads that skill
-as well:
+Always load the `writing`, `commits` and `docs` skills before you
+implement a change or commit one, whether it is code, documentation,
+tests, scripts or CI. Write every commit message, comment, program
+message and page as the `writing` skill says, and update the pages a
+change touches as the `docs` skill says. Load the three again when the
+session no longer has them, for example after its context was
+summarized. Work another skill covers loads that skill as well:
 
 - `shell` for shell scripts
 - `testing` to run tests and the test VM, and `unit-tests`,
   `functional-tests` and `end2end-tests` to write them
 - `proofs` for proofs
-- `docs` for documentation
 - `upatch` for a upatch
 - `kernel` for the kernel shirudo needs and its carried patches
 - `user-experience` for anything a user sees: command output, JSON,
   messages, options and help
-- `writing` for the prose of every page, commit message, comment,
-  message and help text
 
 Claude Code lists a skill with `paths:` only once the session has read
 a file it matches, never one in another worktree; until then, read
