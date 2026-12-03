@@ -1,0 +1,8 @@
+[package]
+name = "tls-pqc-kex"
+description = "nginx and Apache httpd on OpenSSL 3.5 refuse a TLS key exchange without ML-KEM"
+license = "GPL-2.0 OR BSD-2-Clause"
+authors = ["Authors of shirudo"]
+
+[[upatches]]
+source = "tls-pqc-kex.bpf.c"
