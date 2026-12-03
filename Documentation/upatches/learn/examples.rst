@@ -14,7 +14,8 @@ and generated ``.rodata``, in ``kernel-cve`` three small CVE
 detectors exported from a mitigation campaign and one CVE mitigation,
 each a package of its own, ``app-sandbox``, which enforces with
 policy labels and generated ``.rodata``, and ``tls-pqc-kex``, which
-changes what a function of a userspace library answers.
+changes what a function of a userspace library answers in the tasks
+its policy labels select.
 
 Beyond the packages in this tree, third-party projects publish
 registries of upatches, which the `community page
@@ -213,6 +214,9 @@ tls-pqc-kex
      - ``uprobe/<path>:0x<offset>`` at the entry of two static functions
        of OpenSSL's ``libssl.so.3``, ``ssl_security_default_callback()``
        and ``ossl_statem_fatal()``
+   * - Policy labels
+     - one ``[[upatches.policy]]`` table per server, ``apache`` and
+       ``nginx``, each a bit and the path of the server's binary
    * - Counters
      - ``kex``, a per-CPU hash map with a metric decoder: the TLS
        handshakes that passed and the ones the upatch blocked, by server
@@ -221,7 +225,7 @@ tls-pqc-kex
      - ``handshakes``: what OpenSSL was answered for the ClientHello a
        task is working on
    * - Enforces
-     - in the tasks named ``nginx`` and ``apache2``, a TLS handshake
+     - in the tasks that carry the bit of a server, a TLS handshake
        completes only in TLS 1.3 and with a group that has ML-KEM
    * - Tree entry
      - none: the package is for one build of libssl on x86-64
@@ -235,6 +239,12 @@ own ``ret``, so OpenSSL gets a refusal from a callback that never ran.
 The second program runs where OpenSSL ends a handshake and counts the
 ones that ended on such a refusal.
 
+Every program that loads the library runs the probes, so the programs
+return for a task whose policy bits in ``shirudo_task_policy`` hold no
+server's bit. A task carries the bit once it executed the server's
+binary, which the load labels, and so do the tasks it starts. The
+counters take the server from the same bits.
+
 Both functions are static, so the sections name file offsets, and the
 source keeps them with two more constants of that build of libssl in
 one place. The builder signs the build ID of the library into the
@@ -242,8 +252,9 @@ upatch, and a target with another build refuses the load with
 ``binary_mismatch``. The package's ``README.md`` says how to read the
 constants of another build, what the counters count, what the upatch
 costs and what it does not cover: it removes key exchanges and adds
-none, leaves certificates as they are, and no longer applies to a server
-restarted onto a libssl that a package upgrade replaced.
+none, leaves certificates as they are, needs a restart of the servers
+after its first load, and no longer applies to a server restarted onto
+a binary or a libssl that a package upgrade replaced.
 
 Related
 -------

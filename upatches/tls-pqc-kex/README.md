@@ -2,8 +2,9 @@
 
 The `tls-pqc-kex` package installs the `tls-pqc-kex` upatch, which makes
 nginx and Apache httpd refuse a TLS handshake whose key exchange has no
-ML-KEM. The servers keep their configuration and keep running: the
-first handshake after the load is the first one the upatch decides. It
+ML-KEM. The servers keep their configuration. The load labels their
+binaries, and a server that starts from a labeled binary is under the
+policy, so each needs one restart after the first load. The upatch
 counts, by server and key exchange, the handshakes that passed and the
 ones it blocked.
 
@@ -32,11 +33,12 @@ says how to take it to another build.
 Each server can be configured to the same policy: nginx with
 `ssl_protocols TLSv1.3` and `ssl_ecdh_curve X25519MLKEM768`, Apache
 httpd with `SSLProtocol TLSv1.3` and `SSLOpenSSLConfCmd Groups
-X25519MLKEM768`. A configuration does not depend on the build of libssl
-and costs nothing per handshake. The upatch is for the machines that do
-not have that configuration yet: it takes effect in running servers, on
-every virtual host, its load is measured like that of every upatch, and
-its counters show the key exchanges it turns away.
+X25519MLKEM768`. A configuration does not depend on the build of
+libssl, costs nothing per handshake and takes effect with a reload. The
+upatch is for the machines that do not have that configuration yet: it
+applies to every virtual host without a change to a server's
+configuration, its load is measured like that of every upatch, and its
+counters show the key exchanges it turns away.
 
 The upatch removes key exchanges and adds none: a server whose OpenSSL
 has no ML-KEM completes no handshake once it is loaded. Certificates
@@ -66,9 +68,33 @@ OpenSSL then answers the client as a server configured that way does:
   among its groups is asked for another key share, with a
   `HelloRetryRequest`, and completes with ML-KEM.
 
-The program acts in the tasks named `nginx` and `apache2`, the
-`servers` array of the source, on every port and virtual host they
-serve. Other programs that load the same library keep their behavior.
+The program acts in the tasks that carry the policy bit of a server.
+The Beefile names the servers, each as a `[[upatches.policy]]` table
+with a bit and the path of the binary:
+
+```toml
+[[upatches.policy]]
+id = "apache"
+bit = 0x1
+paths = ["/usr/sbin/apache2"]
+
+[[upatches.policy]]
+id = "nginx"
+bit = 0x4
+paths = ["/usr/sbin/nginx"]
+```
+
+The load labels each binary with its bit, in the
+`security.bpf.shirudo.policy` xattr. shirudo gives a task the bits of
+every file it executes, and the tasks it starts inherit them, so a
+server enters the policy when it executes the labeled binary, on every
+port and virtual host it serves. The name of a task plays no part. A
+program named `nginx` that runs from another file keeps its behavior,
+and so does every other program that loads the same library.
+
+A bit means the same to every upatch on a target. `apache` has the ID
+and the bit it has in the `app-sandbox` package, and `nginx` a bit that
+package leaves free.
 
 A second program, at the entry of `ossl_statem_fatal()`, where OpenSSL
 ends a handshake, counts the handshakes that ended on a refusal.
@@ -84,6 +110,12 @@ ends a handshake, counts the handshakes that ended on a refusal.
   is loaded.
 - Clients with TLS 1.3 and one of the groups above. A client on OpenSSL
   3.5 offers `X25519MLKEM768` unless told otherwise.
+- A restart after the first load. A server that was running then
+  executed its binary before the label was there and carries no bit. A
+  reload does not give it one, as nginx and Apache httpd start their
+  new workers without executing the binary again. An unload leaves the
+  labels and the bits, so a later load applies to the running servers
+  at once.
 
 ## Build and publish
 
@@ -128,8 +160,16 @@ shirudo bpm push tls-pqc-kex-1.0.0.bee oci://<registry>/<namespace>/tls-pqc-kex 
 ```
 
 A target installs it with `shirudo bpm install <source>/tls-pqc-kex`.
-`shirudo build upatches/tls-pqc-kex/tls-pqc-kex.bpf.c` builds the upatch
-alone, to load by hand as under "Try it".
+
+`shirudo build` on the source alone does not read the Beefile, and a
+upatch without its policy tables labels no file and acts in no task. To
+load by hand as under "Try it", take the upatch and its unload directive
+out of the package:
+
+```sh
+tar -xOf tls-pqc-kex-1.0.0.bee tls-pqc-kex-1.0.0/upatches/tls-pqc-kex.upatch >tls-pqc-kex.upatch
+tar -xOf tls-pqc-kex-1.0.0.bee tls-pqc-kex-1.0.0/upatches/tls-pqc-kex.unload.upatch >tls-pqc-kex.unload.upatch
+```
 
 The Beefile has no `[upatches.tree]` entry, so `tools/put-shields`
 leaves the package out: it would build it against the libssl of its own
@@ -182,18 +222,32 @@ target# curl -vsk -o /dev/null --tls-max 1.2 https://127.0.0.1:8443/ 2>&1 | grep
 * SSL connection using TLSv1.2 / ECDHE-RSA-AES256-GCM-SHA384 / x25519 / RSASSA-PSS
 ```
 
-Load the upatch. The servers keep running:
+Load the upatch, which labels the two binaries:
 
 ```console
 target# shirudo upatch load tls-pqc-kex.upatch
-upatch load: signed loader accepted, keyring 956370747, 272 instructions
-upatch load: loader ran, 3 maps and 2 programs
+upatch load: signed loader accepted, keyring 956370747, 294 instructions
+upatch load: loader ran, 5 maps and 2 programs
 upatch load: program 0 (uprobe) pinned at /run/shirudo/bpffs/upatches/tls-pqc-kex/link_0
 upatch load: program 1 (uprobe) pinned at /run/shirudo/bpffs/upatches/tls-pqc-kex/link_1
 upatch load: map 0 (handshakes) pinned at /run/shirudo/bpffs/upatches/tls-pqc-kex/maps/handshakes
-upatch load: map 1 (kex) pinned at /run/shirudo/bpffs/upatches/tls-pqc-kex/maps/kex
+upatch load: map 3 (kex) pinned at /run/shirudo/bpffs/upatches/tls-pqc-kex/maps/kex
 upatch load: tls-pqc-kex loaded, 2 programs, keyring 956370747
-upatch load: tls-pqc-kex measured, register 77e4f02d956002c650886a4505eaeefc5dbef063300a573101a04e03895e1e6d
+upatch load: tls-pqc-kex measured, register a979f12160a236b12d7efc5811a5a006907632779d7e6fe26a86a4819df026b1
+target# python3 -c 'import os, sys
+for path in sys.argv[1:]:
+	print(path, os.getxattr(path, "security.bpf.shirudo.policy").hex())' /usr/sbin/nginx /usr/sbin/apache2
+/usr/sbin/nginx 0400000000000000
+/usr/sbin/apache2 0100000000000000
+```
+
+The servers that were running carry no bit, so nginx still completes a
+handshake on X25519. Restart both:
+
+```console
+target# curl -vsk -o /dev/null --curves X25519 https://127.0.0.1/ 2>&1 | grep 'SSL connection'
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / x25519 / RSASSA-PSS
+target# systemctl restart nginx apache2
 ```
 
 nginx completes a handshake with ML-KEM and refuses the others:
@@ -222,34 +276,36 @@ target# curl -sSk -o /dev/null --tls-max 1.2 https://127.0.0.1:8443/
 curl: (35) TLS connect error: error:0A00042E:SSL routines::tlsv1 alert protocol version
 ```
 
-The counters show the eight handshakes:
+The counters show the eight handshakes, each server under its policy
+ID:
 
 ```console
 target# shirudo upatch map tls-pqc-kex kex --json |
 	jq -r '.[0].sum.dataPoints[] | [.attributes[].value.stringValue, .asInt] | join("|")' |
 	column -t -s '|'
-apache2  secp384r1         blocked  1
-apache2  x25519            blocked  1
-apache2  X25519MLKEM768    passed   1
-apache2  TLS 1.2 or older  blocked  1
-nginx    secp384r1         blocked  1
-nginx    x25519            blocked  1
-nginx    X25519MLKEM768    passed   1
-nginx    TLS 1.2 or older  blocked  1
+apache  secp384r1         blocked  1
+apache  x25519            blocked  1
+apache  X25519MLKEM768    passed   1
+apache  TLS 1.2 or older  blocked  1
+nginx   secp384r1         blocked  1
+nginx   x25519            blocked  1
+nginx   X25519MLKEM768    passed   1
+nginx   TLS 1.2 or older  blocked  1
 ```
 
 After `shirudo upatch unload tls-pqc-kex.unload.upatch` the servers
-accept X25519 and TLS 1.2 again.
+accept X25519 and TLS 1.2 again. The labels stay on the binaries.
 
 ## Counters
 
-`kex` is a per-CPU hash map. Its key is a key exchange and the name of
-the server task, its value the handshakes that passed and the ones the
-upatch blocked. The decoder `decoders/kex.lua` sums the CPUs and names
-the key exchange, so `shirudo upatch map tls-pqc-kex kex --json` prints
-one metric, `tls_pqc_kex.handshakes`, with a data point for each
-`server`, `key_exchange` and `verdict`. The map export sends the same
-metric to an OTLP collector (`Documentation/reference/cli/upatch-map.rst`).
+`kex` is a per-CPU hash map. Its key is a key exchange and the policy
+bits of the task that ran the handshake, its value the handshakes that
+passed and the ones the upatch blocked. The decoder `decoders/kex.lua`
+sums the CPUs and names the key exchange and, from the bits, the
+server, so `shirudo upatch map tls-pqc-kex kex --json` prints one
+metric, `tls_pqc_kex.handshakes`, with a data point for each `server`,
+`key_exchange` and `verdict`. The map export sends the same metric to
+an OTLP collector (`Documentation/reference/cli/upatch-map.rst`).
 
 | Verdict | Counts |
 |---|---|
@@ -288,14 +344,26 @@ the first key share and 100 under `TLS 1.2 or older`.
   status` still lists the upatch as loaded. After an upgrade of
   libssl, read the constants of the new build, build the package for
   it and load that.
-- It selects tasks by name. Another program named `nginx` or `apache2`
-  that loads the library falls under the policy, and a server under
-  another name, `httpd` for instance, does not: add it to `servers`. A
-  server linked statically with OpenSSL or built on another TLS library
-  does not run this code at all.
-- It is no boundary against whoever administers the server. Root
-  cannot detach the programs, but a server started with another copy of
-  libssl, through `LD_LIBRARY_PATH` for instance, runs without them.
+- A server is under the policy only once it executed a labeled file.
+  The load labels the paths of the Beefile that exist then. A file that
+  replaces a labeled one, as an upgrade of the server's package does,
+  is a new file without the label. A server restarted onto it runs
+  without the policy, and nothing reports it. After such an upgrade,
+  unload the upatch, load it again and restart the server.
+- A server at another path, `/usr/sbin/httpd` for instance, is not
+  labeled until the path is in its table. A server with a table of its
+  own takes a free bit, which also goes into `POLICY_SERVERS` in the
+  source and into `servers` in `decoders/kex.lua`.
+- Every task a server starts carries its bit. A program it starts, a
+  piped logger or a CGI program for instance, falls under the policy
+  when it uses this libssl, and counts under the server.
+- A server linked statically with OpenSSL or built on another TLS
+  library does not run this code at all.
+- It is no boundary against whoever administers the server. Root can
+  neither detach the programs nor change a label, but a server started
+  from a copy of its binary, which carries no label, or with another
+  copy of libssl, through `LD_LIBRARY_PATH` for instance, runs without
+  the policy.
 - The counters assume TLS over TCP. HTTP/3 was not tried.
 
 ## Kernels and cost
@@ -307,16 +375,17 @@ The upatch is written for preemptible RCU, so it is right on every
 preemption model. Under that model a run of another task can come
 between on the same CPU, so the programs update the per-CPU counters
 with atomic adds. What a program remembers of a handshake is in task
-storage, which only runs of that task reach.
+storage, which only runs of that task reach. The policy bits are in
+task storage of shirudo, which the programs read and never write.
 
 The probe at the callback costs a breakpoint trap for every question
 OpenSSL asks, those about ciphers, signature algorithms and keys
 included, for which the program returns after one comparison. In the
 test VM, a KVM guest with two CPUs, a client that opened full
-handshakes one after another got about 6,850 in 9 seconds from nginx
-without the upatch and about 6,100 with it, and about 6,600 and 5,900
-from Apache httpd: a tenth fewer. The cost falls on handshakes. A
-request on a connection that is open asks the callback nothing.
+handshakes one after another got about 6,900 in 9 seconds from nginx
+without the upatch and about 6,000 with it, and about 6,500 and 6,000
+from Apache httpd: around a tenth fewer. The cost falls on handshakes.
+A request on a connection that is open asks the callback nothing.
 
 `kex` holds 128 entries of 16 bytes for every possible CPU, taken at
 the load. A server task that ran a handshake holds 16 bytes of task
