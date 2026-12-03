@@ -172,6 +172,9 @@ signed config image.
      - A message goes to standard error and to syslog, and to syslog
        alone where standard error is the journal stream
        ``JOURNAL_STREAM`` names
+   * - ``t1013-target-deps-pins``
+     - ``make target-deps`` refuses a tarball that does not match the
+       recorded SHA-256 and a tpm2-tss checkout at another commit
 
 ``signing`` (2)
 ~~~~~~~~~~~~~~~
