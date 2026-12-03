@@ -22,22 +22,35 @@ local groups = {
 	[0x10000] = "TLS 1.2 or older",
 }
 
--- struct kex_key: a little-endian __u32, then the task name up to its NUL.
+-- The policy IDs of the Beefile, by their bit.
+local servers = {
+	{bit = 0x1, name = "apache"},
+	{bit = 0x4, name = "nginx"},
+}
+
+-- struct kex_key: the task's policy bits as a little-endian __u64, of
+-- which the bits above are in the low half, then the key exchange as a
+-- little-endian __u32.
+local function le32(hex, first)
+	return tonumber(string.sub(hex, first + 6, first + 7) ..
+		string.sub(hex, first + 4, first + 5) ..
+		string.sub(hex, first + 2, first + 3) ..
+		string.sub(hex, first, first + 1), 16)
+end
+
 local function key_id(hex)
-	return tonumber(string.sub(hex, 7, 8) .. string.sub(hex, 5, 6) ..
-		string.sub(hex, 3, 4) .. string.sub(hex, 1, 2), 16)
+	return le32(hex, 17)
 end
 
 local function key_server(hex)
-	local name = {}
-	for i = 9, #hex - 1, 2 do
-		local byte = tonumber(string.sub(hex, i, i + 1), 16)
-		if byte == 0 then
-			break
+	local bits = le32(hex, 1)
+	local names = {}
+	for _, server in ipairs(servers) do
+		if math.floor(bits / server.bit) % 2 == 1 then
+			names[#names + 1] = server.name
 		end
-		name[#name + 1] = string.char(byte)
 	end
-	return table.concat(name)
+	return table.concat(names, "+")
 end
 
 local function point(input, row, verdict, value)

@@ -13,6 +13,7 @@
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include "decoder.h"
+#include "policy.h"
 
 char _license[] SEC("license") = "Dual BSD/GPL";
 
@@ -40,8 +41,14 @@ char _license[] SEC("license") = "Dual BSD/GPL";
 /* In a key of kex: a TLS group, or this for TLS 1.2 and older. */
 #define KEX_OLD_TLS			0x10000
 
-#define TASK_COMM_LEN			16
-#define SERVERS_MAX			4
+/*
+ * The policy bits of the Beefile, which decoders/kex.lua names. A task
+ * that executed a server's binary carries its bit, and so does every
+ * task it started.
+ */
+#define POLICY_APACHE			0x1
+#define POLICY_NGINX			0x4
+#define POLICY_SERVERS			(POLICY_APACHE | POLICY_NGINX)
 
 const struct decoder_manifest kex_decoder SEC(".rodata") = {
 	.magic = DECODER_MANIFEST_MAGIC,
@@ -56,15 +63,10 @@ const struct decoder_manifest kex_decoder SEC(".rodata") = {
 	.entrypoint = "decode",
 };
 
-/* The policy applies to the tasks with one of these names. */
-const volatile char servers[SERVERS_MAX][TASK_COMM_LEN] = {
-	"nginx",
-	"apache2",
-};
-
 struct kex_key {
+	__u64	servers;
 	__u32	id;
-	char	server[TASK_COMM_LEN];
+	__u32	reserved;
 };
 
 struct kex_count {
@@ -94,19 +96,12 @@ struct {
 	__type(value, struct handshake);
 } handshakes SEC(".maps");
 
-static __always_inline bool task_selected(char comm[TASK_COMM_LEN])
+static __always_inline __u64 task_servers(struct task_struct *task)
 {
-	__u32 i;
+	struct task_policy *policy;
 
-	if (bpf_get_current_comm(comm, TASK_COMM_LEN))
-		return false;
-	for (i = 0; i < SERVERS_MAX; i++) {
-		if (!servers[i][0])
-			break;
-		if (!bpf_strncmp(comm, TASK_COMM_LEN, (const char *)servers[i]))
-			return true;
-	}
-	return false;
+	policy = bpf_task_storage_get(&shirudo_task_policy, task, NULL, 0);
+	return policy ? policy->active & POLICY_SERVERS : 0;
 }
 
 static __always_inline bool ssl_is_server(__u64 ssl)
@@ -183,19 +178,21 @@ static __always_inline bool group_has_mlkem(__u16 group)
 SEC("uprobe/" LIBSSL ":" SECURITY_CALLBACK)
 int refuse_classical(struct pt_regs *ctx)
 {
+	struct task_struct *task = bpf_get_current_task_btf();
 	__u32 op = (__u32)PT_REGS_PARM3(ctx);
 	__u64 ssl = PT_REGS_PARM1(ctx);
+	struct kex_key key = {};
 	struct handshake *hs;
-	struct kex_key key;
 	__be16 id = 0;
 	bool refuse;
 
 	if (op != SSL_SECOP_VERSION && op != SSL_SECOP_CURVE_SUPPORTED &&
 	    op != SSL_SECOP_CURVE_SHARED)
 		return 0;
-	if (!task_selected(key.server))
+	key.servers = task_servers(task);
+	if (!key.servers)
 		return 0;
-	hs = bpf_task_storage_get(&handshakes, bpf_get_current_task_btf(), 0,
+	hs = bpf_task_storage_get(&handshakes, task, NULL,
 				  BPF_LOCAL_STORAGE_GET_F_CREATE);
 
 	if (op == SSL_SECOP_VERSION) {
@@ -240,15 +237,16 @@ int refuse_classical(struct pt_regs *ctx)
 SEC("uprobe/" LIBSSL ":" STATEM_FATAL)
 int count_blocked(struct pt_regs *ctx)
 {
+	struct task_struct *task = bpf_get_current_task_btf();
 	__u32 reason = (__u32)PT_REGS_PARM3(ctx);
 	struct kex_count *count;
+	struct kex_key key = {};
 	struct handshake *hs;
-	struct kex_key key;
 
 	if (reason != SSL_R_NO_SUITABLE_KEY_SHARE &&
 	    reason != SSL_R_UNSUPPORTED_PROTOCOL)
 		return 0;
-	hs = bpf_task_storage_get(&handshakes, bpf_get_current_task_btf(), 0, 0);
+	hs = bpf_task_storage_get(&handshakes, task, NULL, 0);
 	if (!recorded(hs, PT_REGS_PARM1(ctx)))
 		return 0;
 
@@ -259,8 +257,7 @@ int count_blocked(struct pt_regs *ctx)
 		key.id = hs->refused;
 	else
 		return 0;
-	if (bpf_get_current_comm(key.server, sizeof(key.server)))
-		return 0;
+	key.servers = task_servers(task);
 	count = kex_lookup(&key);
 	if (count)
 		__sync_fetch_and_add(&count->blocked, 1);

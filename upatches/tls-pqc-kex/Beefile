@@ -6,3 +6,15 @@ authors = ["Authors of shirudo"]
 
 [[upatches]]
 source = "tls-pqc-kex.bpf.c"
+
+# The servers the policy applies to. A task that executes one of the
+# paths carries the bit, and so does every task it starts.
+[[upatches.policy]]
+id = "apache"
+bit = 0x1
+paths = ["/usr/sbin/apache2"]
+
+[[upatches.policy]]
+id = "nginx"
+bit = 0x4
+paths = ["/usr/sbin/nginx"]
