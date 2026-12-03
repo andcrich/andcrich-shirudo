@@ -3,7 +3,8 @@
  * Copyright (c) 2026 Authors of shirudo
  *
  * Certificates and detached signatures of any key algorithm, for the
- * suites that check what shirudo does with one that is not ML-DSA-87.
+ * suites that check what shirudo does with one that is not ML-DSA-87,
+ * and certificates under an issuer, for those that check a chain.
  */
 
 #ifndef SHIRUDO_TEST_CERT_H
@@ -15,6 +16,7 @@
 #include <openssl/cms.h>
 #include <openssl/evp.h>
 #include <openssl/x509.h>
+#include <openssl/x509v3.h>
 
 #include <linux/types.h>
 
@@ -37,19 +39,25 @@ static inline EVP_PKEY *test_key(const char *algorithm)
 {
 	if (!strcmp(algorithm, "RSA"))
 		return EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)2048);
+	if (!strcmp(algorithm, "RSA-1024"))
+		return EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)1024);
 	if (!strcmp(algorithm, "EC"))
 		return EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
 	return EVP_PKEY_Q_keygen(NULL, NULL, algorithm);
 }
 
-/* A key of algorithm and its self-signed certificate; false when it fails. */
-static inline bool test_signer_new(struct test_signer *s,
-				   const char *algorithm)
+/*
+ * A key of algorithm and its certificate, signed with md by issuer, or
+ * by the key itself where issuer is NULL. ca marks a certificate that
+ * may issue others. False when it fails.
+ */
+static inline bool test_signer_issue(struct test_signer *s,
+				     const char *algorithm,
+				     const struct test_signer *issuer,
+				     const EVP_MD *md, bool ca)
 {
-	const __u8 *cn = (const __u8 *)algorithm;
-	/* Ed25519 and ML-DSA hash the message themselves. */
-	const EVP_MD *md = !strcmp(algorithm, "RSA") ||
-			   !strcmp(algorithm, "EC") ? EVP_sha256() : NULL;
+	const __u8 *cn = (const __u8 *)(issuer ? "issued" : algorithm);
+	BASIC_CONSTRAINTS may_issue = { .ca = 0xff };
 	X509_NAME *name;
 	int len;
 
@@ -63,11 +71,14 @@ static inline bool test_signer_new(struct test_signer *s,
 	    !ASN1_INTEGER_set(X509_get_serialNumber(s->x509), 1) ||
 	    !X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, cn, -1, -1,
 					0) ||
-	    !X509_set_issuer_name(s->x509, name) ||
+	    !X509_set_issuer_name(s->x509, issuer ?
+				  X509_get_subject_name(issuer->x509) : name) ||
 	    !X509_gmtime_adj(X509_getm_notBefore(s->x509), 0) ||
 	    !X509_gmtime_adj(X509_getm_notAfter(s->x509), 86400) ||
 	    !X509_set_pubkey(s->x509, s->key) ||
-	    !X509_sign(s->x509, s->key, md))
+	    (ca && X509_add1_ext_i2d(s->x509, NID_basic_constraints,
+				     &may_issue, 1, X509V3_ADD_DEFAULT) != 1) ||
+	    !X509_sign(s->x509, issuer ? issuer->key : s->key, md))
 		goto fail;
 	len = i2d_X509(s->x509, &s->der);
 	if (len <= 0)
@@ -77,6 +88,17 @@ static inline bool test_signer_new(struct test_signer *s,
 fail:
 	test_signer_free(s);
 	return false;
+}
+
+/* A key of algorithm and its self-signed certificate; false when it fails. */
+static inline bool test_signer_new(struct test_signer *s,
+				   const char *algorithm)
+{
+	/* Ed25519 and ML-DSA hash the message themselves. */
+	const EVP_MD *md = !strcmp(algorithm, "RSA") ||
+			   !strcmp(algorithm, "EC") ? EVP_sha256() : NULL;
+
+	return test_signer_issue(s, algorithm, NULL, md, false);
 }
 
 /*
