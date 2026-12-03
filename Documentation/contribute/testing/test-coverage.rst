@@ -1310,7 +1310,7 @@ Coverage by area
    * - Attestation
      - ``t2003``, ``t2005``, ``t4003``, ``t4004``, ``t4102``,
        ``t4104``, ``t9105``, ``t9109``, ``t9112``. Fuzz: ``attest``,
-       ``attest-report``, ``tpm-wire``
+       ``attest-report``, ``tpm-wire``. Unit: ``crypto_openssl``
    * - Eventlog
      - ``t4002``, ``t4007``, ``t4102``, ``t5007``, ``t6114``, ``t6128``.
        Fuzz: ``eventlog``. Unit: ``eventlog``, ``io``

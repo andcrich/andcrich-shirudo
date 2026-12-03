@@ -42,7 +42,11 @@ to the target's endorsement key:
 #. It decides whether to trust the endorsement key:
 
    - With ``--ek-ca``, the endorsement certificate in the evidence must
-     describe the key and chain to an issuer in the PEM bundle.
+     describe the key and chain to an issuer in the PEM bundle. The
+     chain is refused if one of its keys has less than 112 bits of
+     security, for example an RSA key shorter than 2048 bits, or if a
+     certificate below the issuer from the bundle is signed with SHA-1
+     or MD5.
    - With ``--ek-name``, the pinned name vouches for the key.
    - With ``--trust-presented-ek``, the key is accepted as presented.
 

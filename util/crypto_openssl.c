@@ -715,6 +715,14 @@ out:
 	return ret;
 }
 
+/*
+ * Without an auth level, libcrypto does not check key sizes or signature
+ * digests in a chain. Level 2 requires 112 bits of security. RSA-2048
+ * keys pass, RSA-1024 keys and SHA-1 or MD5 signatures do not. Level 3
+ * would refuse every RSA-2048 endorsement key.
+ */
+#define CHAIN_AUTH_LEVEL	2
+
 int cert_verify_chain(const struct cert *cert,
 		      const char *bundle_path, const char **reason)
 {
@@ -738,6 +746,8 @@ int cert_verify_chain(const struct cert *cert,
 	ctx = X509_STORE_CTX_new();
 	if (!ctx || X509_STORE_CTX_init(ctx, store, cert->impl, NULL) != 1)
 		goto out;
+	X509_VERIFY_PARAM_set_auth_level(X509_STORE_CTX_get0_param(ctx),
+					 CHAIN_AUTH_LEVEL);
 	if (X509_verify_cert(ctx) == 1) {
 		ret = 0;
 	} else {

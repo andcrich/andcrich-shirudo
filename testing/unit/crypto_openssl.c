@@ -4,6 +4,9 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+
+#include <openssl/pem.h>
 
 #include "cert_test.h"
 #include "crypto.h"
@@ -122,12 +125,115 @@ static void a_signature_verifies_under_mldsa87_alone(void)
 	EXPECT_EQ(verified_under("ED25519", SIGNED), -EKEYREJECTED);
 }
 
+#define ISSUERS	"issuers.pem"
+
+/* Verify leaf against a bundle that contains only issuer. */
+static int chain_verdict(const struct test_signer *leaf,
+			 const struct test_signer *issuer)
+{
+	struct unit_tmpdir tmpdir;
+	const char *reason = NULL;
+	struct cert cert = {};
+	BIO *bundle;
+	int ret;
+
+	unit_tmpdir_enter(&tmpdir, "shirudo-unit-chain");
+	bundle = BIO_new_file(ISSUERS, "w");
+	ASSERT_TRUE(bundle);
+	ASSERT_EQ(PEM_write_bio_X509(bundle, issuer->x509), 1);
+	ASSERT_EQ(BIO_free(bundle), 1);
+	ASSERT_EQ(cert_read_der(leaf->der, leaf->der_len, &cert), 0);
+	ret = cert_verify_chain(&cert, ISSUERS, &reason);
+	EXPECT_TRUE(ret ? reason && *reason : reason && !*reason);
+	cert_free(&cert);
+	EXPECT_EQ(unlink(ISSUERS), 0);
+	unit_tmpdir_leave(&tmpdir);
+	return ret;
+}
+
+static void a_certificate_chains_to_its_issuer_alone(void)
+{
+	struct test_signer issuer, other, ec_leaf, rsa_leaf;
+
+	ASSERT_TRUE(test_signer_issue(&issuer, "RSA", NULL, EVP_sha256(),
+				      true));
+	ASSERT_TRUE(test_signer_issue(&other, "RSA", NULL, EVP_sha256(),
+				      true));
+	ASSERT_TRUE(test_signer_issue(&ec_leaf, "EC", &issuer, EVP_sha256(),
+				      false));
+	ASSERT_TRUE(test_signer_issue(&rsa_leaf, "RSA", &issuer, EVP_sha256(),
+				      false));
+	EXPECT_EQ(chain_verdict(&ec_leaf, &issuer), 0);
+	EXPECT_EQ(chain_verdict(&rsa_leaf, &issuer), 0);
+	EXPECT_EQ(chain_verdict(&ec_leaf, &other), -EKEYREJECTED);
+	test_signer_free(&rsa_leaf);
+	test_signer_free(&ec_leaf);
+	test_signer_free(&other);
+	test_signer_free(&issuer);
+}
+
+static void a_chain_under_an_rsa_1024_issuer_is_refused(void)
+{
+	struct test_signer issuer, leaf;
+
+	ASSERT_TRUE(test_signer_issue(&issuer, "RSA-1024", NULL, EVP_sha256(),
+				      true));
+	ASSERT_TRUE(test_signer_issue(&leaf, "EC", &issuer, EVP_sha256(),
+				      false));
+	EXPECT_EQ(chain_verdict(&leaf, &issuer), -EKEYREJECTED);
+	test_signer_free(&leaf);
+	test_signer_free(&issuer);
+}
+
+/*
+ * Verify a certificate that its issuer signed with md. The case is
+ * skipped if libcrypto does not sign with md.
+ */
+static int verdict_signed_with(const EVP_MD *md)
+{
+	struct test_signer issuer, leaf;
+	int ret;
+
+	ASSERT_TRUE(test_signer_issue(&issuer, "RSA", NULL, EVP_sha256(),
+				      true));
+	if (!test_signer_issue(&leaf, "EC", &issuer, md, false))
+		unit_skip("libcrypto does not sign with this digest");
+	ret = chain_verdict(&leaf, &issuer);
+	test_signer_free(&leaf);
+	test_signer_free(&issuer);
+	return ret;
+}
+
+static void a_chain_signed_with_sha1_or_md5_is_refused(void)
+{
+	EXPECT_EQ(verdict_signed_with(EVP_sha1()), -EKEYREJECTED);
+	EXPECT_EQ(verdict_signed_with(EVP_md5()), -EKEYREJECTED);
+}
+
+/* The self-signature of a trust anchor is not checked. */
+static void an_issuer_self_signed_with_sha1_is_trusted(void)
+{
+	struct test_signer issuer, leaf;
+
+	if (!test_signer_issue(&issuer, "RSA", NULL, EVP_sha1(), true))
+		unit_skip("libcrypto does not sign with SHA-1");
+	ASSERT_TRUE(test_signer_issue(&leaf, "EC", &issuer, EVP_sha256(),
+				      false));
+	EXPECT_EQ(chain_verdict(&leaf, &issuer), 0);
+	test_signer_free(&leaf);
+	test_signer_free(&issuer);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(signers_need_a_complete_envelope),
 	UNIT_CASE(sha256_matches_fips_180_vector),
 	UNIT_CASE(sha256_buffer_zeroes_a_failed_digest),
 	UNIT_CASE(only_an_mldsa87_certificate_is_one),
 	UNIT_CASE(a_signature_verifies_under_mldsa87_alone),
+	UNIT_CASE(a_certificate_chains_to_its_issuer_alone),
+	UNIT_CASE(a_chain_under_an_rsa_1024_issuer_is_refused),
+	UNIT_CASE(a_chain_signed_with_sha1_or_md5_is_refused),
+	UNIT_CASE(an_issuer_self_signed_with_sha1_is_trusted),
 	{}
 };
 

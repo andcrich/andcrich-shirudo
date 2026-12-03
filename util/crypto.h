@@ -151,8 +151,10 @@ int cert_pubkey(const struct cert *cert,
 
 /*
  * Chain the certificate to the PEM bundle of trusted issuers at path.
- * -EKEYREJECTED when it does not chain, with *reason set to libcrypto's
- * static explanation; -EINVAL when the bundle cannot be loaded.
+ * -EKEYREJECTED when it does not chain, or when a key or a signature
+ * digest in the chain has less than 112 bits of security, with *reason
+ * set to libcrypto's static explanation; -EINVAL when the bundle cannot
+ * be loaded.
  */
 int cert_verify_chain(const struct cert *cert,
 		      const char *bundle_path, const char **reason)

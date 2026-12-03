@@ -1825,7 +1825,10 @@ R10 Endorsement key trust
    or the operator waives the check with ``--trust-presented-ek``,
    which proves only that the same party answers each time. Virtual
    TPMs usually have no certificate. Which issuers to trust is the
-   operator's decision.
+   operator's decision. Independent of that choice, a chain is refused
+   if it has a key with less than 112 bits of security, such as an RSA
+   key shorter than 2048 bits, or a SHA-1 or MD5 signature on a
+   certificate below the trusted issuer.
 
 R11 The anchor shares PCR 9
    PCR 9 also carries the initrd measurements and systemd's NvPCR

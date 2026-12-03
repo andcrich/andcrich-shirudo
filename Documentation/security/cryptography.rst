@@ -218,8 +218,11 @@ TPM
        ECC one; then KDFa with HMAC-SHA256, AES-128-CFB and HMAC-SHA256
      - Made in software by ``shirudo attest challenge`` on the operator
    * - Endorsement certificate chain
-     - X.509, verified with OpenSSL against the ``--ek-ca`` bundle; an
-       intermediate in the bundle counts as a trust anchor
+     - X.509, verified with OpenSSL against the ``--ek-ca`` bundle at
+       authentication level 2. Keys with less than 112 bits of security,
+       such as an RSA-1024 issuer, are refused, and so are SHA-1 and MD5
+       signatures on certificates below the trust anchor. An
+       intermediate in the bundle counts as a trust anchor.
      - ``shirudo attest challenge``
    * - NV writer
      - RSA-3072, exponent 65537, RSASSA-PKCS1-v1_5 with SHA-256; an
