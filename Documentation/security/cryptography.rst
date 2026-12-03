@@ -280,6 +280,7 @@ Key custody
 Related
 -------
 
-- :doc:`threat-model`, threats T5, T8 and T9 and residual risk R9
+- :doc:`threat-model`, assumption A16, threats T5, T8 and T9 and
+  residual risks R9 and R25
 - :doc:`/concepts/background/bpf-signing` and
   :doc:`/concepts/background/tpm` for the background

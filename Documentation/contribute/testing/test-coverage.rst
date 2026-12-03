@@ -1428,7 +1428,7 @@ The threats are those of :doc:`/security/threat-model`.
      - ``t7002``, ``t7003``, ``t7005``, ``t7101``, ``t7102``,
        ``t7103``, ``t7104``, ``t7105``, ``t7106``, ``t7107``, ``t7108``,
        ``t8005``, ``t9105``
-   * - T8 Quantum-capable adversaries
+   * - T8 Quantum and cryptanalytic attacks
      - ``t2001``, ``t2002``, ``t2003``, ``t2004``, ``t5001``, ``t5003``,
        ``t5010``, ``t5101``, ``t7001``, ``t7003``, ``t7008``, ``t8005``.
        Unit: ``bpm_package``, ``crypto_openssl``, ``keys``
