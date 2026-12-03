@@ -12,8 +12,9 @@ The tree ships packages under :src:`upatches/`: ``kernel-obs``, a
 complete observability package with arena tables, serializers, decoders
 and generated ``.rodata``, in ``kernel-cve`` three small CVE
 detectors exported from a mitigation campaign and one CVE mitigation,
-each a package of its own, and ``app-sandbox``, which enforces with
-policy labels and generated ``.rodata``.
+each a package of its own, ``app-sandbox``, which enforces with
+policy labels and generated ``.rodata``, and ``tls-pqc-kex``, which
+changes what a function of a userspace library answers.
 
 Beyond the packages in this tree, third-party projects publish
 registries of upatches, which the `community page
@@ -193,6 +194,56 @@ fails the build for rules without a policy table. The package's
 cover. ``t9114-app-sandbox`` takes the package from its sources to a
 node and back (:ref:`testing-sandbox`), and :src:`tools/put-shields`
 publishes it with the shields of ``kernel-cve``.
+
+tls-pqc-kex
+-----------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Item
+     - Content
+   * - Package
+     - ``tls-pqc-kex``, from :src:`upatches/tls-pqc-kex/Beefile`
+   * - upatch
+     - ``tls-pqc-kex``, built from ``tls-pqc-kex.bpf.c``: two ``uprobe``
+       programs
+   * - Attach kinds
+     - ``uprobe/<path>:0x<offset>`` at the entry of two static functions
+       of OpenSSL's ``libssl.so.3``, ``ssl_security_default_callback()``
+       and ``ossl_statem_fatal()``
+   * - Counters
+     - ``kex``, a per-CPU hash map with a metric decoder: the TLS
+       handshakes that passed and the ones the upatch blocked, by server
+       and key exchange
+   * - Task storage
+     - ``handshakes``: what OpenSSL was answered for the ClientHello a
+       task is working on
+   * - Enforces
+     - in the tasks named ``nginx`` and ``apache2``, a TLS handshake
+       completes only in TLS 1.3 and with a group that has ML-KEM
+   * - Tree entry
+     - none: the package is for one build of libssl on x86-64
+
+OpenSSL asks its security callback before it uses a protocol version or
+a group. The first program runs at the entry of the default callback
+and refuses by writing registers (:doc:`/upatches/write/attach-kinds`):
+for a version other than TLS 1.3 and for a group without ML-KEM it sets
+the result register to 0 and the instruction pointer to the function's
+own ``ret``, so OpenSSL gets a refusal from a callback that never ran.
+The second program runs where OpenSSL ends a handshake and counts the
+ones that ended on such a refusal.
+
+Both functions are static, so the sections name file offsets, and the
+source keeps them with two more constants of that build of libssl in
+one place. The builder signs the build ID of the library into the
+upatch, and a target with another build refuses the load with
+``binary_mismatch``. The package's ``README.md`` says how to read the
+constants of another build, what the counters count, what the upatch
+costs and what it does not cover: it removes key exchanges and adds
+none, leaves certificates as they are, and no longer applies to a server
+restarted onto a libssl that a package upgrade replaced.
 
 Related
 -------

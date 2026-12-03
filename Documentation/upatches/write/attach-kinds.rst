@@ -263,6 +263,14 @@ probes that file offset in the binary, for code no symbol names. The
 program reads its arguments and, in a ``uretprobe``, the return value from
 ``struct pt_regs``, as a ``kprobe`` does.
 
+A ``uprobe`` program may also write the registers of the task in
+``struct pt_regs``: the general-purpose registers, the stack pointer and
+the instruction pointer. When it changed the instruction pointer, the
+kernel continues the task there and does not run the probed instruction.
+The ``tls-pqc-kex`` package (:doc:`/upatches/learn/examples`) returns
+from a function that way, with a result of its own. The kernel refuses
+a ``kprobe`` program that writes a register.
+
 The builder resolves the function as libbpf does, refusing a name that
 matches no symbol or several at different addresses, adds the offset and
 records the one file offset it gets with the binary's GNU build ID in the
