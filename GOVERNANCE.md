@@ -2,8 +2,9 @@
 
 shirudo is an open source project with the following governance rules:
 
-1. Anyone may open issues and pull requests, and comment on or review
-   those of others.
+1. Anyone can open issues, comment and review pull requests. However, the
+   repository enforces a limit on external contributors to a maximum of one open
+   pull request.
 
 2. The maintainers are listed in [MAINTAINERS.md](./MAINTAINERS.md).
    Together they manage the project's resources and contributors. Each
