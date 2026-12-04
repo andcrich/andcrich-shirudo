@@ -258,6 +258,8 @@ a binary or a libssl that a package upgrade replaced.
 ``t9115-tls-pqc-kex`` builds the package against a node's ``libssl``
 with a Beefile that adds a tree entry, and takes it through a tree to
 the node and back (:ref:`testing-tls`).
+:doc:`/start/guides/post-quantum-tls` takes it through the same steps by
+hand on the test VM, with nginx.
 
 Related
 -------

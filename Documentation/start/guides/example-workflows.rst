@@ -10,8 +10,8 @@ the test VM, with the services of :doc:`backend`: it publishes a
 package, appends it to the upatch tree the target follows, shows its
 effect on the target and in the backend, and takes it back. The packages
 are the ones under :src:`upatches/`: shields that block a kernel and a
-JDK vulnerability, a sandbox around a web server, and observability of
-what the target runs.
+JDK vulnerability, a sandbox around a web server, observability of what
+the target runs, and a TLS server held to key exchanges with ML-KEM.
 
 .. toctree::
    :titlesonly:
@@ -19,3 +19,4 @@ what the target runs.
    live-patching
    system-hardening
    runtime-observability
+   post-quantum-tls

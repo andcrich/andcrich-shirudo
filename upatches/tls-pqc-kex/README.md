@@ -181,7 +181,8 @@ tar -xOf tls-pqc-kex-1.0.0.bee tls-pqc-kex-1.0.0/upatches/tls-pqc-kex.unload.upa
 The Beefile has no `[upatches.tree]` entry, so `tools/put-shields`
 leaves the package out: it would build it against the libssl of its own
 host. To roll the package out through a upatch tree, add an entry with
-a selector for the nodes that run this build of libssl.
+a selector for the nodes that run this build of libssl, as
+`Documentation/start/guides/post-quantum-tls.rst` does on the test VM.
 
 ### Another build of libssl
 

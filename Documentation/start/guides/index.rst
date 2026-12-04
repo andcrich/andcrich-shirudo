@@ -13,7 +13,8 @@ enrolling the target's TPM to verify what the target runs.
 The backend guide then starts a registry, a collector and the example
 backend on your host, and the :doc:`example workflows
 <example-workflows>` take a use case each through the whole pipeline
-with them: live patching, system hardening and runtime observability.
+with them: live patching, system hardening, runtime observability and
+post-quantum TLS.
 
 .. toctree::
    :titlesonly:
