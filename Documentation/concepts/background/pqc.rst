@@ -211,6 +211,22 @@ What stays classical
 - TLS server authentication. Registries and collectors present WebPKI
   certificates, usually RSA or ECDSA.
 
+The TPM keys are classical because of the hardware. shirudo has to work
+with the TPM 2.0 chips in deployed machines, and they implement RSA and
+elliptic curves and no post-quantum algorithm. Version 185 of the TPM
+2.0 library specification, which the TCG announced in March 2026, adds
+ML-DSA for attestation keys and ML-KEM for endorsement keys
+[#tcg185]_. libtpms is the library behind ``swtpm``, which gives a
+QEMU guest its virtual TPM and which shirudo's tests run against. Its
+releases up to 0.10.3 have neither algorithm. Both are planned for
+version 0.11, which has no release date [#libtpms]_.
+
+We are looking into ML-DSA attestation keys and ML-KEM endorsement keys
+for TPMs that have them. tpm2-tss and the kernel have to change as
+well. tpm2-tss 4.2.0, which the target build pins, defines neither
+algorithm. The kernel that shirudo requires limits a TPM command or
+response to 4096 bytes, and an ML-DSA-87 signature has 4627.
+
 Limits
 ------
 
@@ -260,6 +276,13 @@ References
    <https://www.schneier.com/blog/archives/2026/12/nsa-urging-transition-to-post-quantum-cryptography.html>`__,
    December 3, 2026. The post quotes and links the NSA's press release
    and advisory, the commentary and the companies' statement.
+.. [#tcg185] Trusted Computing Group, `New spec implements PQC measures
+   to mitigate quantum attacks
+   <https://trustedcomputinggroup.org/new-computing-specification-implements-pqc-measures-to-protect-users-from-quantum-attacks/>`__,
+   March 22, 2026.
+.. [#libtpms] libtpms, `TODO list for v0.11
+   <https://github.com/stefanberger/libtpms/issues/475>`__, as of
+   November 30, 2026.
 
 The standards are `FIPS 203 <https://csrc.nist.gov/pubs/fips/203/final>`__,
 `FIPS 204 <https://csrc.nist.gov/pubs/fips/204/final>`__ and

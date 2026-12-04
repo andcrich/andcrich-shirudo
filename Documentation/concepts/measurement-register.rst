@@ -260,7 +260,8 @@ What attestation does not prove
 - It says nothing about earlier boots, because the register clears at
   every TPM reset.
 - The evidence is signed with ECDSA on P-256, a classical algorithm,
-  because TPMs implement no post-quantum signature. The artifacts it
+  because TPM chips in deployed machines implement no post-quantum
+  signature (:doc:`/concepts/background/pqc`). The artifacts it
   describes are signed with ML-DSA-87.
 - ``shirudo status`` and the telemetry a target exports are not evidence.
   Both are the target's own account, read through the target's own
