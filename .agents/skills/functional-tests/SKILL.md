@@ -219,7 +219,7 @@ skill).
    `make -j` boots several families on one bundle.
 
 A test run by hand in an interactive VM is no verdict. That VM enables
-the timers, and the map export runs every 5 seconds and takes the config
+the timers, and the map export runs every 60 seconds and takes the config
 operation lock, so a command there can print `waiting for another
 shirudo command to release the config operation lock` or fail after 30
 seconds with `Resource temporarily unavailable`. It keeps what earlier

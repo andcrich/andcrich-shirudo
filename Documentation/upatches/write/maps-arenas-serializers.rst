@@ -168,7 +168,7 @@ flag, it reads the interval that is still being collected and changes
 nothing, and ``obs_table.h`` marks such a page header as a peek.
 
 On a target, ``shirudo-map-export.timer`` runs ``shirudo upatch map
---all`` five seconds after each previous run, and every such run drains.
+--all`` 60 seconds after each previous run, and every such run drains.
 A manual ``shirudo upatch map <upatch> <map>`` drains too and takes the
 records away from the exporter. Add ``--peek`` to look without taking.
 

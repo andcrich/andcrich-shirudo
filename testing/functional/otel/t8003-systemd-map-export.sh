@@ -28,9 +28,9 @@ test_expect_success 'the exporter services have a start timeout' '
 	done
 '
 
-test_expect_success 'map export timer waits five seconds between runs' '
+test_expect_success 'map export timer waits 60 seconds between runs' '
 	grep -q "^OnBootSec=5s$" ../systemd/shirudo-map-export.timer &&
-	grep -q "^OnUnitInactiveSec=5s$" \
+	grep -q "^OnUnitInactiveSec=60s$" \
 		../systemd/shirudo-map-export.timer &&
 	grep -q "^Unit=shirudo-map-export.service$" \
 		../systemd/shirudo-map-export.timer &&

@@ -185,10 +185,11 @@ Agentless target
 ~~~~~~~~~~~~~~~~
 
 A target runs no daemon and listens on no socket. Every operation is a
-one-shot command, started by root or by a systemd unit, that does its work
-and exits: ``init`` at boot from the initrd and again from the root file
-system, package and tree updates and status keepalives every minute,
-and map export every five seconds.
+one-shot command that exits when it finishes. Two systemd service units
+run ``shirudo init`` during boot: ``shirudo-initrd.service`` in the
+initrd, then ``shirudo.service`` from the verified runtime after the
+switch to the root file system. Systemd timers run package and tree
+updates, status keepalives, and map exports about once a minute.
 :doc:`/reference/systemd-units` lists the units and timers.
 
 What must outlive a command is pinned in the private bpffs, and what must
