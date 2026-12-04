@@ -8,7 +8,9 @@
  * socket filter, both named shirudo_probe; "load lsm|fmodret|fentry"
  * loads such a program; "pin <path>" pins a new map there; "kernel-get
  * own|<map-id>" has a syscall program open a map by id from inside the
- * kernel; "objects" prints "map|prog <id> <name|errno=<n>>" for every id.
+ * kernel; "link-get own|<link-id>" opens a link by id, "own" one of a
+ * raw tracepoint it attaches; "objects" prints "map|prog <id>
+ * <name|errno=<n>>" for every id, then "link <id> <prog-id|errno=<n>>".
  * No libbpf.
  */
 
@@ -187,17 +189,22 @@ static int map_id(int fd, __u32 *id)
 	return 0;
 }
 
-static int target_id(const char *which, __u32 *id)
+static int parse_id(const char *text, __u32 *id)
 {
 	__u64 given;
+
+	if (parse_u64(text, strlen(text), ~0U, &given))
+		return -1;
+	*id = given;
+	return 0;
+}
+
+static int target_id(const char *which, __u32 *id)
+{
 	int map;
 
-	if (strcmp(which, "own")) {
-		if (parse_u64(which, strlen(which), ~0U, &given))
-			return -1;
-		*id = given;
-		return 0;
-	}
+	if (strcmp(which, "own"))
+		return parse_id(which, id);
 	map = map_create();
 	if (map < 0)
 		return -1;
@@ -227,6 +234,57 @@ static int kernel_get(const char *which)
 		printf("errno=%d\n", -ret);
 		return 1;
 	}
+	printf("fd\n");
+	return 0;
+}
+
+static int link_own(void)
+{
+	union bpf_attr attr = {};
+	int prog;
+
+	prog = load(BPF_PROG_TYPE_RAW_TRACEPOINT, 0, 0);
+	if (prog < 0)
+		return -1;
+	attr.raw_tracepoint.name = ptr_to_u64("sched_process_exec");
+	attr.raw_tracepoint.prog_fd = prog;
+	return sys_bpf(BPF_RAW_TRACEPOINT_OPEN, &attr);
+}
+
+static int link_info(int fd, struct bpf_link_info *info)
+{
+	union bpf_attr attr = {};
+
+	attr.info.bpf_fd = fd;
+	attr.info.info_len = sizeof(*info);
+	attr.info.info = ptr_to_u64(info);
+	return sys_bpf(BPF_OBJ_GET_INFO_BY_FD, &attr);
+}
+
+static int link_target_id(const char *which, __u32 *id)
+{
+	struct bpf_link_info info = {};
+	int link;
+
+	if (strcmp(which, "own"))
+		return parse_id(which, id);
+	link = link_own();
+	if (link < 0 || link_info(link, &info))
+		return -1;
+	*id = info.id;
+	return 0;
+}
+
+static int link_get(const char *which)
+{
+	union bpf_attr attr = {};
+	__u32 id;
+
+	if (link_target_id(which, &id))
+		return fail("link_target_id");
+	attr.link_id = id;
+	if (sys_bpf(BPF_LINK_GET_FD_BY_ID, &attr) < 0)
+		return report(-1);
 	printf("fd\n");
 	return 0;
 }
@@ -279,6 +337,35 @@ static void walk(bool is_map)
 	}
 }
 
+static void walk_links(void)
+{
+	struct bpf_link_info info;
+	union bpf_attr attr = {};
+	__u32 id = 0;
+	int fd;
+
+	for (;;) {
+		memset(&attr, 0, sizeof(attr));
+		attr.start_id = id;
+		if (sys_bpf(BPF_LINK_GET_NEXT_ID, &attr))
+			return;
+		id = attr.next_id;
+		memset(&attr, 0, sizeof(attr));
+		attr.link_id = id;
+		fd = sys_bpf(BPF_LINK_GET_FD_BY_ID, &attr);
+		if (fd < 0) {
+			printf("link %u errno=%d\n", id, errno);
+			continue;
+		}
+		memset(&info, 0, sizeof(info));
+		if (link_info(fd, &info))
+			printf("link %u -\n", id);
+		else
+			printf("link %u %u\n", id, info.prog_id);
+		close(fd);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 3 && !strcmp(argv[1], "own"))
@@ -289,13 +376,16 @@ int main(int argc, char **argv)
 		return pin_new(argv[2]);
 	if (argc == 3 && !strcmp(argv[1], "kernel-get"))
 		return kernel_get(argv[2]);
+	if (argc == 3 && !strcmp(argv[1], "link-get"))
+		return link_get(argv[2]);
 	if (argc == 2 && !strcmp(argv[1], "objects")) {
 		walk(true);
 		walk(false);
+		walk_links();
 		return 0;
 	}
 	fprintf(stderr,
-		"usage: %s own <pin> | load lsm|fmodret|fentry | pin <path> | kernel-get own|<map-id> | objects\n",
+		"usage: %s own <pin> | load lsm|fmodret|fentry | pin <path> | kernel-get own|<map-id> | link-get own|<link-id> | objects\n",
 		argv[0]);
 	return 2;
 }

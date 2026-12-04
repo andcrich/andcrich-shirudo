@@ -144,10 +144,10 @@ Other BPF users in shared enforcement
    :doc:`/internals/enforcement`. Use it only where root is trusted with
    BPF (A17 in :doc:`/security/threat-model`).
 :Still refused: an LSM or a modify-return (``fmod_ret``) program
-   (``LoadNotLoader``), ``BPF_LINK_GET_FD_BY_ID`` and opening a pin in
-   ``/run/shirudo/bpffs`` (``ObjGet``), creating a pin or any other
-   entry there (``PinEntry``), a descriptor of a map or program shirudo
-   owns, which fails with ``ENOENT`` as if it did not exist (``ObjGet``,
+   (``LoadNotLoader``), opening a pin in ``/run/shirudo/bpffs``
+   (``ObjGet``), creating a pin or any other entry there
+   (``PinEntry``), a descriptor of a map, program or link shirudo owns,
+   which fails with ``ENOENT`` as if it did not exist (``ObjGet``,
    ``MapFdWrite``), ``BPF_TOKEN_CREATE`` and every command shirudo has
    not classified (``BpfCommand``). The kexec, lockdown,
    keyring, TPM, image and seal guards are those of ``strict``, so
@@ -169,9 +169,8 @@ What common software sees in shared enforcement:
        ``ObjGet``. cilium/ebpf tries a token once each time it starts,
        which moves ``BpfCommand``; it goes on without one.
    * - ``bpftool``
-     - ``prog show`` and ``map show`` list root's objects and leave out
-       shirudo's, and each left out moves ``ObjGet``; ``link show``
-       stops at the first link, as links are not handed out by id.
+     - ``prog show``, ``map show`` and ``link show`` list root's objects
+       and leave out shirudo's, and each left out moves ``ObjGet``.
    * - bcc, bpftrace, ``perf`` with BPF
      - Work, except tools that attach LSM or ``fmod_ret`` programs.
    * - Tetragon, Falco's eBPF drivers, bpfjailer

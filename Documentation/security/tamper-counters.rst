@@ -238,6 +238,7 @@ counter.
        ``lsm/file_open`` in the ``bpf2`` object: a
        non-directory inode in the private bpffs. In shared enforcement
        ``lsm/bpf_map`` and ``lsm/bpf_prog``: a descriptor of an object
+       shirudo owns; ``lsm/bpf``: ``BPF_LINK_GET_FD_BY_ID`` for a link
        shirudo owns; ``lsm/inode_permission``: a non-directory inode in
        the private bpffs
      - ``EACCES``, ``ENOENT`` for an object shirudo owns in shared

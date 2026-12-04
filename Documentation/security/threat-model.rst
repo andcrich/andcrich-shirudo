@@ -1741,10 +1741,23 @@ and ``lsm/bpf_prog_load`` record by address in ``shirudo_owned`` and
 ``lsm/bpf_map_free`` and ``lsm/bpf_prog_free`` remove. A creation that
 cannot be recorded fails.
 
-No hook sees a link descriptor handed out, so ``lsm/bpf`` refuses
-``BPF_LINK_GET_FD_BY_ID``, and ``lsm/inode_permission`` refuses the
-permission check ``BPF_OBJ_GET`` makes on a pin of the private bpffs
-(``ObjGet``). It also refuses a write to a directory of the private
+No hook sees a link descriptor handed out, so ``lsm/bpf`` decides
+``BPF_LINK_GET_FD_BY_ID`` by the id. An ``fentry`` program on
+``bpf_link_settle()``, which runs before a link becomes fetchable by
+id, records every link in ``shirudo_links``, as shirudo's when a
+shirudo task makes it or its program is shirudo's, and one on
+``bpf_link_free_id()`` removes the record; the links ``bpf2`` and
+``seal`` attach before then are in ``shirudo_boot_objects``. ``lsm/bpf``
+answers ``ENOENT`` for a link of shirudo's (``ObjGet``) and, uncounted,
+for an id the record lacks: a call the compiler inlined, which the
+``fentry`` program never sees, or a full map, can only hide a link of
+root's from it. Root can get one of shirudo's links only through a
+record of its own left for an id the kernel gives to a link of
+shirudo's, which takes the id counter wrapping, after 2^31 links in one
+boot, a removal that failed and a record whose write and deletion both
+failed. ``lsm/inode_permission`` refuses the permission check
+``BPF_OBJ_GET`` makes on a pin of the private bpffs (``ObjGet``),
+which asks no hook about a link. It also refuses a write to a directory of the private
 bpffs (``PinEntry``), which ``BPF_OBJ_PIN``, every other new entry,
 an unlink and a rename there need: a pin of root's in a upatch's directory would
 make ``status`` report the target tampered. ``BPF_TOKEN_CREATE`` and
@@ -1768,8 +1781,10 @@ would hand out a descriptor of ``shirudo_tasks``.
    and the programs it loads (A17)
 :Enforced at: ``lsm/bpf``, ``lsm/bpf_map``, ``lsm/bpf_prog``,
    ``lsm/bpf_prog_load``, ``lsm/bpf_map_create``, ``lsm/bpf_map_free``,
-   ``lsm/bpf_prog_free``, ``lsm/inode_permission``
-:Refusal: ``ENOENT`` from opening one of shirudo's maps or programs;
+   ``lsm/bpf_prog_free``, ``lsm/inode_permission``,
+   ``fentry/bpf_link_settle``, ``fentry/bpf_link_free_id``
+:Refusal: ``ENOENT`` from opening one of shirudo's maps, programs or
+   links, or a link the record lacks;
    ``EACCES`` from the other refused ``bpf()`` calls and from opening a
    pin of the private bpffs; ``EPERM`` from creating an entry there;
    ``ENOMEM`` from a creation by shirudo that cannot be recorded

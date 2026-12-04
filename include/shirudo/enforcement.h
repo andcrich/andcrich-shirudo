@@ -24,14 +24,15 @@
 #define ENFORCEMENT_SHARED	1u
 
 /*
- * A map or program bpf2 or seal created, which init records by id in
- * shirudo_boot_objects before the bpf() gates attach.
+ * A map, program or link bpf2 or seal created, which init records by id
+ * in shirudo_boot_objects before the bpf() gates attach.
  */
 #define BOOT_OBJECT_MAP		1u
 #define BOOT_OBJECT_PROG	2u
+#define BOOT_OBJECT_LINK	3u
 
 struct boot_object {
-	__u32	kind;	/* BOOT_OBJECT_MAP or _PROG */
+	__u32	kind;	/* BOOT_OBJECT_MAP, _PROG or _LINK */
 	__u32	id;
 };
 

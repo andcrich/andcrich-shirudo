@@ -237,8 +237,9 @@ tasks keep the strict rules.
 The BPF system call
     ``lsm/bpf`` admits the commands that create, load, write, attach,
     detach and pin, and the ``*_GET_FD_BY_ID`` commands for maps,
-    programs and BTF. It refuses ``BPF_LINK_GET_FD_BY_ID``,
-    ``BPF_TOKEN_CREATE`` and every unclassified command.
+    programs and BTF, and ``BPF_LINK_GET_FD_BY_ID`` for a link that is
+    not shirudo's. It refuses ``BPF_TOKEN_CREATE`` and every
+    unclassified command.
     ``lsm/bpf_prog_load`` admits every program but an LSM program, whose
     kfuncs write ``security.bpf.`` labels past the seal's hooks, and a
     modify-return program, which could return a positive value from a
@@ -266,16 +267,34 @@ shirudo's objects
     refuse root an object of its own, never hand it one of shirudo's.
     Names play no part.
 
+shirudo's links
+    No LSM hook sees a link descriptor handed out, so ``lsm/bpf``
+    decides ``BPF_LINK_GET_FD_BY_ID`` by the id it names. The
+    ``fentry`` program on ``bpf_link_settle()``, which runs before a link
+    becomes fetchable by id, records every link in the hash map
+    ``shirudo_links``, as shirudo's when a shirudo task makes it or its
+    program is shirudo's; root holds no descriptor of shirudo's programs
+    to attach them with. The ``fentry`` program on
+    ``bpf_link_free_id()`` removes the record. ``init`` writes the id of
+    every link of ``bpf2`` and ``seal`` attached before then into
+    ``shirudo_boot_objects``. ``lsm/bpf`` answers ``ENOENT`` for a link
+    of shirudo's and for an id the record lacks, which an inlined call
+    the ``fentry`` program never sees or a full map leaves, and which is
+    also what the kernel answers for an id that names no link. A record
+    that cannot be written is deleted, so that a reused id is never left
+    root's.
+
 The private bpffs
-    No hook sees a link descriptor handed out, so ``lsm/inode_permission``
-    refuses a task without authority the permission check on a pin of
+    Opening a link pin asks no hook about the link, so
+    ``lsm/inode_permission`` refuses a task without authority the permission check on a pin of
     the private bpffs, which ``BPF_OBJ_GET`` and every open make, and a
     write to one of its directories, which ``BPF_OBJ_PIN`` and every
     other new entry need. Directories stay listable, as in ``strict``.
 
 The ``shared`` hooks, ``inode_permission``, ``bpf_map_free``,
-``bpf_prog_free`` and ``bpf_map_create``, attach only in that mode, and
-``status`` checks their pins only then. Every other guard of this page
+``bpf_prog_free`` and ``bpf_map_create``, and the ``fentry`` programs
+on ``bpf_link_settle()`` and ``bpf_link_free_id()``, attach only in that
+mode, and ``status`` checks their pins only then. Every other guard of this page
 applies in both modes. :doc:`/operate/plan/interoperability` lists what
 other software can do in each.
 
@@ -304,11 +323,13 @@ order:
    the recorder notes the mount, and freeze that record.
 #. In shared mode, attach ``inode_permission``, ``bpf_map_free``,
    ``bpf_prog_free`` and ``bpf_map_create``, so that the private bpffs
-   is closed before ``lsm/bpf`` opens ``BPF_OBJ_GET`` to root.
+   is closed before ``lsm/bpf`` opens ``BPF_OBJ_GET`` to root, then the
+   ``fentry`` programs on ``bpf_link_settle()`` and
+   ``bpf_link_free_id()``, which record every link attached after them.
 #. Load ``seal`` on the shared maps, freeze its scratch map, and attach
    its twenty-nine hooks, then ``mmap_file`` and ``file_mprotect``.
-#. Write the id of every map and program of ``bpf2`` and ``seal`` into
-   ``shirudo_boot_objects`` and freeze it.
+#. Write the id of every map, program and link of ``bpf2`` and ``seal``
+   into ``shirudo_boot_objects`` and freeze it.
 #. Attach ``lsm/bpf_map``, then ``lsm/bpf_prog``, then
    ``lsm/bpf_prog_load``, then ``lsm/bpf``.
 
@@ -391,7 +412,8 @@ Hooks in bpf2
        caller. Map create, update and freeze, test run, link create, raw
        tracepoint open, object pin, object get, map and link fd by id,
        to a task without authority. Every unclassified command to every
-       caller. In shared mode, only link fd by id, token create and
+       caller. In shared mode, only link fd by id for a link of
+       shirudo's or one ``shirudo_links`` lacks, token create and
        unclassified commands to a task without authority. Allows every
        call with ``kernel`` true and the read-only
        commands: map lookups, ``GET_NEXT_ID``, ``PROG_GET_FD_BY_ID``,
@@ -399,7 +421,9 @@ Hooks in bpf2
        ``TASK_FD_QUERY``.
      - ``EACCES``: ``LoadNotLoader``, ``LoadUnsigned``,
        ``MapCreate``, ``MapWrite``, ``ProgRun``, ``ProgAttach``,
-       ``ObjPin``, ``ObjGet``, ``BpfCommand``
+       ``ObjPin``, ``ObjGet``, ``BpfCommand``. ``ENOENT`` for a link by
+       id in shared mode: ``ObjGet`` for one of shirudo's, uncounted for
+       one the record lacks
      - Closed: unclassified commands are refused.
    * - ``lsm/bpf_prog_load``
      - A userspace load the kernel did not verify, verified against
@@ -431,6 +455,13 @@ Hooks in bpf2
        ``shirudo_owned``, and removes a freed map or program.
      - ``ENOMEM`` when the record fails, uncounted
      - Closed: an unrecorded creation fails.
+   * - ``fentry/bpf_link_settle``, ``fentry/bpf_link_free_id``
+     - Shared mode only. Records every link before it becomes fetchable
+       by id in ``shirudo_links``, as shirudo's when a shirudo task makes
+       it or its program is shirudo's, and removes it when its id is
+       freed. Refuses nothing itself: ``lsm/bpf`` reads the record.
+     - None
+     - Closed: ``lsm/bpf`` refuses a link the record lacks.
    * - ``lsm/inode_permission``
      - Shared mode only. A permission check on a non-directory inode of
        the private bpffs, and a write to one of its directories, to a

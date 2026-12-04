@@ -262,7 +262,9 @@ keeps to a link, and the link detaches when its last reference goes.
 ``lsm/bpf`` refuses ``BPF_OBJ_GET`` and ``BPF_LINK_GET_FD_BY_ID`` to
 tasks without runtime authority, and ``lsm/file_open`` refuses to open a
 pin as a file, so root cannot take a second reference to a shirudo link
-by pin or by id. ``BPF_LINK_DETACH`` is refused to every userspace
+by pin or by id. In shared enforcement ``lsm/inode_permission`` keeps
+the pins from root and ``lsm/bpf`` the ids of shirudo's links, see
+:doc:`enforcement`. ``BPF_LINK_DETACH`` is refused to every userspace
 caller, shirudo included.
 
 Limits
