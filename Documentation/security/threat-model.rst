@@ -1810,16 +1810,17 @@ R9 Classical pieces
    ``tls.classical_hosts`` get a classical key exchange. An adversary
    that records this traffic and later breaks X25519 or P-256, with a
    quantum computer or through cryptanalysis, can decrypt it. The
-   attestation key is ECDSA P-256, because TPMs sign with nothing
-   post-quantum today, the NV writer's authorization is RSA-3072, and
-   credential activation uses the endorsement key's RSA or ECC
-   algorithm. The evidence is therefore classical even though the
-   artifacts it describes are not. An adversary that computes the
-   private attestation key from its public part can sign evidence for a
-   state the target is not in (G5). An adversary that forges a WebPKI
-   certificate can impersonate a registry or a collector. It receives
-   the credentials a target sends and can do what R8 and R17 describe,
-   but it cannot make a target accept an artifact.
+   attestation key is ECDSA P-256, because TPM chips in deployed
+   machines sign with nothing post-quantum, the NV writer's
+   authorization is RSA-3072, and credential activation uses the
+   endorsement key's RSA or ECC algorithm. The evidence is therefore
+   classical even though the artifacts it describes are not. An
+   adversary that computes the private attestation key from its public
+   part can sign evidence for a state the target is not in (G5). An
+   adversary that forges a WebPKI certificate can impersonate a registry
+   or a collector. It receives the credentials a target sends and can
+   do what R8 and R17 describe, but it cannot make a target accept an
+   artifact.
 
 R10 Endorsement key trust
    Credential activation ties the attestation key to the endorsement

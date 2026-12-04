@@ -284,3 +284,5 @@ Related
   residual risks R9 and R25
 - :doc:`/concepts/background/bpf-signing` and
   :doc:`/concepts/background/tpm` for the background
+- :doc:`/concepts/background/pqc` for which uses are post-quantum and
+  why the TPM keys are classical
