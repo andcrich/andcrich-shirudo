@@ -29,6 +29,7 @@
 #include "paths.h"
 #include "sign.h"
 #include "upatch.h"
+#include "uprobe-source.h"
 #include "vmlinux.h"
 
 #ifndef VMLINUX_PATH
@@ -47,6 +48,8 @@ enum build_opt {
 	BUILD_PAYLOAD_SHA256,
 	BUILD_JAVA,
 	BUILD_EMIT_ARTIFACTS,
+	BUILD_SYSROOT,
+	BUILD_UPROBE_FILE,
 };
 
 static const struct opt_spec build_opts[] = {
@@ -79,6 +82,12 @@ static const struct opt_spec build_opts[] = {
 	[BUILD_EMIT_ARTIFACTS] = { "--emit-artifacts", 0, 0, NULL,
 		"keep the compiled .bpf.o beside the .upatch and print each "
 		"path written" },
+	[BUILD_SYSROOT] = { "--sysroot", 0, 0, "<dir>",
+		"read the binary of each uprobe section inside <dir>, a copy "
+		"of the target's root" },
+	[BUILD_UPROBE_FILE] = { "--uprobe-file", 0, OPT_REPEAT,
+		"<path>=<file>", "read <file> for the uprobe binary <path>, "
+		"over --sysroot (repeatable)" },
 };
 
 static const struct help_section build_sections[] = {
@@ -98,7 +107,15 @@ static const struct help build_help = {
 	.n_sections = ARRAY_SIZE(build_sections),
 	.footer	    = "The helper also serves shirudo image build and verify, "
 		      "the operator\nbpm commands and keys vouch; each takes "
-		      "--help.",
+		      "--help.\n\n"
+		      "Examples:\n"
+		      "  shirudo build basic.bpf.c --keys-dir <keys-dir> "
+		      "-o basic.upatch\n"
+		      "  shirudo build uprobe.bpf.c --keys-dir <keys-dir> "
+		      "--sysroot <target-root>\n"
+		      "  shirudo build --unload basic --payload-sha256 "
+		      "<payload-sha256> \\\n"
+		      "      --keys-dir <keys-dir>",
 };
 
 /* foo/bar.bpf.c lands at foo/bar.bpf.upatch beside its input. */
@@ -174,10 +191,9 @@ int build_check_keys(const char *pkey, const char *cert)
 	return 0;
 }
 
-int main(int argc, char **argv)
+static int build_upatch_main(int argc, const char **args,
+			     struct uprobe_source *usrc)
 {
-	/* Nothing writes the arguments; the parsers take them as const. */
-	const char **args = (const char **)argv;
 	const char *pkey = SIGNING_KEY_PATH;
 	const char *payload_sha256_hex = NULL;
 	const char *cert = CERT_PATH;
@@ -205,24 +221,6 @@ int main(int argc, char **argv)
 	int cert_explicit = 0;
 	struct opt_parser p;
 	int ret, opt;
-
-	harden_stdio();
-	log_init();
-	if (harden_self())
-		return 1;
-
-	if (argc >= 2 && strcmp(args[1], "image") == 0)
-		return build_image(argc - 1, args + 1);
-	if (argc >= 2 && strcmp(args[1], "upatch") == 0)
-		return build_upatch_cli(argc - 1, args + 1);
-	if (argc >= 2 && strcmp(args[1], "bpm") == 0)
-		return build_bpm(argc - 1, args + 1);
-	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
-	    strcmp(args[2], "vouch") == 0)
-		return build_keys_vouch(argc - 2, args + 2);
-	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
-	    strcmp(args[2], "check") == 0)
-		return build_keys_check(argc - 2, args + 2);
 
 	OPT_INIT(&p, "build", build_opts, &build_help, argc, args, 1);
 	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {
@@ -262,6 +260,26 @@ int main(int argc, char **argv)
 		case BUILD_EMIT_ARTIFACTS:
 			emit_artifacts = 1;
 			break;
+		case BUILD_SYSROOT:
+			ret = uprobe_source_set_sysroot(usrc, p.value);
+			if (ret) {
+				pr_err("build: --sysroot %s: %s", p.value,
+				       strerror(-ret));
+				return 1;
+			}
+			break;
+		case BUILD_UPROBE_FILE:
+			ret = uprobe_source_add_file(usrc, p.value);
+			if (ret > 0) {
+				opt_usage(&p, "--uprobe-file takes <path>=<file>, an absolute <path> once");
+				return EXIT_USAGE;
+			}
+			if (ret) {
+				pr_err("build: --uprobe-file %s: %s", p.value,
+				       strerror(-ret));
+				return 1;
+			}
+			break;
 		case OPT_ARG:
 			if (input) {
 				opt_usage(&p, "unexpected argument '%s'",
@@ -286,6 +304,11 @@ int main(int argc, char **argv)
 	}
 	if (java && (!unload_name || !payload_sha256_hex)) {
 		opt_usage(&p, "--java takes --unload and --payload-sha256");
+		return EXIT_USAGE;
+	}
+	if ((usrc->nr_files || usrc->sysroot) &&
+	    (unload_name || name_has_suffix(input, strlen(input), ".jar"))) {
+		opt_usage(&p, "--sysroot and --uprobe-file go with a .bpf.c or .bpf.o input");
 		return EXIT_USAGE;
 	}
 
@@ -456,8 +479,9 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
+	usrc->one_upatch = true;
 	ret = build_package_load(bpf_o, src_path, output, name,
-				 NULL, 0, pkey, cert);
+				 NULL, 0, usrc, pkey, cert);
 
 	if (temp_bpf_o) {
 		unlink(temp_bpf_o);
@@ -474,4 +498,35 @@ int main(int argc, char **argv)
 			       "object, not recompiled)\n");
 	}
 	return ret ? 1 : 0;
+}
+
+int main(int argc, char **argv)
+{
+	/* Nothing writes the arguments; the parsers take them as const. */
+	const char **args = (const char **)argv;
+	struct uprobe_source usrc;
+	int ret;
+
+	harden_stdio();
+	log_init();
+	if (harden_self())
+		return 1;
+
+	if (argc >= 2 && strcmp(args[1], "image") == 0)
+		return build_image(argc - 1, args + 1);
+	if (argc >= 2 && strcmp(args[1], "upatch") == 0)
+		return build_upatch_cli(argc - 1, args + 1);
+	if (argc >= 2 && strcmp(args[1], "bpm") == 0)
+		return build_bpm(argc - 1, args + 1);
+	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
+	    strcmp(args[2], "vouch") == 0)
+		return build_keys_vouch(argc - 2, args + 2);
+	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
+	    strcmp(args[2], "check") == 0)
+		return build_keys_check(argc - 2, args + 2);
+
+	uprobe_source_init(&usrc);
+	ret = build_upatch_main(argc, args, &usrc);
+	uprobe_source_free(&usrc);
+	return ret;
 }

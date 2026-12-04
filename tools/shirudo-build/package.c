@@ -42,6 +42,7 @@
 #include "sign.h"
 #include "upatch.h"
 #include "upatch_rodata.h"
+#include "uprobe-source.h"
 
 /*
  * A detached CMS over an ML-DSA-87 signature is about 5 KiB (4627-byte
@@ -849,13 +850,15 @@ static int split_probe_target(const char *src, char *target,
 /*
  * <path>:<function>[+<offset>] or <path>:0x<file offset> of a uprobe or
  * uretprobe section into prog's target and offset and one file offset
- * in elf.
+ * in elf, read from the file uprobe_src gives for <path>.
  */
 static int resolve_single_uprobe(const char *sec, __u32 kind, const char *src,
+				 struct uprobe_source *uprobe_src,
 				 struct upatch_prog_entry *prog, char **path,
 				 __u32 *path_len, struct elf_target *elf)
 {
 	char loc[UPATCH_ATTACH_TARGET_MAX];
+	struct uprobe_read rd;
 	const char *func = NULL;
 	__u64 offset = 0;
 	int err;
@@ -878,15 +881,22 @@ static int resolve_single_uprobe(const char *sec, __u32 kind, const char *src,
 		func = prog->target;
 		prog->offset = cpu_to_le64(offset);
 	}
-	err = elf_target_resolve_func(*path, func, offset, elf);
+	err = uprobe_source_open(uprobe_src, *path, &rd);
+	if (err) {
+		pr_err("cannot open %s for uprobe target %s: %s",
+		       rd.shown[0] ? rd.shown : *path, *path, strerror(-err));
+		return err;
+	}
+	err = elf_target_resolve_func(rd.path, func, offset, elf);
 	if (err == -ENOENT)
 		pr_err("uprobe function '%s' not found in %s (or the ELF has no GNU build ID)",
-		       prog->target, *path);
+		       prog->target, rd.shown);
 	else if (err == -ERANGE)
-		pr_err("uprobe offset in section '%s' lies outside %s", sec, *path);
+		pr_err("uprobe offset in section '%s' lies outside %s", sec, rd.shown);
 	else if (err)
-		pr_err("cannot resolve uprobe target %s:%s: %s", *path, prog->target,
+		pr_err("cannot resolve uprobe target %s:%s: %s", rd.shown, prog->target,
 		       strerror(-err));
+	uprobe_read_close(&rd);
 	if (err)
 		return err;
 	/* The kernel reports a uprobe link's offset in 32 bits. */
@@ -1540,12 +1550,14 @@ static int validate_serializer_output_map(struct bpf_object *obj)
 }
 
 static int build_prog_metadata(struct bpf_object *obj, __u32 nr_maps,
-			       __u32 nr_progs, void **out, __u32 *out_len)
+			       __u32 nr_progs, struct uprobe_source *uprobe_src,
+			       void **out, __u32 *out_len)
 {
 	struct build_uprobe_target *uprobe_targets = NULL;
 	struct build_kprobe_target *kprobe_targets = NULL;
 	char (*seen_maps)[UPATCH_PROG_MAP_MAX] = NULL;
 	struct upatch_prog_metadata *md;
+	struct uprobe_read rd;
 	struct bpf_program *p;
 	__u32 i = 0, n_seen = 0, nr_uprobe_targets = 0, nr_kprobe_targets = 0;
 	__u32 xdp_classes = 0;
@@ -1745,7 +1757,8 @@ static int build_prog_metadata(struct bpf_object *obj, __u32 nr_maps,
 			struct build_uprobe_target *ut = &uprobe_targets[nr_uprobe_targets++];
 
 			ut->prog_idx = i;
-			err = resolve_single_uprobe(sec, kind, target, &md->progs[i], &ut->path,
+			err = resolve_single_uprobe(sec, kind, target, uprobe_src,
+						    &md->progs[i], &ut->path,
 						    &ut->path_len, &ut->elf);
 			if (err)
 				goto err_free;
@@ -1769,18 +1782,27 @@ static int build_prog_metadata(struct bpf_object *obj, __u32 nr_maps,
 			}
 			ut->prog_idx = i;
 			nr_uprobe_targets++;
-			err = elf_target_resolve(ut->path,
+			err = uprobe_source_open(uprobe_src, ut->path, &rd);
+			if (err) {
+				pr_err("cannot open %s for uprobe target %s: %s",
+				       rd.shown[0] ? rd.shown : ut->path,
+				       ut->path, strerror(-err));
+				goto err_free;
+			}
+			err = elf_target_resolve(rd.path,
 						 md->progs[i].target, &ut->elf);
 			if (err) {
 				if (err == -ENOENT)
 					pr_err("uprobe multi pattern '%s' matched no functions in %s (or the ELF has no GNU build ID)",
-					       md->progs[i].target, ut->path);
+					       md->progs[i].target, rd.shown);
 				else
 					pr_err("cannot resolve uprobe multi target %s:%s: %s",
-					       ut->path, md->progs[i].target,
+					       rd.shown, md->progs[i].target,
 					       strerror(-err));
-				goto err_free;
 			}
+			uprobe_read_close(&rd);
+			if (err)
+				goto err_free;
 		} else if (kind_is_kprobe_multi(kind)) {
 			struct build_kprobe_target *kt = &kprobe_targets[nr_kprobe_targets];
 
@@ -1993,6 +2015,7 @@ static int finalize_object(struct bpf_object *obj, const char *out_path,
 			   const char *upatch_name, __u32 flags,
 			   const __u8 *unload_payload, const char *src_path,
 			   const void *policy_labels, __u32 policy_labels_len,
+			   struct uprobe_source *uprobe_src,
 			   const char *pkey_path, const char *cert_path)
 {
 	LIBBPF_OPTS(gen_loader_opts, opts);
@@ -2037,8 +2060,10 @@ static int finalize_object(struct bpf_object *obj, const char *out_path,
 		if (err)
 			goto out;
 
-		err = build_prog_metadata(obj, nr_maps, nr_progs,
+		err = build_prog_metadata(obj, nr_maps, nr_progs, uprobe_src,
 					  &attach_meta, &attach_meta_len);
+		if (!err && uprobe_src && uprobe_src->one_upatch)
+			err = uprobe_source_check_used(uprobe_src, "build");
 		if (err)
 			goto out;
 
@@ -2214,7 +2239,7 @@ static int check_upatch_name(const char *name)
 int build_package_load(const char *bpf_o, const char *src_path,
 		       const char *out_path, const char *upatch_name,
 		       const struct upatch_policy_label_entry *policies,
-		       __u32 nr_policies,
+		       __u32 nr_policies, struct uprobe_source *uprobe_src,
 		       const char *pkey_path, const char *cert_path)
 {
 	__u32 label_len = 0, policy_map_idx = 0, socket_policy_map_idx = 0;
@@ -2310,7 +2335,8 @@ int build_package_load(const char *bpf_o, const char *src_path,
 		       label_len - sizeof(*label_blob));
 	}
 	err = finalize_object(obj, out_path, upatch_name, 0, NULL, src_path,
-			      label_blob, label_len, pkey_path, cert_path);
+			      label_blob, label_len, uprobe_src, pkey_path,
+			      cert_path);
 	obj = NULL;
 out:
 	bpf_object__close(obj);
@@ -2388,7 +2414,7 @@ int build_package_unload(const char *upatch_name,
 	 */
 	return finalize_object(obj, out_upatch, upatch_name,
 			       DIRECTIVE_UNLOAD, payload_sha256,
-			       NULL, NULL, 0, pkey_path, cert_path);
+			       NULL, NULL, 0, NULL, pkey_path, cert_path);
 }
 
 /*

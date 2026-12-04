@@ -356,6 +356,21 @@ static int resolve(struct elf_target *out, __u32 nr_offsets)
 	return 0;
 }
 
+/*
+ * Without --sysroot or --uprobe-file the builder reads the binary at the
+ * path the section names, which split_uprobe_target() made absolute.
+ */
+int uprobe_source_open(struct uprobe_source *src, const char *target,
+		       struct uprobe_read *rd)
+{
+	__CPROVER_assert(!src && target[0] == '/', "the section's own path");
+	rd->fd = -1;
+	rd->path[0] = '/';
+	rd->path[1] = '\0';
+	rd->shown[0] = '\0';
+	return 0;
+}
+
 int elf_target_resolve(const char *path, const char *pattern,
 		       struct elf_target *out)
 {
@@ -662,7 +677,7 @@ void harness(void)
 	text(obj.maps[2].name, SERIAL_MAP_NAME, false);
 	if (!has_output)
 		obj.maps[2].name[0] = '\0';
-	ret = build_prog_metadata(&obj, nr_maps, NR_PROGS, &md, &len);
+	ret = build_prog_metadata(&obj, nr_maps, NR_PROGS, NULL, &md, &len);
 	__CPROVER_assert(verdict != TAKEN || !ret, "taken");
 	__CPROVER_assert(verdict != REFUSED || ret, "refused");
 	if (ret) {

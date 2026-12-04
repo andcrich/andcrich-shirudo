@@ -358,6 +358,7 @@ BUILD_SRCS := \
     tools/shirudo-build/shirudo-build.c \
     tools/shirudo-build/compile.c \
     tools/shirudo-build/package.c \
+    tools/shirudo-build/uprobe-source.c \
     tools/shirudo-build/jar.c \
     tools/shirudo-build/vmlinux.c \
     tools/shirudo-build/bpm-build.c \
@@ -1309,7 +1310,8 @@ $(FUZZ_OUT)/fuzz-otel: testing/fuzz/fuzz-otel.c $(FUZZ_BASE) \
                         util/tls_openssl.c util/io.c util/version_id.c \
                         $(FUZZ_SEAL)
 $(FUZZ_OUT)/fuzz-beefile: testing/fuzz/fuzz-beefile.c $(FUZZ_BASE) \
-                           tools/shirudo-build/bpm-build.c $(FUZZ_PACKAGE) \
+                           tools/shirudo-build/bpm-build.c \
+                           tools/shirudo-build/uprobe-source.c $(FUZZ_PACKAGE) \
                            util/upatch.c util/timefmt.c util/paths.c \
                            util/version_id.c util/options.c util/help.c \
                            util/similar.c

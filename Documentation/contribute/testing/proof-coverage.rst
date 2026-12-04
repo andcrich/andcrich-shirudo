@@ -1290,7 +1290,7 @@ Upatch format, metadata, and writers
    * - ``upatch-writer-prog-specs``
      - ``build_prog_metadata()`` and the section parsers it calls, read
        back by ``prog_specs_parse()``; libbpf's object and the ELF
-       resolver modelled
+       resolver modelled, each binary read at the path its section names
      - 22 objects of 0 to 2 programs from a table: the sections attached
        by BTF target, cgroup and netfilter, a test run, serializers of
        one and two maps, one with any 3 bytes behind its map's first,
@@ -1972,7 +1972,8 @@ a proof covers.
        :src:`util/preflight.c`, :src:`util/seal.c`,
        :src:`util/tamper.c`, :src:`util/upatch_maps.c`,
        :src:`util/upatch_pins.c`, :src:`util/upatch_resolve.c`,
-       :src:`util/upatch_verify.c`
+       :src:`util/upatch_verify.c`,
+       :src:`tools/shirudo-build/uprobe-source.c`
      - Mostly calls into the kernel, which CBMC has no body for: files,
        extended attributes, mounts, the device mapper, keyrings,
        ``bpf()``, netlink, ``/proc`` and the process's own limits

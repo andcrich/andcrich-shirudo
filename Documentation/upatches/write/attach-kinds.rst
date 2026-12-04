@@ -305,7 +305,10 @@ These kinds are resolved on the operator host. The builder opens the binary
 at ``<path>``, matches the glob against its function symbols, converts the
 matches to sorted file offsets and records them with the binary's GNU
 build ID in the signed metadata. It refuses a glob that matches nothing
-and a binary without a build ID.
+and a binary without a build ID. With ``--sysroot`` or ``--uprobe-file``,
+it reads a copy of the target's binary in place of the one at ``<path>``
+on the operator host (:doc:`/reference/cli/build`), and still records
+``<path>``.
 
 On the target, shirudo opens ``<path>``, requires a regular file, opens it
 again through ``/proc/self/fd`` and compares device and inode, checks that

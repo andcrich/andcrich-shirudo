@@ -63,6 +63,14 @@ Choose the output and the name, and keep the compiled object, with
 
    operator$ shirudo build fix.bpf.c -o fix.upatch --name fix --keys-dir ~/shirudo-keys --vmlinux <vmlinux-h> --emit-artifacts
 
+Read the binary a uprobe probes from a copy of the target's root, or
+take one file for one path, with :doc:`cli/build`:
+
+.. code-block:: console
+
+   operator$ shirudo build probe.bpf.c --keys-dir ~/shirudo-keys --vmlinux <vmlinux-h> --sysroot <target-root>
+   operator$ shirudo build probe.bpf.c --keys-dir ~/shirudo-keys --vmlinux <vmlinux-h> --uprobe-file /usr/lib/x86_64-linux-gnu/libssl.so.3=<libssl.so.3>
+
 Describe an artifact offline with :doc:`cli/upatch-info`:
 
 .. code-block:: console

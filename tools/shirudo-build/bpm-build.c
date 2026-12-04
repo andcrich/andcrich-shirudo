@@ -44,6 +44,7 @@
 #include "package.h"
 #include "paths.h"
 #include "upatch.h"
+#include "uprobe-source.h"
 #include "version.h"
 #include "vmlinux.h"
 
@@ -1439,7 +1440,8 @@ static int build_upatches(struct bpm_build_spec *spec, const char *pkey,
 			  const char *cert, const char *vmlinux_override,
 			  const char *shirudo_bpf_incdir,
 			  const struct bpm_build_input_override *overrides,
-			  size_t n_overrides, bool update)
+			  size_t n_overrides, struct uprobe_source *usrc,
+			  bool update)
 {
 	const char *vmlinux_h = vmlinux_override;
 
@@ -1509,7 +1511,7 @@ static int build_upatches(struct bpm_build_spec *spec, const char *pkey,
 			}
 		}
 		ret = build_package_load(bpf_o, src_path, load, name,
-					 labels, nr_labels, pkey, cert);
+					 labels, nr_labels, usrc, pkey, cert);
 		xfree(labels, size_mul(nr_labels, sizeof(*labels)));
 		if (bpf_o == object)
 			unlink(object);
@@ -1799,6 +1801,8 @@ enum bpm_build_opt {
 	BPM_BUILD_KEYS_DIR,
 	BPM_BUILD_VMLINUX,
 	BPM_BUILD_RODATA_INPUT,
+	BPM_BUILD_SYSROOT,
+	BPM_BUILD_UPROBE_FILE,
 };
 
 static const struct opt_spec bpm_build_opts[] = {
@@ -1812,6 +1816,12 @@ static const struct opt_spec bpm_build_opts[] = {
 		"compile against it" },
 	[BPM_BUILD_RODATA_INPUT] = { "--rodata-input", 0, OPT_REPEAT,
 		"<name>=<path>", "a file for a .rodata input (repeatable)" },
+	[BPM_BUILD_SYSROOT] = { "--sysroot", 0, 0, "<dir>",
+		"read the binary of each uprobe section inside <dir>, a copy "
+		"of the target's root" },
+	[BPM_BUILD_UPROBE_FILE] = { "--uprobe-file", 0, OPT_REPEAT,
+		"<path>=<file>", "read <file> for the uprobe binary <path>, "
+		"over --sysroot (repeatable)" },
 };
 
 static const struct help_section bpm_build_sections[] = {
@@ -1823,11 +1833,20 @@ static const struct help bpm_build_help = {
 		      "[--file <name>.bee]\n"
 		      "                         [--keys-dir <dir>] "
 		      "[--vmlinux <vmlinux.h>]\n"
-		      "                         [--rodata-input <name>=<path>]...",
+		      "                         [--rodata-input <name>=<path>]...\n"
+		      "                         [--sysroot <dir>] "
+		      "[--uprobe-file <path>=<file>]...",
 	.summary    = "Build a signed .bee package from a Beefile. Operator-only; "
 		      "needs the\nsigning keys.",
 	.sections   = bpm_build_sections,
 	.n_sections = ARRAY_SIZE(bpm_build_sections),
+	.footer	    = "Examples:\n"
+		      "  shirudo bpm build upatches/kernel-obs --version 1.0.0 "
+		      "--keys-dir <keys-dir>\n"
+		      "  shirudo bpm build upatches/tls-pqc-kex --version 1.0.0 "
+		      "--keys-dir <keys-dir> \\\n"
+		      "      --uprobe-file "
+		      "/usr/lib/x86_64-linux-gnu/libssl.so.3=<libssl.so.3>",
 };
 
 enum config_update_opt {
@@ -1875,7 +1894,8 @@ static const struct help config_update_help = {
 };
 
 static int __build_bpm_build(int argc, const char **argv,
-			     struct bpm_build_input_override *overrides)
+			     struct bpm_build_input_override *overrides,
+			     struct uprobe_source *usrc)
 {
 	const char *context = ".", *file_arg = NULL, *version = NULL;
 	const char *keys_arg = NULL, *vmlinux_arg = NULL;
@@ -1921,6 +1941,26 @@ static int __build_bpm_build(int argc, const char **argv,
 			}
 			if (ret)
 				return ret;
+			break;
+		case BPM_BUILD_SYSROOT:
+			ret = uprobe_source_set_sysroot(usrc, p.value);
+			if (ret) {
+				pr_err("bpm build: --sysroot %s: %s", p.value,
+				       strerror(-ret));
+				return ret;
+			}
+			break;
+		case BPM_BUILD_UPROBE_FILE:
+			ret = uprobe_source_add_file(usrc, p.value);
+			if (ret > 0) {
+				opt_usage(&p, "--uprobe-file takes <path>=<file>, an absolute <path> once");
+				return EXIT_USAGE;
+			}
+			if (ret) {
+				pr_err("bpm build: --uprobe-file %s: %s",
+				       p.value, strerror(-ret));
+				return ret;
+			}
 			break;
 		case OPT_ARG:
 			if (++positional > 1) {
@@ -2027,7 +2067,10 @@ static int __build_bpm_build(int argc, const char **argv,
 	if (ret)
 		goto out_cert;
 	ret = build_upatches(spec, pkey, cert_path, vmlinux_override,
-			     shirudo_bpf_incdir, overrides, n_overrides, false);
+			     shirudo_bpf_incdir, overrides, n_overrides, usrc,
+			     false);
+	if (!ret)
+		ret = uprobe_source_check_used(usrc, "bpm build");
 	if (!ret)
 		ret = build_archive("bpm build", spec, version, cert_path,
 				    fingerprint, out_dir);
@@ -2044,12 +2087,15 @@ out:
 static int build_bpm_build(int argc, const char **argv)
 {
 	struct bpm_build_input_override *overrides;
+	struct uprobe_source usrc;
 	int ret;
 
 	overrides = xcalloc(BPM_BUILD_MAX_ENTRIES, sizeof(*overrides));
 	if (!overrides)
 		return -ENOMEM;
-	ret = __build_bpm_build(argc, argv, overrides);
+	uprobe_source_init(&usrc);
+	ret = __build_bpm_build(argc, argv, overrides, &usrc);
+	uprobe_source_free(&usrc);
 	xfree(overrides, BPM_BUILD_MAX_ENTRIES * sizeof(*overrides));
 	return ret;
 }

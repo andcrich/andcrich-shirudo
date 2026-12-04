@@ -25,6 +25,7 @@ Usage
                  [--keys-dir <dir> | --keys-dir=<dir>]
                  [--key <signing-key>] [--cert <certificate>]
                  [--vmlinux <vmlinux-h>] [--extra-cflags <flags>]
+                 [--sysroot <dir>] [--uprobe-file <path>=<file>]...
                  [--emit-artifacts]
    shirudo build --unload <name> [-o <output> | --output <output>]
                  [--payload-sha256 <digest> [--java]]
@@ -88,6 +89,30 @@ Building a upatch
 
 The helper prints ``wrote <output> (insns=<n> sig=<n> data=<n>
 sections=<n> maps=<n> progs=<n> decoders=<n> name=<name>)``.
+
+Reading the binary of a uprobe
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``uprobe`` or ``uprobe.multi`` section names the binary it probes by
+its path on the target. The helper reads a binary for that path, finds
+the function or the glob in it and signs the file offsets with the
+binary's GNU build ID (:doc:`/upatches/write/attach-kinds`). For each
+path it reads:
+
+#. the ``<file>`` of a ``--uprobe-file <path>=<file>`` whose ``<path>``
+   is the path as the section spells it;
+#. else, with ``--sysroot <dir>``, the path inside ``<dir>``, a copy of
+   the target's root. A symbolic link there resolves inside ``<dir>``,
+   an absolute one too, and ``..`` does not lead out of it;
+#. else the path on the host the helper runs on.
+
+From a ``--uprobe-file`` or the sysroot, it prints ``uprobe target
+<path>: reading <file>`` for each section. The upatch keeps ``<path>``,
+which the target opens at the load. A target whose binary there has
+another build ID refuses the load with ``binary_mismatch``, so a build
+for a library the build host does not run needs one of the two options
+and a copy of that library. The helper refuses a ``--uprobe-file`` that
+no section of the upatch reads, before it writes the artifact.
 
 Building a Java upatch
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -192,6 +217,17 @@ Options
      - none
      - Further clang flags. They come after the built-in ones, so a
        ``-mcpu`` among them replaces ``-mcpu=v4``.
+   * - ``--sysroot``
+     - ``<dir>``
+     - the host's root
+     - A copy of the target's root, where the helper reads the binary of
+       each uprobe section. Only with a ``.bpf.c`` or ``.bpf.o`` input.
+   * - ``--uprobe-file``
+     - ``<path>=<file>``, repeatable, once per ``<path>``
+     - none
+     - The file to read for the uprobe binary ``<path>``, over
+       ``--sysroot``. ``<path>`` is absolute and ends at the first ``=``.
+       At most 64. Only with a ``.bpf.c`` or ``.bpf.o`` input.
    * - ``--emit-artifacts``
      - none
      - off
@@ -229,14 +265,19 @@ Exit status
    * - 1
      - The key or certificate is unusable, ``vmlinux.h`` or clang is
        missing, compilation failed, a ``.jar`` input is no zip archive,
-       or packaging and signing failed.
+       the ``--sysroot`` is no directory, a ``--uprobe-file`` names no
+       regular file or a path no uprobe section probes, the binary of a
+       uprobe cannot be read, or packaging and signing failed.
    * - 2
      - A usage error: an unknown option or one given twice, a value
        missing or empty, a second input, an input that is not
        ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``, no input, an input
        together with ``--unload``, ``--java`` without ``--unload`` and
-       ``--payload-sha256``, or a ``--payload-sha256`` that is not 64
-       hexadecimal characters. Also a usage error of ``image sign-root`` or ``upatch
+       ``--payload-sha256``, a ``--payload-sha256`` that is not 64
+       hexadecimal characters, a ``--uprobe-file`` that is not
+       ``<path>=<file>`` with an absolute ``<path>``, or names a
+       ``<path>`` twice or a 65th one, or ``--sysroot`` or
+       ``--uprobe-file`` with ``--unload`` or a ``.jar`` input. Also a usage error of ``image sign-root`` or ``upatch
        rewrite-rodata``.
    * - 127
      - ``shirudo`` cannot execute the helper.
@@ -244,8 +285,10 @@ Exit status
 Files and environment
 ---------------------
 
-- Reads the key and certificate, ``vmlinux.h``, and for ``--unload``
-  without a digest ``/var/lib/shirudo/upatches/<name>.upatch``
+- Reads the key and certificate, ``vmlinux.h``, the binary of each
+  uprobe section (see `Reading the binary of a uprobe`_), and for
+  ``--unload`` without a digest
+  ``/var/lib/shirudo/upatches/<name>.upatch``
 - Writes the output, and ``/tmp/shirudo-build-*.bpf.o`` while it compiles
 - ``SHIRUDO_KEYS_DIR``: the default keys directory
 - ``SHIRUDO_BUILD``: the helper ``shirudo`` executes

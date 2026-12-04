@@ -45,6 +45,7 @@ Usage
    shirudo bpm build [<context>] --version <version> [--file <beefile>]
                      [--keys-dir <dir>] [--vmlinux <vmlinux-h>]
                      [--rodata-input <name>=<path>]...
+                     [--sysroot <dir>] [--uprobe-file <path>=<file>]...
    shirudo bpm install <source>/<name>[@<version>]
    shirudo bpm install oci://<registry>/<repository>:<tag>
    shirudo bpm upgrade
@@ -528,6 +529,11 @@ build
 - ``--rodata-input <name>=<path>`` replaces a ``.rodata`` input file of
   the Beefile. ``<name>`` is the file's base name up to the first dot
   (``watch`` for ``watch.list``). It is repeatable, once per name.
+- ``--sysroot <dir>`` and ``--uprobe-file <path>=<file>`` choose the
+  file the builder reads for the binary of each uprobe section, as
+  :doc:`build` describes under "Reading the binary of a uprobe". The
+  build refuses a ``--uprobe-file`` that no upatch of the package
+  reads, and writes no package then.
 - ``--version`` is a SemVer 2.0.0 version, such as ``1.2.0`` or
   ``1.2.0-rc.1``.
 - Every upatch is compiled in the Beefile's directory and signed.

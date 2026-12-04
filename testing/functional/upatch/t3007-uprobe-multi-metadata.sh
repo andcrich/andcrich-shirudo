@@ -5,7 +5,8 @@
 # t3007 -- uprobe, uretprobe, uprobe.multi and uretprobe.multi SEC
 # metadata, sleepable forms included, resolves a function, a function and
 # offset, a raw file offset or a standard libbpf glob to ELF file offsets
-# and records the target's GNU build ID.
+# and records the target's GNU build ID, read from the file --uprobe-file
+# or --sysroot gives for the path where one does.
 
 cd "$(dirname "$0")/../.."
 . ./test-lib.sh
@@ -204,6 +205,127 @@ test_expect_success 'a sleepable uretprobe.multi.s glob records the return kind'
 
 test_expect_success 'a sleepable uprobe.session.s is refused' '
 	refused "uprobe.session.s/$WORK/target:*Func"
+'
+
+# The target as another build, with a build ID of its own, at a path the
+# build host does not have.
+OTHER_ID=5c1d00aa5c1d00aa5c1d00aa5c1d00aa
+REMOTE=/opt/shirudo-t3007/target
+cc -O0 -g -Wl,--build-id=0x$OTHER_ID -o "$WORK/other" "$WORK/target.c" ||
+	test_skip_all "could not build a target with a given build ID"
+mkdir -p "$WORK/root/opt/shirudo-t3007" "$WORK/root/lib"
+cp "$WORK/other" "$WORK/root/lib/shirudo-t3007-other"
+# Absolute, so it resolves only inside the sysroot.
+ln -s /lib/shirudo-t3007-other "$WORK/root$REMOTE"
+
+# build_with <name> <section> <option>...: build the probe with options.
+build_with() {
+	name=$1
+	write_probe "" "$2" &&
+	shift 2 &&
+	( cd .. && "$B" "$WORK/probe.bpf.c" \
+		-o "$WORK/$name.upatch" --vmlinux vendor/linux/vmlinux.h \
+		--name "$name" --key "$WORK/k.pem" \
+		--cert "$WORK/c.der" "$@" ) >"$WORK/$name.log" 2>&1
+}
+
+# signs_other <name>: the upatch holds the other build's ID.
+signs_other() {
+	od -An -tx1 -v "$WORK/$1.upatch" | tr -d ' \n' | grep -q "$OTHER_ID"
+}
+
+test_expect_success '--uprobe-file reads its file for the path a uprobe names' '
+	build_with mapped "uprobe/$REMOTE:fooFunc" \
+		--uprobe-file "$REMOTE=$WORK/other" &&
+	"$CHECK" "$WORK/mapped.upatch" uprobe "$REMOTE" fooFunc 0 >/dev/null &&
+	signs_other mapped &&
+	grep -q "reading $WORK/other" "$WORK/mapped.log"
+'
+
+test_expect_success '--sysroot resolves the path and its links inside the root' '
+	build_with sysroot "uprobe/$REMOTE:fooFunc" --sysroot "$WORK/root" &&
+	"$CHECK" "$WORK/sysroot.upatch" uprobe "$REMOTE" fooFunc 0 >/dev/null &&
+	signs_other sysroot
+'
+
+test_expect_success '--sysroot serves a uprobe.multi glob' '
+	build_with sysroot-multi "uprobe.multi/$REMOTE:*Func" \
+		--sysroot "$WORK/root" &&
+	"$CHECK" "$WORK/sysroot-multi.upatch" uprobe-multi "$REMOTE" "*Func" 2 &&
+	signs_other sysroot-multi
+'
+
+test_expect_success '--uprobe-file takes precedence over --sysroot' '
+	mkdir -p "$WORK/root2/opt/shirudo-t3007" &&
+	cp "$WORK/target" "$WORK/root2$REMOTE" &&
+	build_with both "uprobe/$REMOTE:fooFunc" --sysroot "$WORK/root2" \
+		--uprobe-file "$REMOTE=$WORK/other" &&
+	signs_other both
+'
+
+test_expect_success 'a path missing from the sysroot is refused' '
+	! build_with sysroot-missing "uprobe/$WORK/target:fooFunc" \
+		--sysroot "$WORK/root" &&
+	grep -q "cannot open $WORK/root$WORK/target" "$WORK/sysroot-missing.log" &&
+	test ! -e "$WORK/sysroot-missing.upatch"
+'
+
+test_expect_success 'a --uprobe-file no section reads is refused' '
+	! build_with unused "uprobe/$REMOTE:fooFunc" \
+		--uprobe-file "$REMOTE=$WORK/other" \
+		--uprobe-file "/opt/shirudo-t3007/none=$WORK/other" &&
+	grep -q "names no binary a uprobe section probes" "$WORK/unused.log" &&
+	test ! -e "$WORK/unused.upatch"
+'
+
+# usage_error <name> <option>...: the build exits with status 2.
+usage_error() {
+	name=$1
+	shift
+	status=0
+	build_with "$name" "uprobe/$REMOTE:fooFunc" "$@" || status=$?
+	[ "$status" -eq 2 ]
+}
+
+test_expect_success 'a --uprobe-file without an absolute path or a file, or given twice for a path, is a usage error' '
+	usage_error relative --uprobe-file "target=$WORK/other" &&
+	usage_error no-file --uprobe-file "$REMOTE" &&
+	usage_error twice --uprobe-file "$REMOTE=$WORK/other" \
+		--uprobe-file "$REMOTE=$WORK/target"
+'
+
+test_expect_success 'bpm build reads the sysroot for each upatch' '
+	mkdir -p "$WORK/pkg" &&
+	ln -s "$(cd .. && pwd)/vendor" "$WORK/pkg/vendor" &&
+	write_probe "" "uprobe/$REMOTE:fooFunc" &&
+	cp "$WORK/probe.bpf.c" "$WORK/pkg/probe.bpf.c" &&
+	cat >"$WORK/pkg/Beefile" <<-TOML &&
+	[package]
+	name = "uprobe-source"
+	description = "t3007"
+	license = "BSD-2-Clause"
+
+	[[upatches]]
+	source = "probe.bpf.c"
+	TOML
+	mkdir -p "$WORK/keys" &&
+	cp "$WORK/k.pem" "$WORK/keys/signing_key.pem" &&
+	chmod 0600 "$WORK/keys/signing_key.pem" &&
+	cp "$WORK/c.der" "$WORK/keys/cert.der" &&
+	( cd "$WORK" && "$B" bpm build pkg --version 1.0.0 \
+		--keys-dir "$WORK/keys" --sysroot root ) >"$WORK/bpm.log" 2>&1 &&
+	tar -xOf "$WORK/uprobe-source-1.0.0.bee" \
+		uprobe-source-1.0.0/upatches/probe.upatch >"$WORK/bpm.upatch" &&
+	signs_other bpm
+'
+
+test_expect_success 'bpm build refuses a --uprobe-file no upatch reads' '
+	! ( cd "$WORK" && "$B" bpm build pkg --version 1.0.1 \
+		--keys-dir "$WORK/keys" --sysroot root \
+		--uprobe-file "/opt/shirudo-t3007/none=$WORK/other" ) \
+		>"$WORK/bpm-unused.log" 2>&1 &&
+	grep -q "names no binary a uprobe section probes" "$WORK/bpm-unused.log" &&
+	test ! -e "$WORK/uprobe-source-1.0.1.bee"
 '
 
 test_done

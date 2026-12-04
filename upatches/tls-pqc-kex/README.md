@@ -133,31 +133,38 @@ libssl:
 Both functions are static, so no symbol of the library names them and
 the sections give file offsets.
 
-The builder opens `LIBSSL` on the machine it runs on and signs the
-build ID of the file it finds there into the upatch. A target loads the
-upatch only when its own file has that build ID, and fails with
-`binary_mismatch` otherwise. Build where that path holds the library of
-the targets, and check it first:
+The builder reads a copy of that library, signs its build ID into the
+upatch and checks the offsets against it. A target loads the upatch
+only when its own `LIBSSL` has that build ID, and fails with
+`binary_mismatch` otherwise. By default the builder reads `LIBSSL` on
+the machine it runs on. `--uprobe-file` names another copy, the
+targets' library copied to the operator host for instance, and
+`--sysroot` a copy of the targets' root. Check the build ID of the copy
+first:
 
 ```console
-operator$ readelf -n /usr/lib/x86_64-linux-gnu/libssl.so.3 | grep 'Build ID'
+operator$ readelf -n <libssl.so.3> | grep 'Build ID'
     Build ID: 9512711d8b820c749301e4109ee03871a32a8404
 ```
 
-The builder cannot tell that the constants belong to another build. On
-a machine with another libssl the build succeeds, and the upatch then
-loads on targets with that other library and puts its probes at
-whatever instructions lie at those offsets, which can crash the
-servers. Do not sign a build whose ID differs from the one above before
-you have read the constants again.
+The builder cannot tell that the constants belong to another build.
+With another libssl the build succeeds, and the upatch then loads on
+targets with that other library and puts its probes at whatever
+instructions lie at those offsets, which can crash the servers. Do not
+sign a build whose ID differs from the one above before you have read
+the constants again.
 
 Build the package in a directory that holds shirudo's BPF headers and a
 `vmlinux.h` (see `Documentation/start/guides/publish-package.rst`):
 
 ```sh
-shirudo bpm build upatches/tls-pqc-kex --version 1.0.0 --keys-dir <keys>
+shirudo bpm build upatches/tls-pqc-kex --version 1.0.0 --keys-dir <keys> \
+    --uprobe-file /usr/lib/x86_64-linux-gnu/libssl.so.3=<libssl.so.3>
 shirudo bpm push tls-pqc-kex-1.0.0.bee oci://<registry>/<namespace>/tls-pqc-kex --keys-dir <keys>
 ```
+
+Leave out `--uprobe-file` where `LIBSSL` on the operator host is the
+library of the targets.
 
 A target installs it with `shirudo bpm install <source>/tls-pqc-kex`.
 
