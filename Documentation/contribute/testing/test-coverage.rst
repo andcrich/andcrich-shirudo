@@ -276,7 +276,8 @@ signed config image.
        and error checks. A Beefile builds C, Rust and prebuilt upatches
        with digest-bound unload directives. Set ``TEST_BPF_RUSTC`` and
        ``TEST_BPF_SYSROOT``
-       to compile and sign the AF_ALG example with a real toolchain.
+       to compile and sign the AF_ALG example with a real toolchain both
+       directly and in a mixed Beefile. Functional CI shard 1 runs both.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports

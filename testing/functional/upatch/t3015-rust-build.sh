@@ -174,9 +174,10 @@ build_package() (
 )
 
 check_members() {
-	member="rust-test-1.0.0/upatches/$1"
-	tar -xOf "$work/rust-test-1.0.0.bee" "$member.upatch" >"$work/load" &&
-	tar -xOf "$work/rust-test-1.0.0.bee" "$member.unload.upatch" >"$work/unload" &&
+	package="rust-test-${2:-1.0.0}"
+	member="$package/upatches/$1"
+	tar -xOf "$work/$package.bee" "$member.upatch" >"$work/load" &&
+	tar -xOf "$work/$package.bee" "$member.unload.upatch" >"$work/unload" &&
 	info "$work/load" "$1" &&
 	"$S" upatch info --json "$work/unload" >"$work/directive" &&
 	python3 - "$work/info" "$work/directive" <<'PYTHON'
@@ -212,11 +213,20 @@ test_expect_success 'a failing Rust compiler prevents package creation' '
 '
 
 if [ -n "${TEST_BPF_RUSTC:-}" ]; then
+	af_alg=../upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs
 	test_expect_success 'compile and sign the AF_ALG Rust crate' '
-		"$S" build ../upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs --rustc "$TEST_BPF_RUSTC" \
+		"$S" build "$af_alg" --rustc "$TEST_BPF_RUSTC" \
 			--rust-sysroot "$TEST_BPF_SYSROOT" --keys-dir "$work/keys" \
 			--name af-alg -o "$work/real.upatch" &&
 		info "$work/real.upatch" af-alg
+	'
+	test_expect_success 'a mixed Beefile compiles real Rust and C sources' '
+		cp "$af_alg" "$work/pkg/src/guard.bpf.rs" &&
+		build_package --version 1.1.0 --rustc "$TEST_BPF_RUSTC" \
+			--rust-sysroot "$TEST_BPF_SYSROOT" &&
+		check_members guard 1.1.0 &&
+		check_members basic 1.1.0 &&
+		check_members other 1.1.0
 	'
 fi
 
