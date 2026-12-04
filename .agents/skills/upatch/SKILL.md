@@ -208,6 +208,11 @@ and optionally generated `.rodata` (`[[upatches.rodata]]`), tree
 metadata (`[upatches.tree]`) and extra files. A `README.md` beside it
 is what `bpm info` prints.
 
+For a standalone Rust crate, set `source = "guard.bpf.rs"` in an
+`[[upatches]]` table. Pass `--rustc` and `--rust-sysroot` to
+`shirudo bpm build` as for `shirudo build`. The package members are
+`upatches/guard.upatch` and `upatches/guard.unload.upatch` by default.
+
 ```sh
 shirudo bpm build <dir> --version <semver> --keys-dir <keys>   # <name>-<version>.bee here
 shirudo bpm info <name>-<version>.bee

@@ -71,7 +71,7 @@ static const struct opt_spec build_opts[] = {
 	[BUILD_EXTRA_CFLAGS] = { "--extra-cflags", 0, 0, "'<flags>'",
 		"more flags for clang" },
 	[BUILD_RUSTC] = { "--rustc", 0, 0, "<path>",
-		"absolute path to rustc for a .bpf.rs input (default /usr/bin/rustc)" },
+		"absolute path to rustc for a .bpf.rs input (default " RUSTC_PATH ")" },
 	[BUILD_RUST_SYSROOT] = { "--rust-sysroot", 0, 0, "<dir>",
 		"Rust sysroot containing core for bpfel-unknown-none" },
 	[BUILD_UNLOAD] = { "--unload", 0, 0, "<upatch-name>",
@@ -468,7 +468,7 @@ int main(int argc, char **argv)
 			bpf_o = temp_bpf_o;
 		}
 		if (rust_source)
-			ret = build_compile_rust(input, bpf_o, rustc ? rustc : "/usr/bin/rustc",
+			ret = build_compile_rust(input, bpf_o, rustc ? rustc : RUSTC_PATH,
 						 rust_sysroot);
 		else
 			ret = build_compile(input, bpf_o, vmlinux_h, extra_cflags, NULL);

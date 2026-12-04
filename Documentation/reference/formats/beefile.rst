@@ -190,8 +190,8 @@ reproducers.
 ``[[upatches]]``
 ~~~~~~~~~~~~~~~~
 
-One table per upatch to build. ``bpm build`` compiles a ``.bpf.c``,
-signs the object into a load artifact and generates its unload directive
+One table per upatch to build. ``bpm build`` compiles a ``.bpf.c`` or
+``.bpf.rs``, signs the object into a load artifact and generates its unload directive
 from the artifact's payload digest, so a package always ships both.
 
 .. list-table::
@@ -205,11 +205,11 @@ from the artifact's payload digest, so a package always ships both.
    * - ``source``
      - string
      - yes
-     - A ``.bpf.c``, ``.bpf.o`` or ``.o`` file inside the package
+     - A ``.bpf.c``, ``.bpf.rs``, ``.bpf.o`` or ``.o`` file inside the package
        directory, or a ``.jar`` for a Java upatch, under the same rules as
        a file ``source``. The upatch name is its base name without
-       ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``. There is no key to set
-       another name.
+       ``.bpf.c``, ``.bpf.rs``, ``.bpf.o``, ``.o`` or ``.jar``. There is no key
+       to set another name.
    * - ``type``
      - string
      - no
@@ -222,7 +222,8 @@ from the artifact's payload digest, so a package always ships both.
      - no
      - The member path of the load artifact. Default:
        ``upatches/<base>.upatch``, with ``<base>`` the source's base name
-       without ``.bpf.c`` or ``.bpf.o``, or without its last extension.
+       without ``.bpf.c``, ``.bpf.rs`` or ``.bpf.o``, or without its last
+       extension.
    * - ``unload_target``
      - string
      - no
@@ -233,6 +234,13 @@ from the artifact's payload digest, so a package always ships both.
 
    [[upatches]]
    source = "kernel-obs.bpf.c"         # upatch name: kernel-obs
+
+For a standalone Rust crate, use the same table with
+``source = "socket-guard.bpf.rs"``. The default members are
+``upatches/socket-guard.upatch`` and ``upatches/socket-guard.unload.upatch``.
+Select the operator's compiler and sysroot with ``bpm build --rustc`` and
+``--rust-sysroot``. For Cargo dependencies or linked C accessors, name the
+prebuilt object as the source.
 
 Keep both targets directly under ``upatches/``. On a target, ``bpm
 install`` loads every file in the package's ``upatches/`` directory whose

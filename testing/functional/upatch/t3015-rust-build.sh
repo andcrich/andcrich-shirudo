@@ -147,6 +147,70 @@ test_expect_success 'invalid Rust bitcode fails before signing' '
 	test ! -e "$work/bad.upatch"
 '
 
+repo=$(cd .. && pwd)
+mkdir -p "$work/pkg/src"
+ln -s "$repo/vendor" "$work/pkg/vendor"
+touch "$work/pkg/src/guard.bpf.rs"
+cp fixtures/basic.bpf.c "$work/pkg/basic.bpf.c"
+"$llc" -march=bpfel -mcpu=v4 -filetype=obj "$work/fixture.bc" -o "$work/pkg/other.bpf.o"
+cat >"$work/pkg/Beefile" <<'TOML'
+[package]
+name = "rust-test"
+description = "Mixed-source package"
+license = "BSD-2-Clause"
+
+[[upatches]]
+source = "src/guard.bpf.rs"
+
+[[upatches]]
+source = "other.bpf.o"
+
+[[upatches]]
+source = "basic.bpf.c"
+TOML
+
+build_package() (
+	cd "$work" && "$repo/shirudo" bpm build pkg --keys-dir keys "$@"
+)
+
+check_members() {
+	member="rust-test-1.0.0/upatches/$1"
+	tar -xOf "$work/rust-test-1.0.0.bee" "$member.upatch" >"$work/load" &&
+	tar -xOf "$work/rust-test-1.0.0.bee" "$member.unload.upatch" >"$work/unload" &&
+	info "$work/load" "$1" &&
+	"$S" upatch info --json "$work/unload" >"$work/directive" &&
+	python3 - "$work/info" "$work/directive" <<'PYTHON'
+import json
+import sys
+with open(sys.argv[1]) as load, open(sys.argv[2]) as unload:
+    assert json.load(load)["payload_sha256"] == json.load(unload)["unload_payload_sha256"]
+PYTHON
+}
+
+test_expect_success 'a Beefile packages Rust, C and object sources and their unloads' '
+	build_package --version 1.0.0 --rustc "$rustc" --rust-sysroot "test sysroot" &&
+	grep -Fqx -- "$work/test sysroot" "$RUSTC_TEST_ARGS" &&
+	check_members guard &&
+	check_members other &&
+	check_members basic
+'
+
+test_expect_success 'bpm build diagnoses a relative compiler and a missing sysroot' '
+	code=0 &&
+	build_package --version 2.0.0 --rustc rustc >"$work/error" 2>&1 || code=$?
+	test "$code" -eq 2 &&
+	grep -Fq -- "--rustc requires an absolute path" "$work/error" &&
+	! build_package --version 2.0.0 --rust-sysroot missing-dir >"$work/error" 2>&1 &&
+	grep -Fq -- "cannot resolve Rust sysroot missing-dir" "$work/error" &&
+	test ! -e "$work/rust-test-2.0.0.bee"
+'
+
+test_expect_success 'a failing Rust compiler prevents package creation' '
+	! RUSTC_TEST_EXIT=17 build_package --version 2.0.0 --rustc "$rustc" >"$work/error" 2>&1 &&
+	grep -Fq -- "$rustc exited with status 17" "$work/error" &&
+	test ! -e "$work/rust-test-2.0.0.bee"
+'
+
 if [ -n "${TEST_BPF_RUSTC:-}" ]; then
 	test_expect_success 'compile and sign the AF_ALG Rust crate' '
 		"$S" build ../upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs --rustc "$TEST_BPF_RUSTC" \

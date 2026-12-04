@@ -273,7 +273,9 @@ signed config image.
        refused
    * - ``t3015-rust-build``
      - A stub rustc supplies bitcode for naming, object emission, signing
-       and error checks. Set ``TEST_BPF_RUSTC`` and ``TEST_BPF_SYSROOT``
+       and error checks. A Beefile builds C, Rust and prebuilt upatches
+       with digest-bound unload directives. Set ``TEST_BPF_RUSTC`` and
+       ``TEST_BPF_SYSROOT``
        to compile and sign the AF_ALG example with a real toolchain.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
