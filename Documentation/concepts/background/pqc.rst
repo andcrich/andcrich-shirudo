@@ -110,6 +110,36 @@ Where the industry is
   signing, and starts moving remote attestation to post-quantum
   certificate chains [#android]_.
 
+On December 2, 2026, the Office of the National Cyber Director, the NSA
+and CISA published a joint statement [#joint]_. It says that U.S.
+developers of frontier AI models have disclosed discoveries that affect
+the security of some cryptography in use. It names no algorithm. The
+agencies assess that the recent advances "do not present an immediate
+and widespread threat to that cryptography". Amazon, Anthropic, Apple,
+Cloudflare, Google, Microsoft, OpenAI and Oracle said in a statement of
+their own that they support the government's guidance to move to NIST's
+post-quantum standards and to accelerate the migration [#schneier]_.
+
+The NSA advised an immediate transition to post-quantum cryptography
+for national security systems. Its advisory says to check each system
+for algorithms that neither CNSA 1.0 nor CNSA 2.0 approves, for example
+DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA,
+EdDSA, deprecated Diffie-Hellman groups and pairing-based cryptography.
+For hybrid key exchange it refers to RFC 10024 [#schneier]_.
+
+The NSA's examples do not include RSA, P-384 or P-521. Commentary that
+Bruce Schneier quotes concludes that the list points to P-256 and to
+Curve25519, the curve of Ed25519 and X25519. Schneier thinks that the
+discovery significantly weakens elliptic-curve cryptography at current
+parameters, and that it almost certainly does not expose systems in
+operation. In a later update he writes that a source he calls reliable
+told him P-256 was broken. He does not know the details. He also notes
+that the post-quantum algorithms are newer and less studied, so they
+may be more vulnerable to cryptanalysis by AI models [#schneier]_.
+`Transport`_ and `What stays classical`_ list where shirudo uses X25519
+and P-256. R25 of the :doc:`/security/threat-model` describes the
+effect of a break of ML-DSA-87.
+
 What shirudo signs
 ------------------
 
@@ -218,6 +248,15 @@ References
 .. [#android] Google, `Security for the Quantum Era: Implementing
    Post-Quantum Cryptography in Android
    <https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/>`__.
+.. [#joint] ONCD, NSA and CISA, `Joint Statement on Recent Advances in
+   Cryptographic and Cybersecurity Capabilities
+   <https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities>`__,
+   December 2, 2026.
+.. [#schneier] Bruce Schneier, `NSA Urging Rapid Transition to
+   Post-Quantum Cryptography
+   <https://www.schneier.com/blog/archives/2026/12/nsa-urging-transition-to-post-quantum-cryptography.html>`__,
+   December 3, 2026. The post quotes and links the NSA's press release
+   and advisory, the commentary and the companies' statement.
 
 The standards are `FIPS 203 <https://csrc.nist.gov/pubs/fips/203/final>`__,
 `FIPS 204 <https://csrc.nist.gov/pubs/fips/204/final>`__ and
