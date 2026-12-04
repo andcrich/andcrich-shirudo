@@ -60,6 +60,8 @@
 /testing/end2end/policy-exec
 !/testing/helper/*.c
 !/testing/helper/*.h
+!/testing/helper/check_socket_file.py
+!/testing/helper/check_tracing.py
 !/testing/helper/otel-mock.py
 !/testing/helper/otel-s3-mock.py
 !/testing/helper/test-bpm-key.py
