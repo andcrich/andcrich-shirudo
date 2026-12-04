@@ -735,7 +735,7 @@ static int identity_build(struct identity *id)
 	}
 	err = record_ek_name(id);
 	if (err) {
-		pr_err("init: record the endorsement key name: %s (tpm_error)",
+		pr_err("init: record the session key name: %s (tpm_error)",
 		       strerror(-err));
 		return err;
 	}

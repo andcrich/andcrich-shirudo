@@ -37,6 +37,9 @@ BUILD_BUG_ON_MSG(TPM_NAME_LEN != 2 + TPM_DIGEST_LEN,
 #define TPM_ALG_NULL		0x0010u
 #define TPM_ALG_CFB		0x0043u
 #define TPM_ECC_NIST_P256	0x0003u
+#define TPM_ECC_NIST_P384	0x0004u
+#define TPM_P256_BYTES		32
+#define TPM_P384_BYTES		48
 #define TPM_ST_ATTEST_NV	0x8014u
 #define TPM_ST_ATTEST_QUOTE	0x8018u
 #define TPM_GENERATED		0xFF544347u
@@ -127,7 +130,7 @@ extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
 
 /*
  * A TPMT_PUBLIC of the shapes shirudo makes or checks: a SHA-256-named
- * P-256 or RSA-2048 key, its symmetric protector absent or
+ * P-256, P-384 or RSA-2048 key, its symmetric protector absent or
  * AES-128-CFB, its scheme absent or ECDSA with SHA-256.
  */
 struct tpm_public {
@@ -140,14 +143,24 @@ struct tpm_public {
 	__u16		sym_mode;
 	__u16		scheme;
 	__u16		scheme_hash;
-	__u16		curve;		/* ECC */
-	__u8		x[32];
-	__u8		y[32];
+	__u16		curve;		/* ECC, tpm_ecc_point_len() each */
+	__u8		x[TPM_P384_BYTES];
+	__u8		y[TPM_P384_BYTES];
 	__u16		rsa_bits;	/* RSA */
 	__u32		rsa_exponent;
 	size_t		n_len;
 	__u8		n[256];
 };
+
+/* The size of a coordinate on curve, or 0 for a curve shirudo refuses. */
+static inline size_t tpm_ecc_point_len(__u16 curve)
+{
+	if (curve == TPM_ECC_NIST_P256)
+		return TPM_P256_BYTES;
+	if (curve == TPM_ECC_NIST_P384)
+		return TPM_P384_BYTES;
+	return 0;
+}
 
 int tpm_public_parse(const __u8 *buf, size_t len,
 		     struct tpm_public *out) __must_check;

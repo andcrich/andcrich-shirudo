@@ -129,7 +129,7 @@ test_expect_success 'a P-256 ECDSA public area parses and names itself' '
 
 test_expect_success 'a public area with another curve or scheme is refused' '
 	x=$(py "print(\"33\"*32)") && y=$(py "print(\"44\"*32)") &&
-	./$H ecc-public "0023000b00050032000000100018000b00040010""0020$x""0020$y" | grep -qx "rc=-93"
+	./$H ecc-public "0023000b00050032000000100018000b00050010""0020$x""0020$y" | grep -qx "rc=-93"
 '
 
 test_expect_success 'an ECDSA signature yields r and s' '

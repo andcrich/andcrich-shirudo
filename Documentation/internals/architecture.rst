@@ -146,8 +146,9 @@ the devices that match.
 
 The TPM holds the measurement register, an NV extend index anchored in
 PCR 9, the config PCR the bootstrap settings select, and the attestation
-key that signs evidence. The ECC EK salts the authenticated TPM
-session; init freezes EK's name in the identity map.
+key that signs evidence. The session key, a P-384 endorsement
+primary, salts the authenticated TPM sessions; init freezes its name in
+the identity map.
 
 How the parts depend on each other
 ----------------------------------

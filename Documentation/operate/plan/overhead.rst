@@ -341,8 +341,8 @@ TPM commands
    * - Operation
      - TPM work
    * - Every target command except ``init`` and ``version``
-     - Creates the ECC P-256 attestation key, reads the clock and the
-       config PCR.
+     - Creates the P-384 endorsement primary that salts its sessions,
+       reads the clock and the config PCR.
    * - ``status``
      - Adds reads of the measurement register's NV index.
    * - ``status --otel``

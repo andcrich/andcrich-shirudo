@@ -321,6 +321,9 @@ TPM
        hierarchy
      - The key that authorizes writes to the register through
        ``TPM2_PolicySigned``.
+   * - ECC NIST P-384 restricted decryption primary keys with AES-128-CFB in
+       the endorsement hierarchy
+     - The session key that salts every TPM session.
    * - ECC NIST P-256 primary keys with ECDSA and SHA-256 in the
        endorsement hierarchy
      - The attestation key that ``shirudo attest`` signs evidence with.
@@ -329,8 +332,8 @@ TPM
    * - NV index ``0x01818E00`` free
      - shirudo defines its register there. The index clears at TPM reset.
    * - Endorsement hierarchy without an authorization value
-     - shirudo creates the attestation and endorsement keys with an
-       empty authorization.
+     - shirudo creates the attestation, endorsement and session keys
+       with an empty authorization.
    * - Owner hierarchy authorization, if set, in ``tpm.owner_auth``
      - shirudo defines the NV index and the writer key under the owner
        hierarchy. See :doc:`/reference/configuration`.

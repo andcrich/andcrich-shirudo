@@ -54,6 +54,8 @@ static int session_start(struct tpm *t, TPM2_SE type, ESYS_TR *session)
 	return 0;
 }
 
+static int session_key_create(struct tpm *t, struct tpm_key *key);
+
 static int session_setup(struct tpm *t, bool active)
 {
 	struct identity id = {};
@@ -70,7 +72,7 @@ static int session_setup(struct tpm *t, bool active)
 			return -EACCES;
 		}
 	}
-	ret = tpm_ek_create(t, false, &t->session_key);
+	ret = session_key_create(t, &t->session_key);
 	if (ret)
 		return ret;
 	if (t->session_key.name_len != TPM_NAME_LEN ||
@@ -1103,6 +1105,7 @@ static int public_from_tss(const TPMT_PUBLIC *p, __u8 *out, size_t cap,
 			   size_t *len)
 {
 	struct tpm_public pub = {};
+	size_t point_len;
 
 	if (p->nameAlg != TPM2_ALG_SHA256 || p->authPolicy.size > 32)
 		return -EINVAL;
@@ -1122,11 +1125,13 @@ static int public_from_tss(const TPMT_PUBLIC *p, __u8 *out, size_t cap,
 		if (pub.scheme != TPM2_ALG_NULL)
 			pub.scheme_hash = ecc->scheme.details.anySig.hashAlg;
 		pub.curve = ecc->curveID;
-		if (ecc->kdf.scheme != TPM2_ALG_NULL ||
-		    p->unique.ecc.x.size != 32 || p->unique.ecc.y.size != 32)
+		point_len = tpm_ecc_point_len(ecc->curveID);
+		if (ecc->kdf.scheme != TPM2_ALG_NULL || !point_len ||
+		    p->unique.ecc.x.size != point_len ||
+		    p->unique.ecc.y.size != point_len)
 			return -EINVAL;
-		memcpy(pub.x, p->unique.ecc.x.buffer, 32);
-		memcpy(pub.y, p->unique.ecc.y.buffer, 32);
+		memcpy(pub.x, p->unique.ecc.x.buffer, point_len);
+		memcpy(pub.y, p->unique.ecc.y.buffer, point_len);
 	} else if (p->type == TPM2_ALG_RSA) {
 		const TPMS_RSA_PARMS *rsa = &p->parameters.rsaDetail;
 
@@ -1250,8 +1255,8 @@ int tpm_ak_create(struct tpm *t, struct tpm_key *ak)
 	return endorsement_primary(t, &in_pub, "attestation key", ak);
 }
 
-int tpm_ek_create(struct tpm *t, bool rsa,
-		  struct tpm_key *ek)
+static int ek_create(struct tpm *t, bool rsa, TPMI_ECC_CURVE curve,
+		     const char *what, struct tpm_key *ek)
 {
 	TPM2B_PUBLIC in_pub = {};
 	TPMT_PUBLIC *pub = &in_pub.publicArea;
@@ -1278,12 +1283,28 @@ int tpm_ek_create(struct tpm *t, bool rsa,
 		p->symmetric.keyBits.aes = 128;
 		p->symmetric.mode.aes = TPM2_ALG_CFB;
 		p->scheme.scheme = TPM2_ALG_NULL;
-		p->curveID = TPM2_ECC_NIST_P256;
+		p->curveID = curve;
 		p->kdf.scheme = TPM2_ALG_NULL;
-		pub->unique.ecc.x.size = 32;
-		pub->unique.ecc.y.size = 32;
+		pub->unique.ecc.x.size = (__u16)tpm_ecc_point_len(curve);
+		pub->unique.ecc.y.size = pub->unique.ecc.x.size;
 	}
-	return endorsement_primary(t, &in_pub, "endorsement key", ek);
+	return endorsement_primary(t, &in_pub, what, ek);
+}
+
+/*
+ * The ECC endorsement key template on P-384. Only TPM2_StartAuthSession
+ * recovers a salt with it: TPM2_ECDH_ZGen refuses a restricted key, and
+ * credential activation and import use other KDFe labels.
+ */
+static int session_key_create(struct tpm *t, struct tpm_key *key)
+{
+	return ek_create(t, false, TPM2_ECC_NIST_P384, "session key", key);
+}
+
+int tpm_ek_create(struct tpm *t, bool rsa,
+		  struct tpm_key *ek)
+{
+	return ek_create(t, rsa, TPM2_ECC_NIST_P256, "endorsement key", ek);
 }
 
 void tpm_key_flush(struct tpm *t, struct tpm_key *key)

@@ -249,12 +249,13 @@ because a typical Linux system has no PCR that are not used already.
 Authorization and sessions
 --------------------------
 
-Each TPM connection creates the standard ECC :term:`endorsement key`
-and uses it to salt SHA-256 HMAC and policy sessions. ``init`` freezes
-the EK's Name in the :term:`identity map` during trusted initrd setup.
-Later connections require that same Name. Initial EK creation uses the
-empty endorsement authorization before a session is established and
-trusts the TPM device.
+Each TPM connection creates the session key, a P-384 primary in the
+endorsement hierarchy made from the ECC :term:`endorsement key`
+template, and uses it to salt SHA-256 HMAC and policy sessions.
+``init`` freezes the key's Name in the :term:`identity map` during
+trusted initrd setup. Later connections require that same Name.
+Creating the session key uses the empty endorsement authorization
+before a session is established and trusts the TPM device.
 
 The HMAC session authorizes key creation, definition and deletion of
 the :term:`measurement register`, register reads and signing. The owner
@@ -535,8 +536,8 @@ The :doc:`/security/threat-model` gives the full analysis of each of
 these.
 
 - The first TPM contact in the authenticated initrd is trusted.
-  ``init`` pins the ECC endorsement primary used to salt later HMAC
-  and policy sessions. Successful replies and measurement readbacks are
+  ``init`` pins the P-384 endorsement primary used to salt later
+  HMAC and policy sessions. Successful replies and measurement readbacks are
   authenticated, but a substituted device can still drop requests and
   deny service. See :doc:`/internals/measurement-register`.
 - The owner authorization is protected in transit by HMAC authorization,

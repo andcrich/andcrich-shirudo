@@ -852,8 +852,8 @@ Attestation, event logs, and TPM
    * - ``tpm-public``
      - ``tpm_public_parse()``, ``tpm_ecc_public_parse()``
      - Every input
-     - Accepts only the key shapes shirudo uses, P-256 or RSA-2048 with a
-       256-byte modulus, each spanning exactly the input
+     - Accepts only the key shapes shirudo uses, P-256, P-384 or RSA-2048
+       with a 256-byte modulus, each spanning exactly the input
    * - ``tpm-digest``
      - The policy, name and cpHash digests of :src:`util/tpm_wire.c`,
        the register's policy, ``tpm_writer_auth_hash()``

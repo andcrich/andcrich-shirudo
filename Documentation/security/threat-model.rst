@@ -280,11 +280,12 @@ without the protection.
        the runtime image hands root shirudo's authority.
      - No.
    * - A15
-     - The TPM is a correct TPM 2.0 with RSA-3072 and ECC P-256 support
-       and an endorsement hierarchy without an authorization value.
+     - The TPM is a correct TPM 2.0 with RSA-3072, ECC P-256 and ECC P-384
+       support and an endorsement hierarchy without an authorization
+       value.
      - The register, the NV writer, the session key and the attestation
        key live in it.
-     - Partly. ``init`` requires ECC endorsement-key creation, salted
+     - Partly. ``init`` requires P-384 session key creation, salted
        session setup and RSA-3072 NV writer creation.
    * - A16
      - The cryptographic algorithms are not broken. ML-DSA-87 signatures
@@ -1603,13 +1604,14 @@ instance, and the emulator would answer every check that compares
 public values, since the index name, the policy and the reset count are
 in the readable init record.
 
-Every connection recreates the ECC endorsement primary and, while
-enforcement is active, compares its name with the one ``init`` froze.
-That primary salts HMAC and policy sessions. Successful TPM replies,
-including the extension acknowledgments and NV, PCR and clock readbacks,
-are authenticated. A device that forwards the key creation but suppresses
-an extension cannot produce a valid success response or fabricate the
-readback. Session failures are not retried as measurements.
+Every connection recreates the session key, a P-384 endorsement primary,
+and, while enforcement is active, compares its name with the one
+``init`` froze. That primary salts HMAC and policy sessions. Successful
+TPM replies, including the extension acknowledgments and NV, PCR and
+clock readbacks, are authenticated. A device that forwards the key
+creation but suppresses an extension cannot produce a valid success
+response or fabricate the readback. Session failures are not retried as
+measurements.
 
 Initial enrollment trusts the authenticated initrd and the kernel TPM
 device it opens (A1, A6, A8). An unreadable frozen identity, a missing pin

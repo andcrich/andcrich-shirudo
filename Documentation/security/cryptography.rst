@@ -220,8 +220,13 @@ TPM
    * - Endorsement key
      - The TCG default template, RSA-2048 with the exponent 65537 or ECC
        P-256, with AES-128 in CFB mode as its symmetric algorithm
-     - Credential activation for ``shirudo attest challenge``; the ECC
-       primary also salts TPM sessions, with its name frozen at init
+     - Credential activation for ``shirudo attest challenge``
+   * - Session key
+     - The TCG default ECC endorsement key template on NIST P-384: a
+       restricted decryption primary under the endorsement hierarchy,
+       AES-128-CFB as its symmetric algorithm
+     - Salts TPM sessions with ECDH and KDFe with SHA-256 and the label
+       ``SECRET``; its name is frozen at init
    * - Credential
      - RSA-OAEP with SHA-256 and the label ``IDENTITY`` for an RSA
        endorsement key, or an ephemeral ECDH on P-256 with KDFe for an
@@ -253,16 +258,16 @@ TPM
 
 Sessions and authorization:
 
-- SHA-256 HMAC and policy sessions are salted with the standard ECC
-  endorsement primary whose name ``init`` freezes. Successful responses,
+- SHA-256 HMAC and policy sessions are salted with the session key
+  whose name ``init`` freezes. Successful responses,
   including NV, PCR and clock readbacks, are authenticated. The HMAC
   session has the audit attribute to cover commands without an
   authorization handle.
 - The sessions are unbound and have no symmetric algorithm: parameters
   are not encrypted. The owner authorization from ``tpm.owner_auth`` is
   used in HMAC authorization, not transmitted as a password. Initial
-  endorsement-primary creation uses the empty endorsement authorization
-  and trusts the initrd's TPM device.
+  session key creation uses the empty endorsement authorization and
+  trusts the initrd's TPM device.
 
 Key custody
 -----------
@@ -284,7 +289,7 @@ Key custody
      - With the operator
      - Signs config roots; its certificate travels in the runtime image
        and is enrolled in ``.dm-verity``.
-   * - Attestation, endorsement and NV writer keys
+   * - Attestation, endorsement, session and NV writer keys
      - In the TPM
      - The private parts never leave the TPM. The primaries are
        recreated from their templates when needed. The NV writer's seed

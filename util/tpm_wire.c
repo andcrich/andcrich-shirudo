@@ -327,6 +327,7 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	struct reader r = { buf, len };
 	const __u8 *policy, *n;
 	__u16 name_alg, kdf;
+	size_t point_len;
 
 	memset(out, 0, sizeof(*out));
 	if (get16(&r, &out->type) || get16(&r, &name_alg) ||
@@ -346,8 +347,13 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 		return -EINVAL;
 	if (out->type == TPM_ALG_ECC) {
 		if (get16(&r, &out->curve) || get16(&r, &kdf) ||
-		    kdf != TPM_ALG_NULL ||
-		    get2b_fixed(&r, out->x, 32) || get2b_fixed(&r, out->y, 32))
+		    kdf != TPM_ALG_NULL)
+			return -EINVAL;
+		point_len = tpm_ecc_point_len(out->curve);
+		if (!point_len)
+			return -EPROTONOSUPPORT;
+		if (get2b_fixed(&r, out->x, point_len) ||
+		    get2b_fixed(&r, out->y, point_len))
 			return -EINVAL;
 	} else if (out->type == TPM_ALG_RSA) {
 		if (get16(&r, &out->rsa_bits) || get32(&r, &out->rsa_exponent) ||
@@ -365,8 +371,6 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	    (out->scheme != TPM_ALG_NULL &&
 	     (out->scheme != TPM_ALG_ECDSA ||
 	      out->scheme_hash != TPM_ALG_SHA256)) ||
-	    (out->type == TPM_ALG_ECC &&
-	     out->curve != TPM_ECC_NIST_P256) ||
 	    (out->type == TPM_ALG_RSA &&
 	     (out->rsa_bits != 2048 || out->n_len != 256 ||
 	      (out->rsa_exponent && out->rsa_exponent != 65537))))
@@ -378,6 +382,7 @@ int tpm_public_marshal(const struct tpm_public *pub,
 		       __u8 *out, size_t cap, size_t *len)
 {
 	size_t need = 2 + 2 + 4 + 2 + pub->policy_len + 2 + 2, off = 0;
+	size_t point_len = 0;
 
 	if (pub->policy_len != 0 && pub->policy_len != 32)
 		return -EINVAL;
@@ -386,7 +391,9 @@ int tpm_public_marshal(const struct tpm_public *pub,
 	if (pub->scheme != TPM_ALG_NULL)
 		need += 2;
 	if (pub->type == TPM_ALG_ECC)
-		need += 2 + 2 + 2 + 32 + 2 + 32;
+		point_len = tpm_ecc_point_len(pub->curve);
+	if (point_len)
+		need += 2 + 2 + 2 + point_len + 2 + point_len;
 	else if (pub->type == TPM_ALG_RSA && pub->n_len <= sizeof(pub->n))
 		need += 2 + 4 + 2 + pub->n_len;
 	else
@@ -417,8 +424,8 @@ int tpm_public_marshal(const struct tpm_public *pub,
 		put_be16(out + off, pub->curve);
 		put_be16(out + off + 2, TPM_ALG_NULL);
 		off += 4;
-		off += tpm_put2b(out + off, pub->x, 32);
-		off += tpm_put2b(out + off, pub->y, 32);
+		off += tpm_put2b(out + off, pub->x, point_len);
+		off += tpm_put2b(out + off, pub->y, point_len);
 	} else {
 		put_be16(out + off, pub->rsa_bits);
 		put_be32(out + off + 2, pub->rsa_exponent);
@@ -439,7 +446,7 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	ret = tpm_public_parse(buf, len, &pub);
 	if (ret)
 		return ret;
-	if (pub.type != TPM_ALG_ECC ||
+	if (pub.type != TPM_ALG_ECC || pub.curve != TPM_ECC_NIST_P256 ||
 	    pub.sym_alg != TPM_ALG_NULL ||
 	    pub.scheme != TPM_ALG_ECDSA)
 		return -EPROTONOSUPPORT;

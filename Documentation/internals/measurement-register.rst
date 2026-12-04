@@ -122,12 +122,14 @@ Authenticated TPM sessions
 --------------------------
 
 ``init`` in the initrd trusts the TPM it finds there, trust on first use,
-and freezes the name of its endorsement key in the identity map.
+and freezes the name of its session key in the identity map.
 
-Every TPM connection creates the standard ECC P-256 endorsement key
-(EK) to transport a secret salt via ECDH to calculate an HMAC session key.
-This salted HMAC session binds communication to the enrolled TPM.
-Successful responses contain HMACs that shirudo verifies.
+Every TPM connection creates the session key, a primary in the
+endorsement hierarchy from the ECC endorsement key template on P-384,
+and transports a secret salt to it with ECDH to
+calculate an HMAC session key. This salted HMAC session binds
+communication to the enrolled TPM. Successful responses contain HMACs
+that shirudo verifies.
 
 The session's audit flag allows shirudo to authenticate responses even from
 commands that require no authorization, such as PCR and clock reads.
@@ -135,7 +137,7 @@ NV extensions use separately salted policy sessions with the existing
 command-bound writer authorization. An intermediary that suppresses an
 extension cannot invent or replay a successful response.
 
-A TPM whose endorsement key has another name, or an identity map
+A TPM whose session key has another name, or an identity map
 without a frozen name, fails the connection, ``tpm: not the TPM init
 bound``, and the command fails with ``tpm_error``. ``init`` compares
 nothing while enforcement is not yet active, since that is when it
