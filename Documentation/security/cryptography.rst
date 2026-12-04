@@ -195,6 +195,11 @@ collector, uses the same policy:
   authorities, or a CA file that ``BPM_OCI_CA_FILE`` or the export
   settings name. ``map_export.otel_insecure`` turns verification off
   for a collector.
+- For mutual TLS with a collector,
+  ``OTEL_EXPORTER_OTLP_[<SIGNAL>_]CLIENT_CERTIFICATE`` and
+  ``OTEL_EXPORTER_OTLP_[<SIGNAL>_]CLIENT_KEY`` name a client certificate
+  and its key, both or neither. shirudo passes the two PEM files to
+  libcurl and does not restrict the key's algorithm.
 
 TPM
 ---
@@ -286,6 +291,12 @@ Key custody
    * - TPM owner password
      - ``tpm.owner_auth`` in the runtime image's settings
      - Readable by root on the target (residual risk R20).
+   * - OTLP client key
+     - The PEM file that ``OTEL_EXPORTER_OTLP_[<SIGNAL>_]CLIENT_KEY``
+       names, on the host that exports
+     - Optional, for mutual TLS with a collector. shirudo does not
+       create it. It passes the path to libcurl without a passphrase
+       and checks neither the file's mode nor the key's algorithm.
 
 Related
 -------
