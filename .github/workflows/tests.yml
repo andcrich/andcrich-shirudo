@@ -179,6 +179,10 @@ jobs:
         if: ${{ github.event_name != 'merge_group' && !cancelled() && steps.setup.outcome == 'success' && matrix.suite == 'host' }}
         run: .github/scripts/tests.sh run functional
 
+      - name: Prepare stable Rust BPF fixtures
+        if: github.event_name != 'merge_group' && matrix.suite == 'functional-ci-1'
+        run: .github/scripts/prepare-rust-upatches.sh
+
       - name: Run selected test suite
         if: github.event_name != 'merge_group' && matrix.vm == '1'
         id: suite

@@ -375,6 +375,15 @@ vm-node-end2end:
 	$(Q)TEST_VM_NODE_ROLE=$(if $(filter edge,$(END2END_NODE)),edge,core) \
 		$(call run-target-vm,end2end,$(if $(VM_NAME),$(VM_NAME)-end2end-$(END2END_NODE)),1,node)
 
+# Only the upatch VM uses the optional Rust toolchain on its operator.
+ifneq ($(strip $(TEST_VM_RUST_OBJECTS)),)
+vm-test-upatch: rust-upatch-fixtures
+.PHONY: rust-upatch-fixtures
+rust-upatch-fixtures: test-vm-bundle build-operator
+	$(Q)$(ROOT)/testing/vm/sign-rust-fixtures.sh "$(TEST_VM_RUST_OBJECTS)" \
+		"$(TEST_VM_HOST_PRIVATE_DIR)/operator-keys/keys" "$(TEST_VM_BUNDLE_DIR)/fixtures/rust"
+endif
+
 vm-test-tpm: vm-test-register
 vm-test-image: vm-test-signer-algorithm
 

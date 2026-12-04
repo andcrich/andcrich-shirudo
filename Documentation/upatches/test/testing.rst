@@ -215,6 +215,14 @@ category looks like.
 Test the Rust BPF examples
 --------------------------
 
+Functional CI shard 1 prepares the stable Rust BPF sysroot, builds the
+four examples and runs their signed load and unload checks in the upatch
+VM. To run that guest test locally with a prepared toolchain, pass
+``TEST_BPF_RUSTC``, ``TEST_BPF_SYSROOT`` and ``TEST_VM_RUST_OBJECTS`` in
+the environment of ``make -C testing functional/upatch``.
+``TEST_VM_RUST_OBJECTS`` is the absolute output directory of
+``make -C testing rust-upatches``.
+
 The Rust fixtures in :src:`testing/fixtures/` and upatches in
 :src:`upatches/` use Rust
 ``nightly-2026-09-17`` with ``rust-src``, clang 23 and LLVM 23. On the

@@ -11,6 +11,14 @@ interactive VM" and "Run a target test by hand".
 `Documentation/contribute/testing/test-coverage.rst` lists what each test
 covers and changes with every test added or removed.
 
+Build the Rust fixtures with `make -C testing rust-upatches`. On the
+operator, `t3015-rust-build` checks the CLI and signs a real Rust crate
+when `TEST_BPF_RUSTC` and `TEST_BPF_SYSROOT` are set. In the upatch VM,
+`t3121-rust-upatches` checks behavior across signed loads and unloads
+and compares the payload digests with the TPM event log. Follow
+“Test the Rust BPF examples” in `Documentation/upatches/test/testing.rst`
+for the sysroot and guest test commands.
+
 ## Choose a tier
 
 Put a test in the lowest tier that can show the change works, then load
