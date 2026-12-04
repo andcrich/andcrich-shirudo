@@ -14,6 +14,7 @@ NAME=shirudo-test-otel-backend
 LOAD="$FIXTURES/$NAME.upatch"
 UNLOAD="$FIXTURES/$NAME.unload.upatch"
 PIN="/run/shirudo/bpffs/upatches/$NAME/link"
+TIMER_OVERRIDE="/run/systemd/system/shirudo-map-export.timer.d/90-shirudo-test-$$.conf"
 WORK=$(mktemp -d)
 SERVER=""
 TIMER_WAS_ACTIVE=0
@@ -30,6 +31,8 @@ restore() {
 	[ -n "$SERVER" ] && kill "$SERVER" >/dev/null 2>&1 || true
 	[ -n "$SERVER" ] && wait "$SERVER" 2>/dev/null || true
 	if [ -e "$PIN" ]; then "$SHIRUDO_BIN" upatch unload "$UNLOAD" --no-precheck >/dev/null 2>&1 || true; fi
+	rm -f "$TIMER_OVERRIDE" >/dev/null 2>&1 || true
+	systemctl daemon-reload >/dev/null 2>&1 || true
 	[ "$TIMER_WAS_ACTIVE" -eq 1 ] && systemctl start shirudo-map-export.timer >/dev/null 2>&1 || true
 	rm -rf "$WORK"
 }
@@ -78,6 +81,9 @@ test_expect_success 'map-export service delivers both decoder-backed maps' '
 test_expect_success 'map-export timer does not overlap a running export' '
 	systemctl stop shirudo-map-export.timer >/dev/null 2>&1 || true
 	systemctl stop shirudo-map-export.service >/dev/null 2>&1 || true
+	mkdir -p "$(dirname "$TIMER_OVERRIDE")" &&
+	printf "%s\n" "[Timer]" "OnUnitInactiveSec=" "OnUnitInactiveSec=5s" >"$TIMER_OVERRIDE" &&
+	systemctl daemon-reload &&
 	cat >"$WORK/slow-otel.py" <<'PY'
 import http.server, json, os, pathlib, sys, threading, time
 port_file, meta_file = map(pathlib.Path, sys.argv[1:3])

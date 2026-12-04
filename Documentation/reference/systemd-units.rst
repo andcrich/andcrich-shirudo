@@ -338,7 +338,7 @@ Timers
    * - ``shirudo-xdp-reconcile.timer``
      - ``OnBootSec=5s``, ``OnUnitInactiveSec=60s``, ``AccuracySec=1s``
    * - ``shirudo-map-export.timer``
-     - ``OnBootSec=5s``, ``OnUnitInactiveSec=5s``, ``AccuracySec=1s``
+     - ``OnBootSec=5s``, ``OnUnitInactiveSec=60s``, ``AccuracySec=1s``
    * - ``shirudo-bpm-repo-update.timer``
      - ``OnBootSec=0s``, ``OnUnitInactiveSec=60s``, ``AccuracySec=1s``
    * - ``shirudo-bpm-tree-sync.timer``

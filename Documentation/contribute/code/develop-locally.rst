@@ -387,7 +387,7 @@ Watch the data
 
       target# date; uname -a; id
 
-2. Check the collector's terminal. Every five seconds, the target's
+2. Check the collector's terminal. Every 60 seconds, the target's
    map-export timer reads the map, runs the decoder and sends a record:
 
    .. code-block:: text

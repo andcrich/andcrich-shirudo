@@ -44,7 +44,7 @@ What a target sends
 
 Both timers start their service 5 seconds after boot. The keepalive
 timer starts it again 60 seconds after each run ends, the map-export
-timer 5 seconds after. ``shirudo-map-export.service`` runs only while
+timer 60 seconds after. ``shirudo-map-export.service`` runs only while
 ``/run/shirudo/bpffs/lsm_link`` exists.
 
 A keepalive and a ``bpm tree sync`` stall each other rather than run at

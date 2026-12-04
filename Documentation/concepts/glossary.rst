@@ -202,7 +202,7 @@ it.
    map export
       The periodic export of upatch map contents.
       ``shirudo-map-export.timer`` runs ``shirudo upatch map --all`` about
-      every five seconds, which reads the maps of every loaded upatch,
+      every 60 seconds, which reads the maps of every loaded upatch,
       runs their serializers and decoders, and sends the records to the
       destinations that the config image's ``map_export`` settings name.
       See :doc:`/operate/run/telemetry`.

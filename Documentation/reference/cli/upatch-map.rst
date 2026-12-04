@@ -81,7 +81,7 @@ precedence.
 With neither a JSON nor an OTLP destination, ``--all`` prints every map in
 full detail on standard output, draining every serializer-backed map
 unless ``--peek``. ``shirudo-map-export.timer`` runs ``upatch map --all``
-every five seconds, so without a configured destination it drains the
+every 60 seconds, so without a configured destination it drains the
 maps into the journal.
 
 Options
