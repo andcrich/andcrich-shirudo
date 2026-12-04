@@ -43,6 +43,8 @@ enum build_opt {
 	BUILD_CERT,
 	BUILD_VMLINUX,
 	BUILD_EXTRA_CFLAGS,
+	BUILD_RUSTC,
+	BUILD_RUST_SYSROOT,
 	BUILD_UNLOAD,
 	BUILD_PAYLOAD_SHA256,
 	BUILD_JAVA,
@@ -68,6 +70,10 @@ static const struct opt_spec build_opts[] = {
 		"./vendor/linux/vmlinux.h or " VMLINUX_PATH },
 	[BUILD_EXTRA_CFLAGS] = { "--extra-cflags", 0, 0, "'<flags>'",
 		"more flags for clang" },
+	[BUILD_RUSTC] = { "--rustc", 0, 0, "<path>",
+		"absolute path to rustc for a .bpf.rs input (default /usr/bin/rustc)" },
+	[BUILD_RUST_SYSROOT] = { "--rust-sysroot", 0, 0, "<dir>",
+		"Rust sysroot containing core for bpfel-unknown-none" },
 	[BUILD_UNLOAD] = { "--unload", 0, 0, "<upatch-name>",
 		"sign the UNLOAD directive of the named upatch" },
 	[BUILD_PAYLOAD_SHA256] = { "--payload-sha256", 0, 0, "<64-hex>",
@@ -86,11 +92,11 @@ static const struct help_section build_sections[] = {
 };
 
 static const struct help build_help = {
-	.usage	    = "shirudo build <input.bpf.c|.bpf.o|.jar> "
+	.usage	    = "shirudo build <input.bpf.c|.bpf.rs|.bpf.o|.jar> "
 		      "[-o <output.upatch>] [options]\n"
 		      "       shirudo build --unload <upatch-name> "
 		      "[-o <output.upatch>] [options]",
-	.summary    = "Compile a .bpf.c, or take a .bpf.o or a Java agent "
+	.summary    = "Compile a .bpf.c or .bpf.rs, or take a .bpf.o or a Java agent "
 		      ".jar, and sign it into a\n.upatch, or sign the UNLOAD "
 		      "directive of a loaded upatch.\nfoo/bar.bpf.c becomes "
 		      "foo/bar.bpf.upatch, foo/agent.jar foo/agent.upatch.",
@@ -109,6 +115,8 @@ static int derive_output(const char *input, char *buf, size_t buf_sz)
 	if (name_has_suffix(input, stem, ".c") ||
 	    name_has_suffix(input, stem, ".o"))
 		stem -= 2;
+	else if (name_has_suffix(input, stem, ".bpf.rs"))
+		stem -= 3;
 	else if (name_has_suffix(input, stem, ".jar"))
 		stem -= 4;
 
@@ -130,23 +138,16 @@ static int derive_artifact_o(const char *output, char *buf, size_t buf_sz)
 	return 0;
 }
 
-static int compile_to_temp(const char *source, const char *vmlinux_h,
-			   const char *extra_cflags, char **out_path)
+static int temp_object_path(char **out_path)
 {
 	char tmpl[] = "/tmp/shirudo-build-XXXXXX.bpf.o";
 	int fd;
-	int ret;
 
 	fd = mkstemps(tmpl, strlen(".bpf.o"));
 	if (fd < 0)
 		return -errno;
 	close(fd);
 
-	ret = build_compile(source, tmpl, vmlinux_h, extra_cflags, NULL);
-	if (ret) {
-		unlink(tmpl);
-		return ret;
-	}
 	*out_path = xstrdup(tmpl);
 	if (!*out_path) {
 		unlink(tmpl);
@@ -185,6 +186,9 @@ int main(int argc, char **argv)
 	const char *keys_dir;
 	const char *vmlinux_override = NULL;
 	const char *extra_cflags = NULL;
+	const char *rustc = NULL;
+	const char *rust_sysroot = NULL;
+	bool rust_source;
 	__u8 payload_sha256[32] = {};
 	const char *unload_name = NULL;
 	const char *output = NULL;
@@ -250,6 +254,12 @@ int main(int argc, char **argv)
 		case BUILD_EXTRA_CFLAGS:
 			extra_cflags = p.value;
 			break;
+		case BUILD_RUSTC:
+			rustc = p.value;
+			break;
+		case BUILD_RUST_SYSROOT:
+			rust_sysroot = p.value;
+			break;
 		case BUILD_UNLOAD:
 			unload_name = p.value;
 			break;
@@ -281,11 +291,25 @@ int main(int argc, char **argv)
 		return EXIT_USAGE;
 	}
 	if (!unload_name && !input) {
-		opt_usage(&p, "takes <input.bpf.c|.bpf.o|.jar> or --unload <upatch-name>");
+		opt_usage(&p, "takes <input.bpf.c|.bpf.rs|.bpf.o|.jar> or --unload <upatch-name>");
 		return EXIT_USAGE;
 	}
 	if (java && (!unload_name || !payload_sha256_hex)) {
 		opt_usage(&p, "--java takes --unload and --payload-sha256");
+		return EXIT_USAGE;
+	}
+
+	rust_source = input && name_has_suffix(input, strlen(input), ".bpf.rs");
+	if (!rust_source && (rustc || rust_sysroot)) {
+		opt_usage(&p, "--rustc and --rust-sysroot require a .bpf.rs input");
+		return EXIT_USAGE;
+	}
+	if (rust_source && (extra_cflags || vmlinux_override)) {
+		opt_usage(&p, "--extra-cflags and --vmlinux apply to C source");
+		return EXIT_USAGE;
+	}
+	if (rustc && rustc[0] != '/') {
+		opt_usage(&p, "--rustc requires an absolute path");
 		return EXIT_USAGE;
 	}
 
@@ -413,52 +437,57 @@ int main(int argc, char **argv)
 		return ret ? 1 : 0;
 	}
 
-	if (name_has_suffix(input, strlen(input), ".bpf.c")) {
-		const char *vmlinux_h =
-			build_locate_vmlinux(vmlinux_override);
-		if (!vmlinux_h) {
-			pr_err("vmlinux.h not found (tried %s, ./vmlinux.h, "
-			       "./vendor/linux/vmlinux.h, %s)",
-			       vmlinux_override ? vmlinux_override
-						 : "(none)", VMLINUX_PATH);
-			return 1;
+	if (rust_source || name_has_suffix(input, strlen(input), ".bpf.c")) {
+		const char *vmlinux_h = NULL;
+
+		if (!rust_source) {
+			vmlinux_h = build_locate_vmlinux(vmlinux_override);
+			if (!vmlinux_h) {
+				pr_err("vmlinux.h not found (tried %s, ./vmlinux.h, "
+				       "./vendor/linux/vmlinux.h, %s)",
+				       vmlinux_override ? vmlinux_override
+							: "(none)", VMLINUX_PATH);
+				return 1;
+			}
 		}
 		if (emit_artifacts) {
-			ret = derive_artifact_o(output, artifact_buf,
-						sizeof(artifact_buf));
+			ret = derive_artifact_o(output, artifact_buf, sizeof(artifact_buf));
 			if (ret) {
 				pr_err("cannot derive .bpf.o path from %s: %s",
 				       output, strerror(-ret));
 				return 1;
 			}
-			ret = build_compile(input, artifact_buf,
-					    vmlinux_h, extra_cflags, NULL);
-			if (ret) {
-				pr_err("compile %s: %d", input, ret);
-				return 1;
-			}
 			bpf_o = artifact_buf;
 			emitted_o = artifact_buf;
 		} else {
-			ret = compile_to_temp(input, vmlinux_h, extra_cflags,
-					      &temp_bpf_o);
+			ret = temp_object_path(&temp_bpf_o);
 			if (ret) {
-				pr_err("compile %s: %d", input, ret);
+				pr_err("create temporary object: %s", strerror(-ret));
 				return 1;
 			}
 			bpf_o = temp_bpf_o;
+		}
+		if (rust_source)
+			ret = build_compile_rust(input, bpf_o, rustc ? rustc : "/usr/bin/rustc",
+						 rust_sysroot);
+		else
+			ret = build_compile(input, bpf_o, vmlinux_h, extra_cflags, NULL);
+		if (ret) {
+			pr_err("compile %s: %d", input, ret);
+			goto out;
 		}
 		src_path = input;	/* anchors relative decoder paths */
 	} else if (name_has_suffix(input, strlen(input), ".o")) {
 		bpf_o = input;		/* decoder paths resolve from the cwd */
 	} else {
-		pr_err("input must be .bpf.c, .bpf.o or .jar");
+		pr_err("input must be .bpf.c, .bpf.rs, .bpf.o or .jar");
 		return 2;
 	}
 
 	ret = build_package_load(bpf_o, src_path, output, name,
 				 NULL, 0, pkey, cert);
 
+out:
 	if (temp_bpf_o) {
 		unlink(temp_bpf_o);
 		xstrfree(temp_bpf_o);

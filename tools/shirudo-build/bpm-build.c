@@ -1243,6 +1243,8 @@ int build_upatch_name(const char *source, char *out, size_t cap)
 	if (name_has_suffix(out, n, ".bpf.c") ||
 	    name_has_suffix(out, n, ".bpf.o"))
 		out[n - 6] = '\0';
+	else if (name_has_suffix(out, n, ".bpf.rs"))
+		out[n - 7] = '\0';
 	else if (name_has_suffix(out, n, ".o"))
 		out[n - 2] = '\0';
 	else if (name_has_suffix(out, n, ".jar"))

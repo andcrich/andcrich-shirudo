@@ -183,8 +183,10 @@ one usually still compiles and passes tests.
 - **No target subprocesses, no daemons.** Target operations in the core
   `shirudo` binary use linked libraries and kernel APIs. Operator commands
   dispatch to the separate `shirudo-build` helper. That helper signs
-  in-process, executes `clang` for BPF compilation and delegates image
-  generation to Bash scripts using standard `veritysetup`. Offline verification
+  in-process, compiles C with `clang` and Rust with `rustc` followed by
+  `llc`, and delegates image generation to Bash scripts using standard
+  `veritysetup`. Both source languages produce BPF objects for the same signed
+  loader path. Offline verification
   authenticates the root in the helper before invoking `veritysetup verify`. Those
   external tools are operator-only dependencies. Target image preflight
   checks the standard verity superblock and root. The kernel verifies config

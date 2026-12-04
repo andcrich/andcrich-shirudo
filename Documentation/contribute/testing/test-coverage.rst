@@ -271,6 +271,10 @@ signed config image.
        that is no jar, a jar without a ``Premain-Class``, ``--java``
        alone, rodata on a Java upatch and a header relabelled BPF are
        refused
+   * - ``t3015-rust-build``
+     - A stub rustc supplies bitcode for naming, object emission, signing
+       and error checks. Set ``TEST_BPF_RUSTC`` and ``TEST_BPF_SYSROOT``
+       to compile and sign the AF_ALG example with a real toolchain.
    * - ``t3101-target-fixtures``
      - Prebuilt fixtures load and unload, foreign and own-keyring
        fixtures are refused, a map fixture exports

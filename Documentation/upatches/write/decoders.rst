@@ -87,8 +87,8 @@ Declare the decoder
           decoder per map.
       * - ``source``
         - The Lua file, at most 63 characters, relative to the directory
-          of the ``.bpf.c`` file, or to the current directory when the
-          input is a ``.bpf.o``. No leading ``/``, no ``.`` or ``..``
+          of the ``.bpf.c`` or ``.bpf.rs`` source, or to the current directory
+          for a prebuilt object. No leading ``/``, no ``.`` or ``..``
           component, no backslash. Not empty, at most 16 MiB.
       * - ``entrypoint``
         - The function to call, at most 31 characters.

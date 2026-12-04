@@ -76,6 +76,7 @@ SHIRUDO_VMLINUX_PATH ?= $(sharedir)/shirudo/vmlinux.h
 SHIRUDO_BACKEND_DIR ?= $(sharedir)/shirudo/backend
 # The clang shirudo-build runs, as it never searches PATH.
 SHIRUDO_CLANG_PATH ?= /usr/bin/clang
+SHIRUDO_LLC_PATH ?= $(or $(wildcard /usr/bin/llc-23),$(dir $(SHIRUDO_CLANG_PATH))llc)
 
 # A warning fails the build, ours and that of the vendored libbpf and
 # the BPF objects alike; WERROR=0 lets a compiler newer than the tree
@@ -149,7 +150,8 @@ CFLAGS_BASE := -O2 $(DEBUG_CFLAGS) -std=gnu11 $(WARNINGS) $(CC_WARNINGS) \
                -DLIBEXEC_DIR='"$(SHIRUDO_LIBEXEC_DIR)"' \
                -DBPF_INCDIR='"$(SHIRUDO_BPF_INCDIR)"' \
                -DVMLINUX_PATH='"$(SHIRUDO_VMLINUX_PATH)"' \
-               -DCLANG_PATH='"$(SHIRUDO_CLANG_PATH)"'
+               -DCLANG_PATH='"$(SHIRUDO_CLANG_PATH)"' \
+               -DLLC_PATH='"$(SHIRUDO_LLC_PATH)"'
 
 # GCC coverage is collected from a build on a clean checkout: the host's
 # counters from the checkout, the target's from the test VMs.

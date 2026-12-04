@@ -13,7 +13,8 @@ Compile and sign a BPF program, or sign a Java agent ``.jar``, into a
 
 Runs on: operator host, without the image gate. Requires: the
 ``shirudo-build`` helper, the signing key and certificate, and for a
-``.bpf.c`` input clang 23 and a ``vmlinux.h``. Changes measured
+``.bpf.c`` input clang 23 and a ``vmlinux.h``. Rust input requires rustc,
+a matching BPF sysroot and LLVM 23. Changes measured
 state: no.
 
 Usage
@@ -25,6 +26,7 @@ Usage
                  [--keys-dir <dir> | --keys-dir=<dir>]
                  [--key <signing-key>] [--cert <certificate>]
                  [--vmlinux <vmlinux-h>] [--extra-cflags <flags>]
+                 [--rustc <path>] [--rust-sysroot <dir>]
                  [--emit-artifacts]
    shirudo build --unload <name> [-o <output> | --output <output>]
                  [--payload-sha256 <digest> [--java]]
@@ -56,9 +58,10 @@ Building a upatch
    ``/var/lib/shirudo/keys``. The key must be a regular file with mode
    0600 and the certificate readable.
 #. It selects the output: ``-o``, else the input path with a trailing
-   ``.c``, ``.o`` or ``.jar`` replaced by ``.upatch``, beside the input
-   (``fix.bpf.c`` becomes ``fix.bpf.upatch``, ``agent.jar``
-   ``agent.upatch``).
+   ``.c``, ``.rs``, ``.o`` or ``.jar`` replaced by ``.upatch``, beside the input.
+   For example, ``foo.bpf.c`` and ``foo.bpf.rs`` each produce
+   ``foo.bpf.upatch``, and ``agent.jar`` produces ``agent.upatch``.
+   A plain ``foo.rs`` input is refused.
 #. For a ``.bpf.c`` input, it finds ``vmlinux.h``: ``--vmlinux``, else
    ``./vmlinux.h``, else ``./vendor/linux/vmlinux.h``, else the installed
    ``vmlinux.h`` (``/usr/share/shirudo/vmlinux.h`` in the operator
@@ -75,11 +78,26 @@ Building a upatch
    ``/usr/lib/llvm-23/bin/clang`` in the Debian package, and ``PATH`` is
    not searched. The object goes to a temporary file in
    ``/tmp``, or with ``--emit-artifacts`` beside the output.
+#. For a Rust crate root ending in ``.bpf.rs``, rustc compiles the source as a
+   2024-edition library for ``bpfel-unknown-none``. The helper asks for
+   optimized LLVM bitcode with debug information, BPF v4, abort on panic
+   and jump tables disabled. It runs LLVM 23's ``llc`` to emit the BPF
+   object. At build time the helper selects ``/usr/bin/llc-23`` if present,
+   otherwise ``llc`` beside the configured clang. Set ``SHIRUDO_LLC_PATH``
+   to override that choice when building the helper. The selected ``llc``
+   must be able to read the bitcode emitted by rustc. Check the
+   ``LLVM version`` line in ``rustc -vV`` (use the compiler named by
+   ``--rustc``) and compare it with ``llc-23 --version``. The tested
+   combination was rustc 1.100.1 with LLVM 23.1.5 and llc 23.1.6.
+   The source can include sibling modules with ``mod``.
+   Use a ``#![no_std]`` crate with a BPF hook section and a license
+   section. For Cargo dependencies, build scripts or a linked C accessor,
+   build the object separately and pass it to this command.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
    a Java agent, see `Building a Java upatch`_. Any other input is
    refused.
 #. It names the upatch: ``--name``, else the input file name without
-   ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``.
+   ``.bpf.c``, ``.bpf.rs``, ``.bpf.o``, ``.o`` or ``.jar``.
 #. It generates the loader for the object, signs it with the key and
    writes the artifact. The detached CMS signature covers the loader
    instructions and the loader's data, which hold the payload and the
@@ -186,12 +204,21 @@ Options
    * - ``--vmlinux``
      - ``<vmlinux-h>``
      - see above
-     - ``vmlinux.h`` of the kernel the upatch is for.
+     - ``vmlinux.h`` of the kernel the upatch is for. Refused for Rust input.
+   * - ``--rustc``
+     - ``<path>``
+     - ``/usr/bin/rustc``
+     - Absolute path to the Rust compiler for a ``.bpf.rs`` input.
+   * - ``--rust-sysroot``
+     - ``<dir>``
+     - rustc's sysroot
+     - Root containing ``lib/rustlib/bpfel-unknown-none/lib/`` with
+       ``core`` and ``compiler_builtins`` for that compiler.
    * - ``--extra-cflags``
      - ``<flags>``, one argument
      - none
      - Further clang flags. They come after the built-in ones, so a
-       ``-mcpu`` among them replaces ``-mcpu=v4``.
+       ``-mcpu`` among them replaces ``-mcpu=v4``. Refused for Rust input.
    * - ``--emit-artifacts``
      - none
      - off
@@ -229,14 +256,19 @@ Exit status
    * - 1
      - The key or certificate is unusable, ``vmlinux.h`` or clang is
        missing, compilation failed, a ``.jar`` input is no zip archive,
-       or packaging and signing failed.
+       or packaging and signing failed. For Rust input this includes a
+       missing rustc or llc, a rustc compilation error, or an llc error
+       reading the bitcode or generating the object.
    * - 2
      - A usage error: an unknown option or one given twice, a value
        missing or empty, a second input, an input that is not
-       ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``, no input, an input
+       ``.bpf.c``, ``.bpf.rs``, ``.bpf.o``, ``.o`` or ``.jar``, no input, an input
        together with ``--unload``, ``--java`` without ``--unload`` and
        ``--payload-sha256``, or a ``--payload-sha256`` that is not 64
-       hexadecimal characters. Also a usage error of ``image sign-root`` or ``upatch
+       hexadecimal characters. Rust option errors include ``--rustc`` or
+       ``--rust-sysroot`` without a ``.bpf.rs`` input, a relative
+       ``--rustc`` path, or ``--vmlinux`` or ``--extra-cflags`` with a
+       ``.bpf.rs`` input. Also a usage error of ``image sign-root`` or ``upatch
        rewrite-rodata``.
    * - 127
      - ``shirudo`` cannot execute the helper.
@@ -247,6 +279,9 @@ Files and environment
 - Reads the key and certificate, ``vmlinux.h``, and for ``--unload``
   without a digest ``/var/lib/shirudo/upatches/<name>.upatch``
 - Writes the output, and ``/tmp/shirudo-build-*.bpf.o`` while it compiles
+- For Rust input, rustc writes bitcode to ``/tmp/shirudo-build-*.bc``.
+  The helper removes it after compilation succeeds or fails, including
+  when ``--emit-artifacts`` keeps the object.
 - ``SHIRUDO_KEYS_DIR``: the default keys directory
 - ``SHIRUDO_BUILD``: the helper ``shirudo`` executes
 

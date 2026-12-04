@@ -186,6 +186,11 @@ shirudo build --unload <name> --keys-dir <keys> -o <name>.unload.upatch \
   or the installed one, unless `--vmlinux` names it. Run it from the
   checkout, or link `vendor/` and `bpf/` into the package directory as
   the publishing guide does.
+- For a `#![no_std]` Rust crate root, run `shirudo build <name>.bpf.rs`.
+  Use `--rustc <absolute-path>` to select a compiler and
+  `--rust-sysroot <dir>` for its matching `bpfel-unknown-none` core.
+  For Cargo dependencies or Clang CO-RE accessors, compile and link the
+  object first and pass the `.bpf.o` to the same command.
 - A Java agent `.jar` signs the same way, `shirudo build <agent>.jar`,
   with no compiler, and its directive takes `--java` beside
   `--payload-sha256`; in a Beefile it is `type = "java"`.

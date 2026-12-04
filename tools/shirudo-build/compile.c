@@ -2,8 +2,9 @@
 /*
  * Copyright (c) 2026 Authors of shirudo
  *
- * Operator-side execv of clang -target bpf for .bpf.c -> .bpf.o.
- * The clang path is hardcoded at build time; PATH is never consulted.
+ * Operator-side BPF compilation. The helper build sets the clang and llc
+ * paths. At invocation, --rustc can override /usr/bin/rustc with an
+ * absolute path.
  */
 
 #include <errno.h>
@@ -31,6 +32,37 @@
 #endif
 
 #define BUILD_MAX_ARGS	64
+
+static int run_compiler(const char *path, const char *const *argv)
+{
+	int status;
+	pid_t pid;
+
+	pid = fork();
+	if (pid < 0) {
+		int err = errno;
+
+		pr_err("fork: %s", strerror(err));
+		return -err;
+	}
+	if (!pid) {
+		execv(path, (char *const *)argv);
+		fprintf(stderr, "exec %s: %s\n", path, strerror(errno));
+		_exit(127);
+	}
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR)
+			return -errno;
+	}
+	if (WIFEXITED(status) && !WEXITSTATUS(status))
+		return 0;
+	if (WIFSIGNALED(status)) {
+		pr_err("%s killed by signal %d", path, WTERMSIG(status));
+		return -EINTR;
+	}
+	pr_err("%s exited with status %d", path, WEXITSTATUS(status));
+	return -EIO;
+}
 
 static int push(const char **argv, int *n, const char *arg)
 {
@@ -76,9 +108,7 @@ int build_compile(const char *source, const char *output,
 	char vmlinux_dir[1024];
 	char *cf_copy = NULL;
 	int ret = 0;
-	int status;
 	int n = 0;
-	pid_t pid;
 
 	if (access(CLANG_PATH, X_OK) != 0) {
 		pr_err("clang not at hardcoded path %s: %s",
@@ -175,40 +205,64 @@ int build_compile(const char *source, const char *output,
 	}
 	argv[n] = NULL;
 
-	pid = fork();
-	if (pid < 0) {
-		ret = -errno;
-		pr_err("fork: %s", strerror(errno));
-		goto out;
-	}
-	if (pid == 0) {
-		execv(CLANG_PATH, (char *const *)argv);
-		fprintf(stderr, "exec %s: %s\n",
-			CLANG_PATH, strerror(errno));
-		_exit(127);
-	}
-	while (waitpid(pid, &status, 0) < 0) {
-		if (errno != EINTR) {
-			ret = -errno;
-			goto out;
-		}
-	}
-	if (WIFEXITED(status)) {
-		int es = WEXITSTATUS(status);
-
-		if (es == 0) {
-			ret = 0;
-		} else {
-			pr_err("clang exited with status %d", es);
-			ret = -EIO;
-		}
-	} else if (WIFSIGNALED(status)) {
-		pr_err("clang killed by signal %d", WTERMSIG(status));
-		ret = -EINTR;
-	} else {
-		ret = -EIO;
-	}
-out:
+	ret = run_compiler(CLANG_PATH, argv);
 	xstrfree(cf_copy);
+	return ret;
+}
+
+static int compiler_executable(const char *name, const char *path)
+{
+	int err;
+
+	if (!access(path, X_OK))
+		return 0;
+	err = errno;
+	pr_err("cannot execute %s at %s: %s", name, path, strerror(err));
+	return -err;
+}
+
+int build_compile_rust(const char *source, const char *output,
+		       const char *rustc, const char *sysroot)
+{
+	char bitcode[] = "/tmp/shirudo-build-XXXXXX.bc";
+	const char *rust_args[BUILD_MAX_ARGS] = {
+		rustc, "--edition=2024", "--crate-type=lib",
+		"--crate-name", "shirudo_upatch", "--target", "bpfel-unknown-none",
+		"-Ctarget-cpu=v4", "-Cjump-tables=no", "-Copt-level=2",
+		"-Cdebuginfo=2", "-Cpanic=abort", "--emit=llvm-bc", "-o", bitcode,
+	};
+	const char *const llc_args[] = {
+		LLC_PATH, "-march=bpfel", "-mcpu=v4", "-O=2", "-filetype=obj",
+		"-o", output, bitcode, NULL,
+	};
+	size_t n = 0;
+	int fd, ret;
+
+	ret = compiler_executable("rustc", rustc);
+	if (ret)
+		return ret;
+	ret = compiler_executable("llc", LLC_PATH);
+	if (ret)
+		return ret;
+	fd = mkstemps(bitcode, 3);
+	if (fd < 0) {
+		ret = -errno;
+		pr_err("cannot create temporary Rust bitcode %s: %s", bitcode,
+		       strerror(-ret));
+		return ret;
+	}
+	close(fd);
+	while (rust_args[n])
+		n++;
+	if (sysroot) {
+		rust_args[n++] = "--sysroot";
+		rust_args[n++] = sysroot;
+	}
+	rust_args[n++] = "--";
+	rust_args[n] = source;
+	ret = run_compiler(rustc, rust_args);
+	if (!ret)
+		ret = run_compiler(LLC_PATH, llc_args);
+	unlink(bitcode);
 	return ret;
 }
