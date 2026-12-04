@@ -212,6 +212,107 @@ The test VM's kernel configuration has no kprobes, so the kprobe fixture
 fails there with ``attach_target_missing``, which shows what that
 category looks like.
 
+Test the Rust BPF examples
+--------------------------
+
+The Rust fixtures in :src:`testing/fixtures/` and upatches in
+:src:`upatches/` use Rust
+``nightly-2026-09-17`` with ``rust-src``, clang 23 and LLVM 23. On the
+operator, build the objects and sign them with the test VM's key. Set
+``KEYS`` to an absolute path. Sign from the output directory so the
+user-namespace counter can find its Lua decoder. The Makefile prefers
+LLVM tools with the ``-23`` suffix and otherwise uses the unversioned
+names. Set ``CLANG``, ``LLVM_LINK``, ``OPT`` or ``LLC`` to select an
+LLVM 23 executable explicitly:
+
+.. code-block:: sh
+
+   make -C testing rust-upatches
+   (
+       set -e
+       cd build/rust-bpf
+       for name in af-alg rust-noatime rust-userns-unshare-counter rust-fentry-fexit; do
+           shirudo build "$name.bpf.o" --keys-dir "$KEYS" -o "$name.upatch"
+           digest=$(shirudo upatch info --json "$name.upatch" | jq -er .payload_sha256)
+           shirudo build --unload "$name" --payload-sha256 "$digest" --keys-dir "$KEYS"
+       done
+   )
+
+To test a toolchain that supplies its own ``bpfel-unknown-none`` core
+library, select its Cargo and rustc and clear ``BUILD_STD``:
+
+.. code-block:: sh
+
+   make -C testing rust-upatches CARGO="$DIST_CARGO" RUSTC="$DIST_RUSTC" BUILD_STD=
+
+Set ``DIST_CARGO`` and ``DIST_RUSTC`` to the corresponding executable
+paths. Sign the objects from ``build/rust-bpf-sysroot/`` for this run.
+
+Stable rustc can use a prebuilt BPF core from the same toolchain.
+To build core from source, follow the `Rust BPF target guide
+<https://doc.rust-lang.org/rustc/platform-support/bpf-unknown-none.html#building-rust-programs>`_.
+Cargo's `build-std
+<https://doc.rust-lang.org/cargo/reference/unstable.html#build-std>`_
+requires nightly Cargo, nightly rustc and the matching Rust sources.
+Install the pinned toolchain on the operator if needed:
+
+.. code-block:: sh
+
+   rustup toolchain install nightly-2026-09-17 --profile minimal --component rust-src
+
+From the checkout root, use the fixture manifest to build ``core`` and
+``compiler_builtins`` in a fresh directory. Copy both libraries into
+the layout rustc expects under ``--sysroot``:
+
+.. code-block:: sh
+
+   mkdir -p build
+   prep=$(mktemp -d "$PWD/build/rust-sysroot.XXXXXXXX")
+   BPF_SYSROOT="$prep/sysroot"
+   target=bpfel-unknown-none
+   lib="$BPF_SYSROOT/lib/rustlib/$target/lib"
+   mkdir -p "$lib"
+   RUSTFLAGS='-C target-cpu=v4 -C jump-tables=no' \
+       cargo +nightly-2026-09-17 build --manifest-path testing/Cargo.toml --lib --locked \
+       --release --target "$target" --target-dir "$prep/target" -Z build-std=core
+   deps="$prep/target/$target/release/build"
+   for ext in rlib rmeta; do
+       cp "$deps"/core/*/out/libcore-*."$ext" \
+           "$deps"/compiler_builtins/*/out/libcompiler_builtins-*."$ext" "$lib/"
+   done
+
+The file-open example uses Clang to emit the relocation for ``file.f_flags``.
+
+The AF_ALG example can also go straight from Rust source to a signed
+upatch. With the prepared sysroot and its matching rustup toolchain:
+
+.. code-block:: sh
+
+   shirudo build upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs --name af-alg \
+       --rustc "$(rustup which --toolchain nightly-2026-09-17 rustc)" \
+       --rust-sysroot "$BPF_SYSROOT" --keys-dir "$KEYS" -o af-alg.upatch
+   digest=$(shirudo upatch info --json af-alg.upatch | jq -er .payload_sha256)
+   shirudo build --unload af-alg --payload-sha256 "$digest" --keys-dir "$KEYS"
+
+On the disposable target, run ``python3 testing/helper/check_socket_file.py
+baseline`` from the mounted checkout. Load ``af-alg.upatch`` as above and
+repeat the check with ``af-alg``. An AF_ALG socket must fail with EPERM
+and an AF_UNIX socket must open. Load ``rust-noatime.upatch`` and repeat
+with ``both``. Opening the caller's file with O_NOATIME must now fail with
+EPERM and an ordinary read-only open must succeed. The file hook reads
+``file.f_flags`` through a C accessor that supplies the CO-RE relocation.
+From the directory containing each directive, run
+``shirudo-runtime upatch unload rust-noatime.unload.upatch`` and
+``shirudo-runtime upatch unload af-alg.unload.upatch``, then repeat the
+baseline check.
+
+Test each tracing upatch separately with
+``python3 testing/helper/check_tracing.py <name> --shirudo shirudo-runtime --unloaded``
+before load and after unload, and omit ``--unloaded`` while attached. The
+``rust-userns-unshare-counter`` test checks the per-CPU sum and its Lua
+metric. The ``rust-fentry-fexit`` test checks the paired file allocation
+hooks, including a successful call and an error return.
+
 Next steps
 ----------
 

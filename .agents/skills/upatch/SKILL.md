@@ -1,6 +1,6 @@
 ---
 name: upatch
-description: Writes, builds, signs, inspects and packages a shirudo upatch. Covers the BPF C program written for the target kernels' preemption model and at a low cost on machines large and small, `shirudo build` for a .upatch and its unload directive, the Beefile and `shirudo bpm build` for a .bee package, `bpm info` to inspect one, `bpm push` and `bpm tree append` to publish, `bpm tree show` to read a publication back, and loading it on a test target. Use when asked to create, change or ship a upatch or a bpm package, or to reproduce a failed upatch build or load.
+description: Writes, builds, signs, inspects and packages a shirudo upatch. Covers BPF programs written in C or Rust for the target kernels' preemption model and at a low cost on machines large and small, `shirudo build` for a .upatch and its unload directive, the Beefile and `shirudo bpm build` for a .bee package, `bpm info` to inspect one, `bpm push` and `bpm tree append` to publish, `bpm tree show` to read a publication back, and loading it on a test target. Use when asked to create, change or ship a upatch or a bpm package, or to reproduce a failed upatch build or load.
 ---
 
 # upatch
@@ -15,9 +15,15 @@ walk through every command below.
 
 ## Write the program
 
-- Plain C against `vmlinux.h` with CO-RE: never a hard-coded struct
-  offset, which signs fine and is refused by the verifier on another
-  kernel (`verifier_rejected`).
+- Write a `.bpf.c` source or a `#![no_std]` Rust crate root ending in
+  `.bpf.rs`. The two `cve-2026-31431-af-alg-block` sources under
+  `upatches/kernel-cve/` show the hook entry and license section in
+  each language.
+- Use CO-RE relocations for kernel field access. In C, compile against
+  `vmlinux.h`. The Rust example `testing/fixtures/noatime.bpf.rs` calls
+  the accessor in `testing/fixtures/noatime-shim.bpf.c` so clang emits
+  the relocation for `file.f_flags`. BTF describes the types. The
+  relocation identifies the instruction whose offset the loader adjusts.
 - Attach only with the kinds `write/attach-kinds.rst` lists. `fentry`
   and `fexit` observe a function with typed arguments, `fexit` with the
   arguments as passed and the result
@@ -26,7 +32,7 @@ walk through every command below.
   the kernel can skip a run of an `fmod_ret` program, and the call then
   goes through (`write/pitfalls.rst`). `fmod_ret` is for the functions
   no hook covers, as the section below says.
-- `char _license[] SEC("license") = "Dual BSD/GPL";`, and
+- Emit `Dual BSD/GPL` in the object's `license` section. Put
   `SPDX-License-Identifier: GPL-2.0 OR BSD-2-Clause` on every file the
   object compiles and on each Lua decoder.
 - Keep accumulated records in one `BPF_MAP_TYPE_ARENA` map with a
@@ -34,7 +40,7 @@ walk through every command below.
   `upatches/kernel-obs/obs_table.h` is the template.
 - Where runs share state across CPUs or interleave on one, follow the
   `bpf-concurrency` skill, for the kernels below.
-- `shirudo build` compiles with `-mcpu=v4 -fno-jump-tables` itself, so
+- `shirudo build` selects BPF v4 and disables jump tables for C and Rust, so
   the whole v4 instruction set is there: write load-acquire,
   store-release, sign extension and signed division directly.
 

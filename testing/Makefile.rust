@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Authors of shirudo
+
+RUST_NIGHTLY ?= nightly-2026-09-17
+CARGO ?= cargo +$(RUST_NIGHTLY)
+BUILD_STD ?= -Z build-std=core
+VMLINUX_H ?= ../upatches/kernel-cve/vmlinux.h
+OUT ?= ../build/rust-bpf$(if $(strip $(BUILD_STD)),,-sysroot)
+
+# Prefer versioned tools on hosts with several LLVM releases installed.
+llvm_tool = $(if $(shell command -v $(1)-23 2>/dev/null),$(1)-23,$(1))
+CLANG ?= $(or $(SHIRUDO_CLANG_PATH),$(call llvm_tool,clang))
+LLVM_LINK ?= $(call llvm_tool,llvm-link)
+OPT ?= $(call llvm_tool,opt)
+LLC ?= $(or $(SHIRUDO_LLC_PATH),$(call llvm_tool,llc))
+
+build := $(abspath $(OUT))
+bpf_helpers := ../vendor/libbpf/bpf/bpf_helpers.h ../vendor/libbpf/bpf/bpf_helper_defs.h
+userns_decoder := ../upatches/kernel-obs/decoders/userns_unshare.lua
+linked_examples := rust-noatime rust-userns-unshare-counter rust-fentry-fexit
+# Ordinary Make recipes do not inherit jobserver descriptors.
+cargo_bpf := MAKEFLAGS= CARGO_TARGET_DIR="$(build)/cargo" $(CARGO) rustc \
+	--locked --offline --release --target bpfel-unknown-none $(BUILD_STD)
+rust_bpf_flags := -C target-cpu=v4 -C jump-tables=no -C debuginfo=2
+
+.PHONY: all
+all: $(build)/af-alg.bpf.o $(addprefix $(build)/,$(addsuffix .bpf.o,$(linked_examples)))
+
+$(build):
+	mkdir -p "$@"
+
+vpath %.bpf.rs fixtures ../upatches/kernel-obs
+vpath %-shim.bpf.c fixtures ../upatches/kernel-obs
+af_alg := ../upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs
+
+$(build)/af-alg.bc: $(af_alg) Cargo.lock Cargo.toml | $(build)
+	$(cargo_bpf) --lib -- $(rust_bpf_flags) --emit=llvm-bc="$@"
+
+$(build)/noatime.bc $(build)/userns-unshare-counter.bc $(build)/fentry-fexit.bc: \
+$(build)/%.bc: %.bpf.rs Cargo.lock Cargo.toml $(af_alg) | $(build)
+	$(cargo_bpf) --example "$*" -- $(rust_bpf_flags) --emit=llvm-bc="$@"
+
+$(build)/%-shim.bc: %-shim.bpf.c $(VMLINUX_H) $(bpf_helpers) | $(build)
+	"$(CLANG)" -target bpfel -mcpu=v4 -fno-jump-tables -O2 -g -Wall -Wextra -Werror \
+		-Wno-missing-declarations -I"$(dir $(VMLINUX_H))" -I../vendor/libbpf \
+		-I../bpf/lib -emit-llvm -c "$<" -o "$@"
+
+$(build)/userns-unshare-counter-shim.bc: ../bpf/lib/decoder.h
+
+$(addprefix $(build)/,$(addsuffix .linked.bc,$(linked_examples))): \
+$(build)/rust-%.linked.bc: $(build)/%.bc $(build)/%-shim.bc
+
+$(addprefix $(build)/,$(addsuffix .linked.bc,$(linked_examples))):
+	"$(LLVM_LINK)" --internalize $^ -o "$@"
+
+$(addprefix $(build)/,$(addsuffix .bc,$(linked_examples))): $(build)/%.bc: $(build)/%.linked.bc
+	"$(OPT)" -passes='default<O2>' "$<" -o "$@"
+
+$(build)/af-alg.bpf.o $(addprefix $(build)/,$(addsuffix .bpf.o,$(linked_examples))): \
+$(build)/%.bpf.o: $(build)/%.bc
+	"$(LLC)" -march=bpfel -mcpu=v4 -O=2 -filetype=obj "$<" -o "$@"
+
+$(build)/rust-userns-unshare-counter.bpf.o: | $(build)/decoders/userns_unshare.lua
+
+$(build)/decoders/userns_unshare.lua: $(userns_decoder)
+	mkdir -p "$(@D)"
+	cp "$<" "$@"

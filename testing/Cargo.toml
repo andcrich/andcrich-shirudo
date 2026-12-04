@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Authors of shirudo
+
+[package]
+name = "shirudo-upatch-fixtures"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../upatches/kernel-cve/sources/cve-2026-31431-crypto-algif-aead-copy-fail/mitigation/cve-2026-31431-af-alg-block.bpf.rs"
+
+[[example]]
+name = "noatime"
+path = "fixtures/noatime.bpf.rs"
+crate-type = ["rlib"]
+
+[[example]]
+name = "userns-unshare-counter"
+path = "../upatches/kernel-obs/userns-unshare-counter.bpf.rs"
+crate-type = ["rlib"]
+
+[[example]]
+name = "fentry-fexit"
+path = "fixtures/fentry-fexit.bpf.rs"
+crate-type = ["rlib"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1

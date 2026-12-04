@@ -32,6 +32,10 @@ test-vm-arch = $(shell TEST_VM_ARCH='$(TEST_VM_ARCH)'; \
 	fuzz afl bundle test-vm-bundle require-vm-kernel vm vm-console vm-ssh vm-enroll vm-sbom vm-stop vm-clean \
 	vm-operator-end2end
 
+.PHONY: rust-upatches
+rust-upatches:
+	+$(Q)$(MAKE) -f Makefile.rust
+
 PACKAGE_FORMAT ?= $(call test-vm-arch,TEST_VM_HOST_PKG_FORMAT)
 
 TEST_VM_MODE ?= verity
@@ -467,6 +471,7 @@ help:
 	  '  make -C testing vm, vm-console, vm-ssh, vm-enroll, vm-sbom, vm-stop, or vm-clean' \
 	  '  VM_KERNEL=bpf-next (default) selects the pinned CI kernel artifact,' \
 	  '  fetched when artifacts/bpf-next-kernel-debs has none' \
+	  '  make -C testing rust-upatches (build the Rust examples)' \
 	  '  make -C testing bundle or test-helpers' \
 	  '  make -C testing stack-up, oci, telemetry, xtop or stack-down' \
 	  '  make -C testing clean'
