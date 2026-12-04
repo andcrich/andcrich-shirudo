@@ -54,8 +54,8 @@ test_expect_success 'the reproducer is blocked while the mitigation is loaded' '
 	[ "$(python3 "$REPRO" 2>/dev/null </dev/null)" = BLOCKED ]
 '
 
-test_expect_success 'a socket of another family is still created' '
-	python3 -c "import socket; socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()"
+test_expect_success 'only AF_ALG socket creation is refused' '
+	python3 helper/check_socket_file.py af-alg
 '
 
 test_expect_success 'the unload lets the reproducer reach the path again' '

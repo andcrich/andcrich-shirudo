@@ -33,56 +33,8 @@ test_expect_success 'both links are pinned, and the load names each kind' '
 	grep -q "program 1 (fexit) pinned at $DIR/link_1" "$WORK/load.log"
 '
 
-test_expect_success 'get reports both kinds and the function' '
-	"$SHIRUDO_BIN" upatch get "$NAME" --json >"$WORK/get.json" &&
-	python3 - "$WORK/get.json" <<'PY'
-import json
-import sys
-upatch = json.load(open(sys.argv[1], encoding="utf-8"))["upatch"]
-assert sorted(p["location"] for p in upatch["programs"]) == \
-    ["fentry/vfs_fallocate", "fexit/vfs_fallocate"], upatch
-PY
-'
-
-# The fixture watches the length 1234567 alone. A range whose end does not
-# fit a file offset fails in vfs_fallocate() itself, on every file system,
-# with EFBIG.
-test_expect_success 'a call that succeeds and a call that fails run through' '
-	python3 - "$WORK/file" >"$WORK/inode" <<'PY'
-import errno
-import os
-import sys
-fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
-os.posix_fallocate(fd, 0, 1234567)
-os.posix_fallocate(fd, 0, 4096)
-try:
-    os.posix_fallocate(fd, 2 ** 63 - 1234567, 1234567)
-except OSError as e:
-    assert e.errno == errno.EFBIG, e
-else:
-    raise AssertionError("a range past the largest offset was allocated")
-print(os.fstat(fd).st_ino)
-PY
-'
-
-test_expect_success 'each program saw both calls, with the arguments and the result' '
-	"$SHIRUDO_BIN" upatch get "$NAME" --json >"$WORK/get.json" &&
-	python3 - "$WORK/get.json" "$(cat "$WORK/inode")" <<'PY'
-import errno
-import json
-import sys
-doc = json.load(open(sys.argv[1], encoding="utf-8"))
-maps = doc["upatch"]["maps"]
-seen = next(map_data for map_data in maps if map_data["name"] == "seen")
-values = {int(entry["key"]): int(str(entry["value"]), 0)
-          for entry in seen["entries"]}
-entry_calls, entry_inode, exit_ok, exit_failed, exit_errno, exit_offset = \
-    (values[slot] for slot in range(6))
-assert entry_calls == 2 and entry_inode == int(sys.argv[2]), values
-assert exit_ok == 1 and exit_failed == 1, values
-assert exit_errno == errno.EFBIG, values
-assert exit_offset == 2 ** 63 - 1234567, values
-PY
+test_expect_success 'both programs report the function, arguments and results' '
+	python3 helper/check_tracing.py "$NAME" --shirudo "$SHIRUDO_BIN"
 '
 
 test_expect_success 'unload removes the links' '
