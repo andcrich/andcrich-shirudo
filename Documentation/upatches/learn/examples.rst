@@ -255,6 +255,9 @@ costs and what it does not cover: it removes key exchanges and adds
 none, leaves certificates as they are, needs a restart of the servers
 after its first load, and no longer applies to a server restarted onto
 a binary or a libssl that a package upgrade replaced.
+``t9115-tls-pqc-kex`` builds the package against a node's ``libssl``
+with a Beefile that adds a tree entry, and takes it through a tree to
+the node and back (:ref:`testing-tls`).
 
 Related
 -------

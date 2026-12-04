@@ -1,0 +1,21 @@
+[package]
+name = "tls-pqc-kex"
+description = "The tls-pqc-kex upatch with the server of the end-to-end test"
+license = "GPL-2.0 OR BSD-2-Clause"
+authors = ["Authors of shirudo"]
+
+[[upatches]]
+source = "tls-pqc-kex.bpf.c"
+
+# A copy of openssl that serves as s_server, under the bit of nginx,
+# which the decoder of the counters names.
+[[upatches.policy]]
+id = "nginx"
+bit = 0x4
+paths = ["/tmp/shirudo-tls-pqc-kex/server"]
+
+[upatches.tree]
+id = "tls-pqc-kex"
+
+[upatches.tree.selector]
+architecture = ["x86_64"]

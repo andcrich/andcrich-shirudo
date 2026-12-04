@@ -12,8 +12,9 @@
 # and node B then take their place, on a registry that holds no tree, and
 # t9111 runs against them. On x86-64, which the java-base64 shield
 # selects, a third fresh edge node takes theirs, the registry empty again,
-# and t9113 runs against it. A last fresh edge node and an empty registry
-# are for t9114.
+# and t9113 runs against it. A fourth fresh edge node and an empty
+# registry are for t9114, and on x86-64, which tls-pqc-kex is written
+# for, a last one for t9115.
 
 set -eu
 
@@ -421,5 +422,12 @@ lone_node -4 fourth
 host_test t9114-app-sandbox
 node_down edge ""
 node_clean edge
+
+if [ "$(uname -m)" = x86_64 ]; then
+	lone_node -5 fifth
+	host_test t9115-tls-pqc-kex
+	node_down edge ""
+	node_clean edge
+fi
 
 say "ok"

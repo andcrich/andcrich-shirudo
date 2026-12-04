@@ -13,13 +13,13 @@
       text opacity=1, rounded corners=3bp},
     bar/.style={box, rounded corners=3bp},
     phase/.style={draw=fig-grid, thin, dash pattern=on 3bp off 2.25bp}]
-  \useasboundingbox (0,0) rectangle (1016,372);
+  \useasboundingbox (0,0) rectangle (1104,372);
 
   % Phase boundaries; lanes start at y = 34 and are 42 high.
   \foreach \x in {218, 314, 398, 476, 572, 666, 754, 842,
-      930}
+      930, 1018}
     \draw[phase] (\x,8) -- (\x,370);
-  \draw[axis] (118,30) -- (1014,30);
+  \draw[axis] (118,30) -- (1102,30);
 
   % host
   \draw[run] (121,37) rectangle (166,73);
@@ -29,12 +29,14 @@
   \draw[run] (757,37) rectangle (839,73);
   \draw[run] (845,37) rectangle (927,73);
   \draw[run] (933,37) rectangle (1011,73);
+  \draw[run] (1021,37) rectangle (1099,73);
   % containers
   \draw[bar] (172,79) rectangle (663,115);
   \draw[bar] (669,79) rectangle (751,115);
   \draw[bar] (757,79) rectangle (839,115);
   \draw[bar] (845,79) rectangle (927,115);
   \draw[bar] (933,79) rectangle (1011,115);
+  \draw[bar] (1021,79) rectangle (1099,115);
   % operator VM
   \draw[bar] (221,121) rectangle (473,157);
   % node A
@@ -45,13 +47,14 @@
   \draw[bar] (479,247) rectangle (663,283);
   % second pair
   \draw[bar] (669,289) rectangle (839,325);
-  % third and fourth edge nodes
+  % third, fourth and fifth edge nodes
   \draw[bar] (845,331) rectangle (927,367);
   \draw[bar] (933,331) rectangle (1011,367);
+  \draw[bar] (1021,331) rectangle (1099,367);
 
   \begin{scope}[every node/.append style={anchor=base}]
     \foreach \x/\n in {168/1, 266/2, 356/3, 437/4, 524/5, 619/6,
-        710/7, 798/8, 886/9, 972/10}
+        710/7, 798/8, 886/9, 972/10, 1060/11}
       \node[font=\figbody\bfseries, color=fig-muted] at (\x,22) {\n};
 
     \foreach \y/\t in {61/host, 103/containers, 145/operator VM,
@@ -69,8 +72,9 @@
       \node at (619,66.5) {t9112};
       \node at (798,59.5) {t9111};
       \node at (886,59.5) {t9113};
-      \node at (972,52) {t9114,};
-      \node at (972,66.5) {teardown};
+      \node at (972,59.5) {t9114};
+      \node at (1060,52) {t9115,};
+      \node at (1060,66.5) {teardown};
 
       \node at (417.5,101.5) {registry, two collectors, two ClickHouse
         servers};
@@ -80,6 +84,8 @@
       \node at (886,108.5) {empty again};
       \node at (972,94) {registry};
       \node at (972,108.5) {empty again};
+      \node at (1060,94) {registry};
+      \node at (1060,108.5) {empty again};
 
       \node at (266,136) {operator.sh};
       \node at (266,150.5) {publishes};
@@ -102,6 +108,8 @@
       \node at (886,346) {third,};
       \node at (886,360.5) {on x86-64};
       \node at (972,353.5) {fourth};
+      \node at (1060,346) {fifth,};
+      \node at (1060,360.5) {on x86-64};
     \end{scope}
   \end{scope}
 \end{tikzpicture}

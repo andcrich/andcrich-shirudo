@@ -328,11 +328,11 @@ is the second of the kind: it checks that ``init`` refuses a boot config
 that vouches for a signer whose key is not ML-DSA-87, and runs in a
 separate VM that the ``image`` family boots with such a config.
 
-``t9109`` to ``t9114`` carry target numbers but run on the host:
+``t9109`` to ``t9115`` carry target numbers but run on the host:
 :src:`testing/end2end/host.sh` runs them after node A's suite, ``t9109``,
-``t9110``, ``t9112``, ``t9111``, ``t9113`` and then ``t9114``, against
-other nodes (see :ref:`testing-two-nodes`), and node A's runner leaves
-them out.
+``t9110``, ``t9112``, ``t9111``, ``t9113``, ``t9114`` and then
+``t9115``, against other nodes (see :ref:`testing-two-nodes`), and node
+A's runner leaves them out.
 
 Run the tests
 -------------
@@ -1061,7 +1061,7 @@ by digest, and the registry and collectors use a throwaway CA. Figure 1
 shows the run in order.
 
 .. figure:: /images/contribute-end2end-run.svg
-   :alt: Ten phases in order, one lane each for the host, the
+   :alt: Eleven phases in order, one lane each for the host, the
          containers, the operator VM, node A, node B, the fresh edge node,
          the second pair and the lone nodes. 1: t9001 on the host, then the containers
          start. 2: the operator VM publishes, the host loads the example
@@ -1072,8 +1072,9 @@ shows the run in order.
          second pair boots. 8: t9111 on the host. 9, on x86-64 only: the
          registry starts again empty, a third fresh edge node boots and
          t9113 runs on the host. 10: the registry starts again empty, a
-         fourth fresh edge node boots and t9114 runs on the host, then
-         teardown.
+         fourth fresh edge node boots and t9114 runs on the host. 11, on
+         x86-64 only: the registry starts again empty, a fifth fresh edge
+         node boots and t9115 runs on the host, then teardown.
 
    Figure 1. The end-to-end run in order, not to scale. Tinted bars run
    tests.
@@ -1116,7 +1117,10 @@ shows the run in order.
    (:ref:`testing-shield`).
 #. The registry starts again without a volume and a fourth fresh edge
    node boots alone; ``t9114`` runs on the host against it
-   (:ref:`testing-sandbox`). Then the nodes and the containers stop.
+   (:ref:`testing-sandbox`).
+#. On x86-64, the registry starts again without a volume and a fifth
+   fresh edge node boots alone; ``t9115`` runs on the host against it
+   (:ref:`testing-tls`). Then the nodes and the containers stop.
 
 The operator VM boots from the runtime image with clang 23 and the build
 dependencies of the operator package added, which the runner prepares
@@ -1131,7 +1135,7 @@ from the files git sees in the checkout and installs it. The operator VM
 and node A name the registry ``registry.test``, at QEMU's address for
 the host, so the tree names it as node A reaches it. The host's own
 build and the operator key it keeps still play the operator for the
-keepalive backend's example tree and for ``t9109`` to ``t9114``, which
+keepalive backend's example tree and for ``t9109`` to ``t9115``, which
 run on the host.
 
 To check the collector, :src:`testing/end2end/check-otlp.py` relies on
@@ -1176,10 +1180,10 @@ operator key and loads it with the backend's tree ingest job, which runs
 ``bpm tree show``. In the guest, ``t9107`` sends the example keepalives
 with their recorded quotes through that collector and queries
 ClickHouse, both through QEMU's address for the host. After node A,
-``host.sh`` runs ``t9109`` to ``t9114`` against the same backend, see
+``host.sh`` runs ``t9109`` to ``t9115`` against the same backend, see
 :ref:`testing-pipeline`, :ref:`testing-history`,
-:ref:`testing-activation`, :ref:`testing-walk`, :ref:`testing-shield`
-and :ref:`testing-sandbox`. ``host.sh`` writes
+:ref:`testing-activation`, :ref:`testing-walk`, :ref:`testing-shield`,
+:ref:`testing-sandbox` and :ref:`testing-tls`. ``host.sh`` writes
 the example tree's digest to ``build/test-vm/end2end/backend-tree.digest``
 when it publishes the tree, and removes it when the backend's tree
 ingest job does not load the tree and when ``host.sh`` stops. Without
@@ -1486,7 +1490,7 @@ holds the three segments, ``tree_ops`` the five operations and
 ``node_ops`` each node from seq 1, with no contradiction marked, and
 both nodes are ``healthy`` with ``4 chain: pass``, ``5 head: pass, seq 5
 of 5`` and ``6 set: pass``. :src:`testing/end2end/pipeline-lib.sh` holds
-what ``t9109`` to ``t9114`` do to the nodes, the registry and
+what ``t9109`` to ``t9115`` do to the nodes, the registry and
 ClickHouse.
 
 .. _testing-shield:
@@ -1547,9 +1551,9 @@ An application sandboxed and released
 
 ``t9114`` takes the ``app-sandbox`` upatch of :src:`upatches/app-sandbox/`
 through the whole pipeline, from its sources to a node that enforces it
-and back. ``host.sh`` runs it last, on every architecture, against a
-fourth fresh edge node, a registry that holds no tree, and the same
-backend. Its output is ``build/test-vm/end2end/t9114.log``. The package
+and back. ``host.sh`` runs it after ``t9113``, on every architecture,
+against a fourth fresh edge node, a registry that holds no tree, and the
+same backend. Its output is ``build/test-vm/end2end/t9114.log``. The package
 it publishes is the shipped one with ``probe.Beefile`` as its Beefile
 and the rules of :src:`testing/fixtures/app-sandbox/`, whose one
 sandbox, ``probe``,
@@ -1598,6 +1602,60 @@ and prints which of them the kernel denied. The test:
 #. sends a keepalive and checks ``seq 2 of 2`` and ``0 loaded``.
 
 Like ``t9113``, it does not check that the node is ``healthy``.
+
+.. _testing-tls:
+
+A TLS server held to ML-KEM and released
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``t9115`` takes the ``tls-pqc-kex`` upatch of :src:`upatches/tls-pqc-kex/`
+through the whole pipeline, built against the node's own ``libssl``, to
+a node that holds a TLS server to TLS 1.3 with ML-KEM, and back.
+``host.sh`` runs it last, on x86-64 alone, whose registers the upatch
+writes, against a fifth fresh edge node, a registry that holds no tree,
+and the same backend. Its output is ``build/test-vm/end2end/t9115.log``.
+The package it publishes is the shipped source with
+``probe.Beefile`` of :src:`testing/fixtures/tls-pqc-kex/` as its
+Beefile, which gives it a tree entry and labels one file of the test
+under the ``nginx`` bit, ``0x4``: a copy of the node's ``openssl`` at
+``/tmp/shirudo-tls-pqc-kex/server``, which serves TLS with ``s_server``.
+:src:`testing/end2end/tls_probe.sh` runs four handshakes against it with
+``curl``: the default, which offers ML-KEM, ``X25519`` alone, ``P-384``
+and ``X25519``, and TLS 1.2. The test:
+
+#. checks that the node has no tree state and no pins, and that the
+   registry holds neither the tree nor an index, and empties the
+   keepalive backend;
+#. checks with ``readelf`` that the node's ``libssl.so.3`` has the build
+   ID the offsets of ``tls-pqc-kex.bpf.c`` belong to, and copies the
+   library to the host;
+#. starts the server and runs the probe: every handshake completes;
+#. builds the package with ``bpm build --uprobe-file``, which reads the
+   copy in place of the host's ``libssl.so.3``, and checks that the
+   upatch carries the copy's build ID;
+#. pushes the package with ``bpm push``, creates
+   ``shirudo/pipeline-tree`` with ``bpm tree append`` of it by reference
+   and ``--package-digest``, and loads the tree with the ingest job;
+#. syncs the node, which reaches seq 1, pins the upatch and labels the
+   server's file with ``0x4``;
+#. runs the probe against the server that ran before the load: every
+   handshake still completes;
+#. restarts the server and runs the probe: the default handshake
+   completes with ``X25519MLKEM768``, the two without ML-KEM end with a
+   ``handshake failure`` alert and TLS 1.2 with ``protocol version``;
+#. reads the ``kex`` counters with ``upatch map``, which show one
+   handshake passed and three blocked under ``nginx``, by key exchange;
+#. sends a keepalive and checks ``5 head: pass, seq 1 of 1`` and ``6
+   set: pass, 1 loaded`` in the node's status;
+#. appends the package again with ``--op delete``, loads the tree and
+   syncs the node, which reaches seq 2 and removes the pins, and runs
+   the probe: every handshake completes;
+#. sends a keepalive and checks ``seq 2 of 2`` and ``0 loaded``.
+
+A node whose ``libssl`` is another build fails the second step: the
+offsets of ``tls-pqc-kex.bpf.c`` then have to be read again, as the
+package's ``README.md`` says. Like ``t9113``, it does not check that the
+node is ``healthy``.
 
 Select test scripts
 ~~~~~~~~~~~~~~~~~~~

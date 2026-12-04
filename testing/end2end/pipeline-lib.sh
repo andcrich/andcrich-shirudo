@@ -6,7 +6,7 @@
 # pipeline, t9109 to t9112, do to the nodes, the registry and the
 # backend's ClickHouse. A test sets W, CHECKS, STATE, RUNTIME, E2E and
 # STACK_NAME, and TREE_ID and WINDOW where it uses them, and sources
-# node-lib.sh and stack-lib.sh first. t9113 and t9114, which roll one
+# node-lib.sh and stack-lib.sh first. t9113 to t9115, which roll one
 # package out to the edge node and take it back, also set S, KEYS,
 # BACKEND, REGISTRY and TREE for the functions at the end.
 

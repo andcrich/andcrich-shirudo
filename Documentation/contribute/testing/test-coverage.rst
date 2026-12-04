@@ -1086,6 +1086,19 @@ signed config image.
        unlabeled program denied nothing, then ``--op delete`` and the
        program unrestricted at seq 2, with ``5 head`` and ``6 set`` of
        the node's status at each step
+   * - ``t9115-tls-pqc-kex``
+     - The ``tls-pqc-kex`` upatch from its sources to a node and back,
+       run by ``host.sh`` last, on x86-64, on a fifth fresh edge node
+       and an empty registry: the node's ``libssl.so.3`` checked for the
+       build ID of the source's offsets and copied to the host, ``bpm
+       build --uprobe-file`` against the copy signing its build ID,
+       ``bpm push`` and ``bpm tree append`` by reference and
+       ``--package-digest``, the node loading it at seq 1 and labeling a
+       copy of ``openssl``, the copy's ``s_server`` refusing every TLS
+       handshake but TLS 1.3 with ML-KEM once restarted and not before,
+       the ``kex`` counters by server and key exchange, then ``--op
+       delete`` and every handshake completing at seq 2, with ``5 head``
+       and ``6 set`` of the node's status at each step
 
 Quickstart and quick guides
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
