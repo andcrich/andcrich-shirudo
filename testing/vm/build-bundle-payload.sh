@@ -186,6 +186,20 @@ build_fixture()
 	)
 }
 
+build_rust_fixture()
+{
+	local name=$1 dest="$TMP_DIR/fixtures/rust" digest
+	local helper="$REPO_ROOT/tools/shirudo-build/shirudo-build"
+
+	cd "$FIXTURE_WORK/rust-objects"
+	"$helper" "$name.bpf.o" --name "$name" --keys-dir "$FIXTURE_WORK/trusted" \
+		-o "$dest/$name.upatch"
+	digest=$("$REPO_ROOT/shirudo" upatch info --json "$dest/$name.upatch" |
+		python3 -c 'import json,sys; print(json.load(sys.stdin)["payload_sha256"])')
+	"$helper" --unload "$name" --payload-sha256 "$digest" --keys-dir "$FIXTURE_WORK/trusted" \
+		-o "$dest/$name.unload.upatch"
+}
+
 build_many_fixture()
 {
 	local name="shirudo-test-many-$1"
@@ -856,6 +870,12 @@ mkdir -p "$TMP_DIR/fixtures/decoders" "$FIXTURE_WORK/trusted" \
 	"$REPO_ROOT/testing/fixtures/uprobe-target.c"
 
 pids=()
+if [[ -d "$FIXTURE_WORK/rust-objects" ]]; then
+	for object in "$FIXTURE_WORK"/rust-objects/*.bpf.o; do
+		name=${object##*/}
+		queue_fixture build_rust_fixture "${name%.bpf.o}"
+	done
+fi
 queue_fixture build_fixture basic.bpf.c shirudo-test-basic "$FIXTURE_WORK/trusted"
 queue_fixture build_fixture basic.bpf.c shirudo-test-lifecycle "$FIXTURE_WORK/trusted"
 queue_fixture build_fixture basic.bpf.c shirudo-test-tree-match "$FIXTURE_WORK/trusted"
