@@ -102,8 +102,12 @@ which does not know the rule:
        The target checks this exact set before the kernel's dm-verity
        signature check, which otherwise accepts any algorithm the kernel
        supports (threat model A7).
-   * - TLS peers and endorsement key certificates
+   * - TLS peers
      - Whatever their certificate authorities use (residual risk R9).
+   * - Endorsement key certificates
+     - A certificate for the RSA-2048 or P-256 endorsement key of the
+       evidence, with a chain that passes authentication level 2 (the
+       TPM table below, residual risks R9 and R10).
 
 Certificate validity
 --------------------
