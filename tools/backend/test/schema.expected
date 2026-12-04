@@ -1,4 +1,9 @@
 otel	otel_logs	Null	
+otel	otel_metrics_exponential_histogram	MergeTree	ServiceName, MetricName, toStartOfHour(TimeUnix), cityHash64(Attributes), TimeUnix
+otel	otel_metrics_gauge	MergeTree	ServiceName, MetricName, toStartOfHour(TimeUnix), cityHash64(Attributes), TimeUnix
+otel	otel_metrics_histogram	MergeTree	ServiceName, MetricName, toStartOfHour(TimeUnix), cityHash64(Attributes), TimeUnix
+otel	otel_metrics_sum	MergeTree	ServiceName, MetricName, toStartOfHour(TimeUnix), cityHash64(Attributes), TimeUnix
+otel	otel_metrics_summary	MergeTree	ServiceName, MetricName, toStartOfHour(TimeUnix), cityHash64(Attributes), TimeUnix
 shirudo	boot_first	AggregatingMergeTree	ak_name, boot_id
 shirudo	boot_first_keep_mv	MaterializedView	
 shirudo	boot_first_mv	MaterializedView	

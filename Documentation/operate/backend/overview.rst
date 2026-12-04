@@ -37,6 +37,12 @@ build :table:`node_ops`, :table:`history_contradictions` and
 :table:`node_status` every minute and :table:`node_vulns` every five.
 Each box links to its table.
 
+Metrics bypass quote checking and land directly in
+``otel.otel_metrics_sum``, ``otel.otel_metrics_gauge``,
+``otel.otel_metrics_histogram``,
+``otel.otel_metrics_exponential_histogram`` or
+``otel.otel_metrics_summary``.
+
 .. clickhouse-flow::
    :alt: Data flow from otel_logs through checked into keepalive,
       rejected, nodes, keepalive_latest and boot_first, then into
@@ -83,6 +89,9 @@ At a reference fleet of 10,000 nodes sending one keepalive a minute,
 following one tree of 65,000 operations, with 50 SBOMs of 500 findings
 each. :table:`keepalive` is counted at its default retention of one
 hour; it grows by about 2.9 GB a day of retention at this fleet.
+
+At the default map-export interval of 60 seconds, one metric data point
+per node per export adds about 600,000 rows per hour at that fleet size.
 
 .. clickhouse-sizes::
 

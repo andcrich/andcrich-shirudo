@@ -53,9 +53,13 @@ ClickHouse host. The package installs the backend files under
    writes to ``tcp://clickhouse:9000`` as ``default``, unless
    ``OTLP_TLS_CERT``, ``OTLP_TLS_KEY``, ``CLICKHOUSE_ENDPOINT``,
    ``CLICKHOUSE_USER`` and ``CLICKHOUSE_PASSWORD`` say otherwise. The
-   collector's user needs ``INSERT`` on ``otel.otel_logs`` and nothing
-   else. Targets require TLS 1.3 with a hybrid ML-KEM key exchange, which
-   a collector built with Go 1.24 or later offers.
+   collector's user needs ``INSERT`` on ``otel.otel_logs`` and on
+   ``otel.otel_metrics_gauge``, ``otel.otel_metrics_sum``,
+   ``otel.otel_metrics_histogram``,
+   ``otel.otel_metrics_exponential_histogram`` and
+   ``otel.otel_metrics_summary``. It needs no schema privileges.
+   Targets require TLS 1.3 with a hybrid ML-KEM key exchange, which a
+   collector built with Go 1.24 or later offers.
 
 4. Point the targets at the collector, as :doc:`/operate/run/telemetry`
    describes.

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Authors of shirudo
 #
-# Collector for shirudo's keepalive: OTLP over HTTPS in, every log
-# record written to ClickHouse's otel.otel_logs, which sql/ creates. Run
-# it with otelcol-contrib, which has the ClickHouse exporter. The
-# environment may name another certificate, key or ClickHouse server.
+# Collector for shirudo's keepalives and metrics: OTLP over HTTPS
+# in, logs and metrics written to ClickHouse's otel database, which
+# sql/ creates. Run it with otelcol-contrib, which has the ClickHouse
+# exporter. The environment may name another certificate, key or
+# ClickHouse server.
 receivers:
   otlp:
     protocols:
@@ -21,9 +22,23 @@ exporters:
     password: ${env:CLICKHOUSE_PASSWORD:-}
     database: otel
     logs_table_name: otel_logs
+    metrics_tables:
+      gauge:
+        name: otel_metrics_gauge
+      sum:
+        name: otel_metrics_sum
+      histogram:
+        name: otel_metrics_histogram
+      exponential_histogram:
+        name: otel_metrics_exponential_histogram
+      summary:
+        name: otel_metrics_summary
     create_schema: false
 service:
   pipelines:
     logs:
+      receivers: [otlp]
+      exporters: [clickhouse]
+    metrics:
       receivers: [otlp]
       exporters: [clickhouse]

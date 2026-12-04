@@ -8,9 +8,9 @@
 Ingest
 ======
 
-The collector writes into otel.otel_logs. checked_mv verifies each record's
-TPM quote once, and the result is routed either to the audit store or to the
-reject log. Neither otel_logs nor checked keeps a row.
+Keepalives enter otel.otel_logs, where checked_mv verifies each record's
+TPM quote and routes it to the audit store or reject log. Metrics enter
+the type-specific tables under otel directly.
 
 Schema: :src:`tools/backend/sql/10-ingest.sql`
 
@@ -72,6 +72,159 @@ otel.otel_logs
    :ScopeAttributes: Unused.
    :LogAttributes: shirudo.quote: attest=…;sig=…;ak=… (base64 TPM structures).
    :EventName: Must be shirudo.keepalive.
+
+OTLP metric samples
+-------------------
+
+The collector writes metric data points directly to one table for each
+OTLP metric type. Metrics do not carry a TPM quote. The
+resource attributes include the host name the target claims. The
+metric record does not carry the TPM attestation key from a keepalive.
+
+All five tables have a one-hour TTL on ``TimeUnix``. ClickHouse removes
+expired rows during merges. The exporter stores numeric data point
+values as ``Float64``; this can round large integer counters.
+
+otel.otel_metrics_sum
+---------------------
+
+.. clickhouse-table:: otel.otel_metrics_sum
+   :written-by: otelcol-contrib, configured by :src:`tools/backend/otelcol.yaml`
+   :ttl: One hour.
+   :row-size: ~100 B per data point (estimate).
+   :scale: One row per OTLP sum data point. At 10,000 nodes, one point per node every 5 seconds is 7.2M rows per hour.
+   :reference: About 720 MB for that reference fleet (estimate).
+   :bytes: 720000000
+
+   Sum metrics, including the monotonic cumulative counters emitted by
+   the current map decoders. Query adjacent cumulative samples to
+   calculate increments or rates; summing the samples over time
+   overcounts.
+
+   :ResourceAttributes: Resource identity, including the host name claimed by the target.
+   :ResourceSchemaUrl: Resource schema URL.
+   :ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl: Instrumentation scope metadata.
+   :ServiceName: Resource service name.
+   :MetricName, MetricDescription, MetricUnit: Metric metadata.
+   :Attributes: Data point attributes.
+   :StartTimeUnix: Start time of the metric stream.
+   :TimeUnix: Time of the sample.
+   :Value: Integer or floating point value represented as Float64.
+   :Flags: OTLP data point flags.
+   :Exemplars: Exemplars associated with this data point.
+   :AggregationTemporality: Delta or cumulative aggregation temporality.
+   :IsMonotonic: Whether the sum is monotonic.
+
+otel.otel_metrics_gauge
+-----------------------
+
+.. clickhouse-table:: otel.otel_metrics_gauge
+   :written-by: otelcol-contrib, configured by :src:`tools/backend/otelcol.yaml`
+   :ttl: One hour.
+   :row-size: Varies with resource and data point attributes.
+   :scale: Gauge data points per map export.
+   :reference: No current map decoder emits a gauge.
+   :bytes: 0
+
+   Gauge metrics.
+
+   :ResourceAttributes: Resource identity, including the host name claimed by the target.
+   :ResourceSchemaUrl: Resource schema URL.
+   :ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl: Instrumentation scope metadata.
+   :ServiceName: Resource service name.
+   :MetricName, MetricDescription, MetricUnit: Metric metadata.
+   :Attributes: Data point attributes.
+   :StartTimeUnix: Start time of the metric stream.
+   :TimeUnix: Time of the sample.
+   :Value: Integer or floating point value represented as Float64.
+   :Flags: OTLP data point flags.
+   :Exemplars: Exemplars associated with this data point.
+
+otel.otel_metrics_histogram
+---------------------------
+
+.. clickhouse-table:: otel.otel_metrics_histogram
+   :written-by: otelcol-contrib, configured by :src:`tools/backend/otelcol.yaml`
+   :ttl: One hour.
+   :row-size: Varies with resource and data point attributes and bucket count.
+   :scale: Histogram data points per map export.
+   :reference: No current map decoder emits a histogram.
+   :bytes: 0
+
+   Explicit-bucket histogram metrics.
+
+   :ResourceAttributes: Resource identity, including the host name claimed by the target.
+   :ResourceSchemaUrl: Resource schema URL.
+   :ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl: Instrumentation scope metadata.
+   :ServiceName: Resource service name.
+   :MetricName, MetricDescription, MetricUnit: Metric metadata.
+   :Attributes: Data point attributes.
+   :StartTimeUnix: Start time of the metric stream.
+   :TimeUnix: Time of the sample.
+   :Count: Number of observations.
+   :Sum: Sum of observations.
+   :BucketCounts, ExplicitBounds: Histogram bucket counts and bounds.
+   :Exemplars: Exemplars associated with this data point.
+   :Flags: OTLP data point flags.
+   :Min, Max: Minimum and maximum observations when present.
+   :AggregationTemporality: Delta or cumulative aggregation temporality.
+
+otel.otel_metrics_exponential_histogram
+---------------------------------------
+
+.. clickhouse-table:: otel.otel_metrics_exponential_histogram
+   :written-by: otelcol-contrib, configured by :src:`tools/backend/otelcol.yaml`
+   :ttl: One hour.
+   :row-size: Varies with resource and data point attributes and bucket count.
+   :scale: Exponential histogram data points per map export.
+   :reference: No current map decoder emits an exponential histogram.
+   :bytes: 0
+
+   Exponential histogram metrics.
+
+   :ResourceAttributes: Resource identity, including the host name claimed by the target.
+   :ResourceSchemaUrl: Resource schema URL.
+   :ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl: Instrumentation scope metadata.
+   :ServiceName: Resource service name.
+   :MetricName, MetricDescription, MetricUnit: Metric metadata.
+   :Attributes: Data point attributes.
+   :StartTimeUnix: Start time of the metric stream.
+   :TimeUnix: Time of the sample.
+   :Count: Number of observations.
+   :Sum: Sum of observations.
+   :Scale: Exponential bucket scale.
+   :ZeroCount: Observations in the zero bucket.
+   :PositiveOffset, PositiveBucketCounts, NegativeOffset, NegativeBucketCounts: Positive and negative exponential bucket offsets and counts.
+   :Exemplars: Exemplars associated with this data point.
+   :Flags: OTLP data point flags.
+   :Min, Max: Minimum and maximum observations when present.
+   :AggregationTemporality: Delta or cumulative aggregation temporality.
+
+otel.otel_metrics_summary
+-------------------------
+
+.. clickhouse-table:: otel.otel_metrics_summary
+   :written-by: otelcol-contrib, configured by :src:`tools/backend/otelcol.yaml`
+   :ttl: One hour.
+   :row-size: Varies with resource and data point attributes and quantile count.
+   :scale: Summary data points per map export.
+   :reference: No current map decoder emits a summary.
+   :bytes: 0
+
+   Summary metrics.
+
+   :ResourceAttributes: Resource identity, including the host name claimed by the target.
+   :ResourceSchemaUrl: Resource schema URL.
+   :ScopeName, ScopeVersion, ScopeAttributes, ScopeDroppedAttrCount, ScopeSchemaUrl: Instrumentation scope metadata.
+   :ServiceName: Resource service name.
+   :MetricName, MetricDescription, MetricUnit: Metric metadata.
+   :Attributes: Data point attributes.
+   :StartTimeUnix: Start time of the metric stream.
+   :TimeUnix: Time of the sample.
+   :Count: Number of observations.
+   :Sum: Sum of observations.
+   :ValueAtQuantiles: Quantiles and their values.
+   :Flags: OTLP data point flags.
 
 shirudo.checked
 ---------------
