@@ -392,6 +392,12 @@ signed config image.
        call. The ``fmod_ret.s`` program fails the one call it is written
        for, the caller gets its error, the other two programs see that
        call, another call runs, and the unload detaches all three
+   * - ``t3121-rust-upatches``
+     - Functional CI shard 1 builds four Rust fixtures with Rust
+       nightly-2026-09-17. The upatch guest checks socket and file denials, the
+       user-namespace counter and decoder, and paired tracing hooks
+       before load, while attached and after unload. The final eight
+       load and unload events carry the signed payload digests.
 
 ``tpm`` (4)
 ~~~~~~~~~~~

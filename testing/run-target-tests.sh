@@ -78,6 +78,8 @@ for t in "$dir"/t[0-9]1[0-9][0-9]-*.sh; do
 	# end2end/host.sh runs t9109 to t9114 itself, on the host after node
 	# A's suite, against fresh edge nodes and nodes B.
 	case "$t" in
+	upatch/t3121-rust-upatches.sh)
+		[ "${SHIRUDO_TEST_RUST_UPATCHES:-0}" = 1 ] || continue ;;
 	end2end/t9109-pipeline.sh | end2end/t9110-keepalive-history.sh) continue ;;
 	end2end/t9111-pipeline-segments.sh | end2end/t9112-activation.sh) continue ;;
 	end2end/t9113-shield-rollout.sh | end2end/t9114-app-sandbox.sh) continue ;;

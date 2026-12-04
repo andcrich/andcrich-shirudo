@@ -1881,6 +1881,9 @@ printf '      export VM_MODE=%q\n' "$VM_MODE" >>"$USER_DATA"
 printf '      export TEST_VM_MODE=%q\n' "$TEST_MODE" >>"$USER_DATA"
 printf '      export TEST_VM_SUITE=%q\n' "$VM_SUITE" >>"$USER_DATA"
 printf '      export TEST_VM_BOOTS=%q\n' "$VM_BOOTS" >>"$USER_DATA"
+if [[ "$VM_SUITE" == upatch && -n "${TEST_VM_RUST_OBJECTS:-}" ]]; then
+	printf '      export SHIRUDO_TEST_RUST_UPATCHES=1\n' >>"$USER_DATA"
+fi
 printf '      export TEST_FILTER=%q\n' "${TEST_FILTER:-}" >>"$USER_DATA"
 printf '      export TEST_VM_NODE_ROLE=%q\n' "$NODE_ROLE" >>"$USER_DATA"
 printf '      export TEST_VM_SKIP_SEAL=%q\n' "$SKIP_SEAL" >>"$USER_DATA"
