@@ -365,6 +365,9 @@ prepare_runtime_image()
 	fi
 }
 
+rust_inputs=(af-alg.bpf.o rust-noatime.bpf.o rust-userns-unshare-counter.bpf.o
+	     rust-fentry-fexit.bpf.o decoders/userns_unshare.lua)
+
 bundle_is_current()
 {
 	local input built=0
@@ -382,6 +385,13 @@ bundle_is_current()
 	[[ -s "$RUNTIME_IMAGE" ]] || return 1
 	[[ -d "$BUNDLE_DIR/coverage" ]] && built=1
 	[[ "$built" == "${COVERAGE:-0}" ]] || return 1
+	if [[ -n ${TEST_VM_RUST_OBJECTS:-} ]]; then
+		[[ -s "$BUNDLE_DIR/fixtures/rust/inputs.sha256" ]] || return 1
+		(cd "$TEST_VM_RUST_OBJECTS" &&
+			sha256sum --status -c "$BUNDLE_DIR/fixtures/rust/inputs.sha256") || return 1
+	elif [[ -d "$BUNDLE_DIR/fixtures/rust" ]]; then
+		return 1
+	fi
 	for input in $STAMP_INPUTS; do
 		[[ -e "$input" ]] || return 1
 		[[ "$input" -nt "$STAMP_FILE" ]] && return 1
@@ -454,6 +464,12 @@ cleanup()
 	rm -rf -- "$TMP_DIR" "$FIXTURE_WORK"
 }
 trap cleanup EXIT
+if [[ -n ${TEST_VM_RUST_OBJECTS:-} ]]; then
+	mkdir -p "$FIXTURE_WORK/rust-objects" "$TMP_DIR/fixtures/rust"
+	(cd "$TEST_VM_RUST_OBJECTS" && cp --parents "${rust_inputs[@]}" "$FIXTURE_WORK/rust-objects/")
+	(cd "$FIXTURE_WORK/rust-objects" && sha256sum "${rust_inputs[@]}") \
+		>"$TMP_DIR/fixtures/rust/inputs.sha256"
+fi
 if [[ "$BUILD_CONTAINER" == 0 ]]; then
 	"$REPO_ROOT/testing/vm/build-bundle-payload.sh" "$TMP_DIR" "$FIXTURE_WORK"
 else

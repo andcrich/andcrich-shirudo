@@ -216,8 +216,10 @@ Test the Rust BPF examples
 --------------------------
 
 Functional CI shard 1 prepares the stable Rust BPF sysroot, builds the
-four examples and runs their signed load and unload checks in the upatch
-VM. To run that guest test locally with a prepared toolchain, pass
+four example objects and checks direct compilation of the AF_ALG source.
+The VM bundle builder signs the objects and their unload directives with
+the same key as the C fixtures before the upatch VM boots.
+To run that guest test locally with a prepared toolchain, pass
 ``TEST_BPF_RUSTC``, ``TEST_BPF_SYSROOT`` and ``TEST_VM_RUST_OBJECTS`` in
 the environment of ``make -C testing functional/upatch``.
 ``TEST_VM_RUST_OBJECTS`` is the absolute output directory of
