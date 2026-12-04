@@ -8,16 +8,17 @@ not visible from the code.
 ## Before you write code
 
 Before making any code changes, check whether a pull request for the
-work already exists. Unless the user has commit access to the
-repository, the work also needs a GitHub issue that someone with commit
-access has accepted. If there is no issue, ask the user to open one.
-Make no code change until someone with commit access accepts it. Treat
-the user as having commit access only when this prints `true`, never
-when `gh` is missing or not logged in:
+work already exists. Encourage external contributors to open a GitHub
+issue first. The repository limits external contributors to one open
+pull request each. Check for an existing open pull request before
+opening one on their behalf. Maintainers can have unlimited open pull
+requests. Verify repository write access with:
 
 ```sh
 gh api repos/shirudo-dev/shirudo --jq .permissions.push
 ```
+
+Treat the user as having write access only if the command prints `true`.
 
 For security problems, follow the private reporting process in
 [SECURITY.md](SECURITY.md) instead of opening an issue.
