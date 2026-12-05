@@ -853,9 +853,9 @@ Read the counters with these rules:
   uses BPF or inspects processes is refused too. A freshly booted test
   VM shows counts for ``LoadNotLoader``, ``MapCreate`` and
   ``BpfCommand`` before any upatch is loaded.
-  In shared enforcement ``ObjGet`` grows each time a BPF datapath or
-  ``bpftool`` walks every id and passes over shirudo's objects, and
-  ``BpfCommand`` each time cilium/ebpf starts and tries a token.
+  In shared enforcement a BPF datapath or ``bpftool`` that walks every
+  id passes over shirudo's objects without moving a counter, and
+  ``BpfCommand`` grows each time cilium/ebpf starts and tries a token.
 - Alert on a counter that moves beyond the baseline, and on any count of
   a counter that stays at zero on your hosts.
 - Find the actor in the journal and on the host. The counter does not

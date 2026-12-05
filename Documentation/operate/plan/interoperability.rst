@@ -148,9 +148,9 @@ Other BPF users in shared enforcement
    (``LoadNotLoader``), opening a pin in ``/run/shirudo/bpffs``
    (``ObjGet``), creating a pin or any other entry there
    (``PinEntry``), a descriptor of a map, program or link shirudo owns,
-   which fails with ``ENOENT`` as if it did not exist (``ObjGet``,
-   ``MapFdWrite``), ``BPF_TOKEN_CREATE`` and every command shirudo has
-   not classified (``BpfCommand``). The kexec, lockdown,
+   which fails with ``ENOENT`` as if it did not exist and moves no
+   counter, ``BPF_TOKEN_CREATE`` and every command shirudo has not
+   classified (``BpfCommand``). The kexec, lockdown,
    keyring, TPM, image and seal guards are those of ``strict``, so
    ``bpf_probe_write_user()`` stays unavailable.
 :What to do: Load datapaths and tracing tools as on any host.
@@ -166,12 +166,13 @@ What common software sees in shared enforcement:
    * - Cilium and other BPF datapaths
      - Create their maps, load and attach their tc, XDP, cgroup and
        socket programs, and pin under ``/sys/fs/bpf``. An agent that
-       walks every id at start skips shirudo's objects, and each moves
-       ``ObjGet``. cilium/ebpf tries a token once each time it starts,
-       which moves ``BpfCommand``; it goes on without one.
+       walks every id, as Cilium's does at each metrics collection,
+       skips shirudo's objects without moving a counter. cilium/ebpf
+       tries a token once each time it starts, which moves
+       ``BpfCommand``; it goes on without one.
    * - ``bpftool``
      - ``prog show``, ``map show`` and ``link show`` list root's objects
-       and leave out shirudo's, and each left out moves ``ObjGet``.
+       and leave out shirudo's.
    * - bcc, bpftrace, ``perf`` with BPF
      - Work, except tools that attach LSM or ``fmod_ret`` programs.
    * - Tetragon, Falco's eBPF drivers, bpfjailer

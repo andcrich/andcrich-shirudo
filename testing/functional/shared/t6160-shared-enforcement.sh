@@ -12,6 +12,7 @@
 # None of shirudo's maps, programs, links or pins opens for it, from
 # userspace or from inside the kernel: bpf2's and seal's, which init
 # recorded by id, and a upatch's, which shirudo recorded when it loaded
+# them. They do not exist for it, and nothing counts the walk that passes
 # them. A name plays no part: root's own objects are named shirudo_probe.
 
 cd "$(dirname "$0")/../.."
@@ -79,7 +80,7 @@ test_expect_success 'the private bpffs lists, but its pins do not open' '
 	grep -q "Permission denied" "$WORK/err"
 '
 
-test_expect_success 'bpf2 and seal objects do not exist for root by id, and are counted' '
+test_expect_success 'bpf2 and seal objects do not exist for root by id, uncounted' '
 	before=$(counter ObjGet) &&
 	./$H objects >"$WORK/objects" &&
 	grep -q "^map [0-9]* errno=2$" "$WORK/objects" &&
@@ -87,7 +88,7 @@ test_expect_success 'bpf2 and seal objects do not exist for root by id, and are 
 	grep -q "^link [0-9]* errno=2$" "$WORK/objects" &&
 	! grep -q "errno=13" "$WORK/objects" &&
 	! grep -E "^(map|prog) [0-9]+ (shirudo_|seal_)" "$WORK/objects" &&
-	[ "$(counter ObjGet)" -gt "$before" ]
+	[ "$(counter ObjGet)" = "$before" ]
 '
 
 test_expect_success 'no link of a bpf2 or seal program opens for root' '

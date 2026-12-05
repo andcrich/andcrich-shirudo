@@ -257,7 +257,8 @@ shirudo's objects
     ``lsm/bpf_map`` and ``lsm/bpf_prog`` refuse a descriptor of an
     object shirudo owns with ``ENOENT``, as if it did not exist, so that
     ``bpftool`` and a datapath agent that walk every id skip it, and
-    allow every other. shirudo owns the maps
+    allow every other. No counter moves: Cilium's agent walks every id
+    at each metrics collection. shirudo owns the maps
     and programs of ``bpf2`` and ``seal``, which exist before any hook
     could record them: ``init`` writes the id of each, from the
     descriptors it loaded them through, into ``shirudo_boot_objects``
@@ -428,9 +429,8 @@ Hooks in bpf2
        ``TASK_FD_QUERY``.
      - ``EACCES``: ``LoadNotLoader``, ``LoadUnsigned``,
        ``MapCreate``, ``MapWrite``, ``ProgRun``, ``ProgAttach``,
-       ``ObjPin``, ``ObjGet``, ``BpfCommand``. ``ENOENT`` for a link by
-       id in shared mode: ``ObjGet`` for one of shirudo's, uncounted for
-       one the record lacks
+       ``ObjPin``, ``ObjGet``, ``BpfCommand``. ``ENOENT``, uncounted,
+       for a link by id in shared mode
      - Closed: unclassified commands are refused.
    * - ``lsm/bpf_prog_load``
      - A userspace load the kernel did not verify, verified against
@@ -447,16 +447,16 @@ Hooks in bpf2
    * - ``lsm/bpf_map``
      - Every map descriptor to a task without authority; in shared mode,
        a descriptor of a map shirudo owns.
-     - ``EACCES``, ``ENOENT`` in shared mode: ``MapFdWrite``
-       (writable), ``ObjGet`` (read-only)
+     - ``EACCES``: ``MapFdWrite`` (writable), ``ObjGet`` (read-only).
+       ``ENOENT`` in shared mode, uncounted
      - Closed.
    * - ``lsm/bpf_prog``
      - An XDP program descriptor to a task without authority, including
        acquisition by program ID. Other program types stay allowed. In
        shared mode, a descriptor of a program shirudo owns, of any type,
        and of a program that calls ``bpf_override_return()``.
-     - ``EACCES``, ``ENOENT`` in shared mode: ``ObjGet``. ``EACCES`` for
-       an override program: ``LoadNotLoader``
+     - ``EACCES``: ``ObjGet``. In shared mode ``ENOENT``, uncounted, and
+       ``EACCES`` for an override program: ``LoadNotLoader``
      - Closed.
    * - ``lsm/bpf_map_create``, ``lsm/bpf_map_free``,
        ``lsm/bpf_prog_free``

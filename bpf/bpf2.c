@@ -173,13 +173,9 @@ static __always_inline int shirudo_shared_link(__u32 link_id)
 	__u8 *shirudo;
 
 	if (bpf_map_lookup_elem(&shirudo_boot_objects, &boot))
-		return shirudo_tamper_deny(TAMPER_OBJ_GET, -ENOENT);
-	shirudo = bpf_map_lookup_elem(&shirudo_links, &link_id);
-	if (!shirudo)
 		return -ENOENT;
-	if (*shirudo)
-		return shirudo_tamper_deny(TAMPER_OBJ_GET, -ENOENT);
-	return 0;
+	shirudo = bpf_map_lookup_elem(&shirudo_links, &link_id);
+	return !shirudo || *shirudo ? -ENOENT : 0;
 }
 
 /*
@@ -351,6 +347,11 @@ int BPF_PROG(shirudo_lsm_bpf, int cmd, union bpf_attr *attr,
  * mmap lets it alter arena pages without another bpf() command; a
  * read-only one reads what the serializers own. Every route to a map
  * descriptor ends here, so every one is shirudo's.
+ *
+ * In shared mode an object of shirudo's does not exist for root, and
+ * nothing counts it: Cilium walks every id at each metrics collection,
+ * and a count that grows on every healthy node hides the counts that
+ * matter.
  */
 SEC("lsm/bpf_map")
 int BPF_PROG(shirudo_lsm_bpf_map, struct bpf_map *map, fmode_t fmode,
@@ -358,12 +359,9 @@ int BPF_PROG(shirudo_lsm_bpf_map, struct bpf_map *map, fmode_t fmode,
 {
 	if (ret)
 		return ret;
-	if (shirudo_shared_other()) {
-		if (!shirudo_owns(map, BOOT_OBJECT_MAP, BPF_CORE_READ(map, id)))
-			return 0;
-		return shirudo_tamper_deny(fmode & FMODE_WRITE ? TAMPER_MAP_FD :
-					   TAMPER_OBJ_GET, -ENOENT);
-	}
+	if (shirudo_shared_other())
+		return shirudo_owns(map, BOOT_OBJECT_MAP,
+				    BPF_CORE_READ(map, id)) ? -ENOENT : 0;
 	if (fmode & FMODE_WRITE)
 		return shirudo_self_or_deny(TAMPER_MAP_FD);
 	return shirudo_self_or_deny(TAMPER_OBJ_GET);
@@ -382,7 +380,7 @@ static __always_inline int shirudo_shared_prog(struct bpf_prog *prog)
 {
 	if (shirudo_owns(prog->aux, BOOT_OBJECT_PROG,
 			 BPF_CORE_READ(prog, aux, id)))
-		return shirudo_tamper_deny(TAMPER_OBJ_GET, -ENOENT);
+		return -ENOENT;
 	if (BPF_CORE_READ_BITFIELD_PROBED(prog, kprobe_override))
 		return shirudo_tamper_deny(TAMPER_LOAD_NOT_LOADER, -EACCES);
 	return 0;

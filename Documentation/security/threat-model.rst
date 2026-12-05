@@ -1730,10 +1730,12 @@ function, an LSM program's entry included.
 program descriptor, ``BPF_OBJ_GET``, the ``*_GET_FD_BY_ID`` commands and
 the calls a syscall program of root's makes from inside the kernel
 alike. In shared enforcement they refuse a task without runtime
-authority the objects shirudo owns with ``ENOENT`` (``ObjGet``,
-``MapFdWrite``), as if they did not exist, so that a tool walking every
-id, ``bpftool`` or a datapath agent, skips them and goes on, and leave
-it every other. shirudo owns the objects ``bpf2`` and ``seal``
+authority the objects shirudo owns with ``ENOENT``, as if they did not
+exist, so that a tool walking every id, ``bpftool`` or a datapath agent,
+skips them and goes on, and leave it every other. Nothing counts the
+refusal: Cilium's agent walks every id at each metrics collection, and
+a count that grows on every healthy node would hide the counts that
+matter. shirudo owns the objects ``bpf2`` and ``seal``
 create, whose ids ``init`` records in ``shirudo_boot_objects`` and
 freezes before ``lsm/bpf`` attaches, and those its tasks and the signed
 loaders they run create after ``init``, which ``lsm/bpf_map_create``
@@ -1748,8 +1750,8 @@ id, records every link in ``shirudo_links``, as shirudo's when a
 shirudo task makes it or its program is shirudo's, and one on
 ``bpf_link_free_id()`` removes the record; the links ``bpf2`` and
 ``seal`` attach before then are in ``shirudo_boot_objects``. ``lsm/bpf``
-answers ``ENOENT`` for a link of shirudo's (``ObjGet``) and, uncounted,
-for an id the record lacks: a call the compiler inlined, which the
+answers ``ENOENT``, uncounted, for a link of shirudo's and for an id the
+record lacks: a call the compiler inlined, which the
 ``fentry`` program never sees, or a full map, can only hide a link of
 root's from it. Root can get one of shirudo's links only through a
 record of its own left for an id the kernel gives to a link of
@@ -1795,14 +1797,13 @@ shirudo's own shields keep the helper.
    ``lsm/bpf_prog_load``, ``lsm/bpf_map_create``, ``lsm/bpf_map_free``,
    ``lsm/bpf_prog_free``, ``lsm/inode_permission``,
    ``fentry/bpf_link_settle``, ``fentry/bpf_link_free_id``
-:Refusal: ``ENOENT`` from opening one of shirudo's maps, programs or
-   links, or a link the record lacks; ``EACCES`` from the other refused
-   ``bpf()`` calls, from loading a program that calls
+:Refusal: ``ENOENT``, uncounted, from opening one of shirudo's maps,
+   programs or links, or a link the record lacks; ``EACCES`` from the
+   other refused ``bpf()`` calls, from loading a program that calls
    ``bpf_override_return()`` and from opening a pin of the private
    bpffs; ``EPERM`` from creating an entry there;
    ``ENOMEM`` from a creation by shirudo that cannot be recorded
-:Counters: ``ObjGet``, ``MapFdWrite``, ``PinEntry``, ``LoadNotLoader``,
-   ``BpfCommand``
+:Counters: ``ObjGet``, ``PinEntry``, ``LoadNotLoader``, ``BpfCommand``
 :Tests: ``t5006``, ``t6160``
 :Residual: R26
 

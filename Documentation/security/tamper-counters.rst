@@ -73,9 +73,10 @@ counter.
      - ``EACCES``
    * - ``MapFdWrite``
      - writable map descriptor for another executable
-     - ``lsm/bpf_map``: a writable descriptor; in shared enforcement,
-       one of a map shirudo owns
-     - ``EACCES``, ``ENOENT`` in shared enforcement
+     - ``lsm/bpf_map``: a writable descriptor; not counted in shared
+       enforcement, where one of a map shirudo owns fails with
+       ``ENOENT``
+     - ``EACCES``
    * - ``ProgRun``
      - test run of a program by another executable
      - ``lsm/bpf``: ``BPF_PROG_TEST_RUN``
@@ -238,12 +239,10 @@ counter.
        descriptor; ``lsm/bpf_prog``: an XDP program descriptor;
        ``lsm/file_open`` in the ``bpf2`` object: a
        non-directory inode in the private bpffs. In shared enforcement
-       ``lsm/bpf_map`` and ``lsm/bpf_prog``: a descriptor of an object
-       shirudo owns; ``lsm/bpf``: ``BPF_LINK_GET_FD_BY_ID`` for a link
-       shirudo owns; ``lsm/inode_permission``: a non-directory inode in
-       the private bpffs
-     - ``EACCES``, ``ENOENT`` for an object shirudo owns in shared
-       enforcement
+       ``lsm/inode_permission``: a non-directory inode in the private
+       bpffs; a map, program or link shirudo owns fails with ``ENOENT``
+       and is not counted
+     - ``EACCES``
    * - ``SealSignal``
      - signal to a shirudo task (let through)
      - ``lsm/task_kill``: a signal other than 0 to a marked task from a
