@@ -95,8 +95,7 @@ counter.
        ``BPF_LINK_DETACH``, ``BPF_LINK_UPDATE``, ``BPF_PROG_ATTACH``,
        ``BPF_BTF_LOAD`` and the map deletions, from every userspace
        caller, shirudo included; in shared enforcement only
-       ``BPF_TOKEN_CREATE`` and unclassified commands from a task
-       without runtime authority
+       unclassified commands from a task without runtime authority
      - ``EACCES``
    * - ``ExeIdentity``
      - executable change through PR_SET_MM

@@ -156,8 +156,9 @@ shirudo builds on signing. It is the LSM that acts on the verdict: a
 load from userspace passes only when the kernel verified it against the
 ``.bpf`` keyring that ``init`` enrolled, sealed and froze. Around that
 it adds the enrollment of trusted keys, the guards for its own objects,
-delivery and measurement. It refuses ``BPF_TOKEN_CREATE``, so tokens
-give nothing on an enforcing target.
+delivery and measurement. In strict enforcement it refuses
+``BPF_TOKEN_CREATE``, so tokens give nothing; in shared enforcement a
+task holding a token gets what root gets, and no more.
 
 dm-verity and measured boot
 ---------------------------

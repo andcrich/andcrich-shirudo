@@ -4,16 +4,17 @@
 #
 # t6160 -- shared enforcement, which this family's runtime image selects.
 # A root process that is not shirudo creates, writes, loads, attaches and
-# pins BPF objects of its own and opens its links by id, but loads no LSM
-# program, whose kfuncs write the seal's labels, no modify-return
-# program, which can skip every LSM, no program that calls
-# bpf_override_return(), which makes a shirudo task's syscall return a
-# value of its choosing, and pins nothing in shirudo's private bpffs.
-# None of shirudo's maps, programs, links or pins opens for it, from
-# userspace or from inside the kernel: bpf2's and seal's, which init
-# recorded by id, and a upatch's, which shirudo recorded when it loaded
-# them. They do not exist for it, and nothing counts the walk that passes
-# them. A name plays no part: root's own objects are named shirudo_probe.
+# pins BPF objects of its own, opens its links by id and delegates BPF to
+# a user namespace with a token, but loads no LSM program, whose kfuncs
+# write the seal's labels, no modify-return program, which can skip every
+# LSM, no program that calls bpf_override_return(), which makes a
+# shirudo task's syscall return a value of its choosing, and pins
+# nothing in shirudo's private bpffs. None of shirudo's maps, programs,
+# links or pins opens for it, from userspace or from inside the kernel:
+# bpf2's and seal's, which init recorded by id, and a upatch's, which
+# shirudo recorded when it loaded them. They do not exist for it, and
+# nothing counts the walk that passes them. A name plays no part: root's
+# own objects are named shirudo_probe.
 
 cd "$(dirname "$0")/../.."
 . ./integration-lib.sh
@@ -65,8 +66,12 @@ test_expect_success 'root loads no program that calls bpf_override_return()' '
 	fi
 '
 
-test_expect_success 'tokens stay refused' '
-	[ "$(./$C TOKEN_CREATE)" = "errno=13" ]
+test_expect_success 'root delegates BPF with a token, and its holder loads no LSM program' '
+	{ ./$H token || :; } >"$WORK/token" &&
+	cat "$WORK/token" >&2 &&
+	grep -qx "token fd" "$WORK/token" &&
+	grep -qx "map ok" "$WORK/token" &&
+	grep -qx "lsm errno=13" "$WORK/token"
 '
 
 test_expect_success 'root opens a link of its own by id, and no id that names none' '

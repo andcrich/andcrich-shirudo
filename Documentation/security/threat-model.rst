@@ -298,8 +298,9 @@ without the protection.
        (R25).
      - No.
    * - A17
-     - Where the runtime image sets ``enforcement.mode = shared``, root
-       and the BPF it loads are trusted not to attack the kernel.
+     - Where the runtime image sets ``enforcement.mode = shared``, root,
+       the tasks root delegates BPF to with a token, and the BPF they
+       load are trusted not to attack the kernel.
      - Shared enforcement leaves ``bpf()`` to root and keeps only
        shirudo's own objects and files from it (T16, R26).
      - No. ``shirudo status`` prints the mode.
@@ -1762,8 +1763,10 @@ failed. ``lsm/inode_permission`` refuses the permission check
 which asks no hook about a link. It also refuses a write to a directory of the private
 bpffs (``PinEntry``), which ``BPF_OBJ_PIN``, every other new entry,
 an unlink and a rename there need: a pin of root's in a upatch's directory would
-make ``status`` report the target tampered. ``BPF_TOKEN_CREATE`` and
-every unclassified command stay refused (``BpfCommand``).
+make ``status`` report the target tampered. Every unclassified command
+stays refused (``BpfCommand``). ``BPF_TOKEN_CREATE`` is admitted: only
+root can mount the bpffs a token is delegated from, and every hook of
+this threat applies to the task holding the token as it does to root.
 
 ``lsm/bpf_prog_load`` refuses a task without runtime authority an LSM
 program and a modify-return program (``LoadNotLoader``), from
@@ -2230,8 +2233,9 @@ R24 A Java agent reaches only the JVMs its options reach
    arguments, ``jcmd <pid> VM.command_line``; none from shirudo.
 
 R26 Shared enforcement trusts root's BPF
-   In shared enforcement root's programs run with what the kernel gives
-   BPF. They read kernel memory and shirudo's process memory with
+   In shared enforcement root's programs, and those of the tasks root
+   delegates BPF to with a token, run with what the kernel gives BPF.
+   They read kernel memory and shirudo's process memory with
    ``bpf_probe_read_kernel()``, send signals, and steer scheduling and
    traffic. None of it writes shirudo's state or passes a check:
    ``bpf_probe_write_user()`` is a lockdown reason of integrity mode,
@@ -2239,11 +2243,11 @@ R26 Shared enforcement trusts root's BPF
    program, no modify-return program and no program that calls
    ``bpf_override_return()``, which could make a syscall of a shirudo
    task return a value of root's choosing without running; and
-   shirudo's objects stay out of reach (T16). What root
-   can do is make shirudo's operations fail. The register records
-   shirudo's upatches and nothing of root's BPF, so evidence from a
-   shared target does not show what else runs. The mode is part of the
-   runtime image, so a verifier that pins PCR 11 pins the mode with it.
+   shirudo's objects stay out of reach (T16). What root can do is make
+   shirudo's operations fail. The register records shirudo's upatches
+   and nothing of root's BPF, so evidence from a shared target does not
+   show what else runs. The mode is part of the runtime image, so a
+   verifier that pins PCR 11 pins the mode with it.
    Detection: ``Enforcement: shared`` in ``shirudo status``; the
    expected PCR 11 value of a strict image.
 

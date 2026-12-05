@@ -854,8 +854,7 @@ Read the counters with these rules:
   VM shows counts for ``LoadNotLoader``, ``MapCreate`` and
   ``BpfCommand`` before any upatch is loaded.
   In shared enforcement a BPF datapath or ``bpftool`` that walks every
-  id passes over shirudo's objects without moving a counter, and
-  ``BpfCommand`` grows each time cilium/ebpf starts and tries a token.
+  id passes over shirudo's objects without moving a counter.
 - Alert on a counter that moves beyond the baseline, and on any count of
   a counter that stays at zero on your hosts.
 - Find the actor in the journal and on the host. The counter does not

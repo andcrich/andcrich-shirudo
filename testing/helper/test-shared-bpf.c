@@ -7,22 +7,29 @@
  * "errno=<n>". "own <pin>" creates, writes and pins a map and loads a
  * socket filter, both named shirudo_probe; "load lsm|fmodret|fentry|
  * override" loads such a program, "override" a kprobe program that calls
- * bpf_override_return(); "pin <path>" pins a new map there; "kernel-get
- * own|<map-id>" has a syscall program open a map by id from inside the
- * kernel; "link-get own|<link-id>" opens a link by id, "own" one of a
- * raw tracepoint it attaches; "objects" prints "map|prog <id>
+ * bpf_override_return(); "pin <path>" pins a new map there; "token"
+ * creates a BPF token in a user namespace from a bpffs root delegates
+ * everything to, then a map and an LSM program with it, one line each;
+ * "kernel-get own|<map-id>" has a syscall program open a map by id from
+ * inside the kernel; "link-get own|<link-id>" opens a link by id, "own"
+ * one of a raw tracepoint it attaches; "objects" prints "map|prog <id>
  * <name|errno=<n>>" for every id, then "link <id> <prog-id|errno=<n>>".
  * No libbpf.
  */
 
 #include <errno.h>
+#include <fcntl.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 
 #include <linux/bpf.h>
+#include <linux/mount.h>
 
 #include <shirudo/misc.h>
 #include <shirudo/string.h>
@@ -88,11 +95,16 @@ static const struct bpf_insn get_fd_by_id[] = {
 	{ .code = BPF_JMP | BPF_EXIT },
 };
 
-static int load_insns(__u32 type, __u32 attach_type, __u32 btf_id,
-		      __u32 flags, const struct bpf_insn *insns, __u32 count)
+static int load_token(__u32 type, __u32 attach_type, __u32 btf_id,
+		      __u32 flags, const struct bpf_insn *insns, __u32 count,
+		      int token)
 {
 	union bpf_attr attr = {};
 
+	if (token >= 0) {
+		flags |= BPF_F_TOKEN_FD;
+		attr.prog_token_fd = token;
+	}
 	attr.prog_type = type;
 	attr.expected_attach_type = attach_type;
 	attr.attach_btf_id = btf_id;
@@ -104,22 +116,37 @@ static int load_insns(__u32 type, __u32 attach_type, __u32 btf_id,
 	return sys_bpf(BPF_PROG_LOAD, &attr);
 }
 
+static int load_insns(__u32 type, __u32 attach_type, __u32 btf_id,
+		      __u32 flags, const struct bpf_insn *insns, __u32 count)
+{
+	return load_token(type, attach_type, btf_id, flags, insns, count, -1);
+}
+
 static int load(__u32 type, __u32 attach_type, __u32 btf_id)
 {
 	return load_insns(type, attach_type, btf_id, 0, return_zero,
 			  ARRAY_SIZE(return_zero));
 }
 
-static int map_create(void)
+static int map_create_token(int token)
 {
 	union bpf_attr attr = {};
 
+	if (token >= 0) {
+		attr.map_flags = BPF_F_TOKEN_FD;
+		attr.map_token_fd = token;
+	}
 	attr.map_type = BPF_MAP_TYPE_ARRAY;
 	attr.key_size = sizeof(__u32);
 	attr.value_size = sizeof(__u64);
 	attr.max_entries = 1;
 	strscpy_literal(attr.map_name, OWN_NAME);
 	return sys_bpf(BPF_MAP_CREATE, &attr);
+}
+
+static int map_create(void)
+{
+	return map_create_token(-1);
 }
 
 static int pin(int fd, const char *path)
@@ -174,6 +201,127 @@ static int load_kind(const char *kind)
 					 override_zero,
 					 ARRAY_SIZE(override_zero)));
 	return 2;
+}
+
+static int write_text(const char *path, const char *text)
+{
+	size_t len = strlen(text);
+	int fd, ret;
+
+	fd = open(path, O_WRONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	ret = write(fd, text, len) == (ssize_t)len ? 0 : -1;
+	close(fd);
+	return ret;
+}
+
+/* Root inside, as the root outside that it is. */
+static int enter_userns(void)
+{
+	if (unshare(CLONE_NEWUSER | CLONE_NEWNS) ||
+	    write_text("/proc/self/setgroups", "deny") ||
+	    write_text("/proc/self/uid_map", "0 0 1") ||
+	    write_text("/proc/self/gid_map", "0 0 1"))
+		return -1;
+	return 0;
+}
+
+/*
+ * The child's side: a bpffs owned by its user namespace, whose
+ * delegation the parent sets and whose superblock it creates, as only a
+ * task privileged outside may.
+ */
+static int token_child(int to_parent, int from_parent)
+{
+	union bpf_attr attr = {};
+	int fs, mnt, root, token;
+	char go;
+
+	if (enter_userns())
+		return fail("userns");
+	fs = syscall(__NR_fsopen, "bpf", 0);
+	if (fs < 0)
+		return fail("fsopen");
+	if (write(to_parent, &fs, sizeof(fs)) != sizeof(fs) ||
+	    read(from_parent, &go, 1) != 1)
+		return fail("handoff");
+	/* fsmount() gives an O_PATH descriptor, which a token cannot take. */
+	mnt = syscall(__NR_fsmount, fs, 0, 0);
+	if (mnt < 0)
+		return fail("fsmount");
+	root = openat(mnt, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (root < 0)
+		return fail("open_root");
+	attr.token_create.bpffs_fd = root;
+	token = sys_bpf(BPF_TOKEN_CREATE, &attr);
+	if (token < 0)
+		return fail("token");
+	printf("token fd\n");
+	printf("map ");
+	report(map_create_token(token));
+	printf("lsm ");
+	report(load_token(BPF_PROG_TYPE_LSM, BPF_LSM_MAC, 1, 0, return_zero,
+			  ARRAY_SIZE(return_zero), token));
+	return 0;
+}
+
+static int delegate_all(pid_t child, int child_fs)
+{
+	static const char *const options[] = {
+		"delegate_cmds", "delegate_maps", "delegate_progs",
+		"delegate_attachs",
+	};
+	int pidfd, fs, ret = 0;
+	size_t i;
+
+	pidfd = syscall(__NR_pidfd_open, child, 0);
+	if (pidfd < 0)
+		return -1;
+	fs = syscall(__NR_pidfd_getfd, pidfd, child_fs, 0);
+	close(pidfd);
+	if (fs < 0)
+		return -1;
+	for (i = 0; i < ARRAY_SIZE(options) && !ret; i++)
+		ret = syscall(__NR_fsconfig, fs, FSCONFIG_SET_STRING,
+			      options[i], "any", 0);
+	if (!ret)
+		ret = syscall(__NR_fsconfig, fs, FSCONFIG_CMD_CREATE, NULL,
+			      NULL, 0);
+	close(fs);
+	return ret;
+}
+
+static int token(void)
+{
+	int to_parent[2], from_parent[2], child_fs, status;
+	pid_t child;
+
+	if (pipe(to_parent) || pipe(from_parent))
+		return fail("pipe");
+	fflush(stdout);
+	child = fork();
+	if (child < 0)
+		return fail("fork");
+	if (!child) {
+		close(to_parent[0]);
+		close(from_parent[1]);
+		status = token_child(to_parent[1], from_parent[0]);
+		fflush(stdout);
+		_exit(status);
+	}
+	close(to_parent[1]);
+	close(from_parent[0]);
+	if (read(to_parent[0], &child_fs, sizeof(child_fs)) !=
+	    sizeof(child_fs) || delegate_all(child, child_fs) ||
+	    write(from_parent[1], "", 1) != 1) {
+		kill(child, SIGKILL);
+		waitpid(child, NULL, 0);
+		return fail("delegate");
+	}
+	if (waitpid(child, &status, 0) < 0)
+		return fail("waitpid");
+	return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
 static int pin_new(const char *path)
@@ -391,6 +539,8 @@ int main(int argc, char **argv)
 		return kernel_get(argv[2]);
 	if (argc == 3 && !strcmp(argv[1], "link-get"))
 		return link_get(argv[2]);
+	if (argc == 2 && !strcmp(argv[1], "token"))
+		return token();
 	if (argc == 2 && !strcmp(argv[1], "objects")) {
 		walk(true);
 		walk(false);
@@ -398,7 +548,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	fprintf(stderr,
-		"usage: %s own <pin> | load lsm|fmodret|fentry|override | pin <path> | kernel-get own|<map-id> | link-get own|<link-id> | objects\n",
+		"usage: %s own <pin> | load lsm|fmodret|fentry|override | pin <path> | token | kernel-get own|<map-id> | link-get own|<link-id> | objects\n",
 		argv[0]);
 	return 2;
 }

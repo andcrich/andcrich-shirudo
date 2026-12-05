@@ -182,9 +182,10 @@ static __always_inline int shirudo_shared_link(__u32 link_id)
  * What shared mode still refuses is every route to shirudo's own
  * objects. lsm/bpf_map and lsm/bpf_prog keep its maps and programs from
  * every descriptor, shirudo_shared_link() its links from every id, and
- * lsm/inode_permission the pins of the private bpffs. A token would hand
- * BPF to tasks root never vetted. A command not listed here stays
- * refused until it is classified.
+ * lsm/inode_permission the pins of the private bpffs. A token reaches no
+ * further: only root can set up the delegation it comes from, and every
+ * hook here applies to the task that holds it as to root. A command not
+ * listed here stays refused until it is classified.
  */
 static __always_inline int shirudo_shared_bpf(int cmd, union bpf_attr *attr)
 {
@@ -227,6 +228,7 @@ static __always_inline int shirudo_shared_bpf(int cmd, union bpf_attr *attr)
 	case BPF_PROG_GET_FD_BY_ID:
 	case BPF_BTF_GET_FD_BY_ID:
 	case BPF_TASK_FD_QUERY:
+	case BPF_TOKEN_CREATE:
 		return 0;
 
 	default:

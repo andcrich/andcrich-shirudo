@@ -237,8 +237,10 @@ tasks keep the strict rules.
 The BPF system call
     ``lsm/bpf`` admits the commands that create, load, write, attach,
     detach and pin, and the ``*_GET_FD_BY_ID`` commands for maps,
-    programs and BTF, and ``BPF_LINK_GET_FD_BY_ID`` for a link that is
-    not shirudo's. It refuses ``BPF_TOKEN_CREATE`` and every
+    programs and BTF, ``BPF_LINK_GET_FD_BY_ID`` for a link that is not
+    shirudo's, and ``BPF_TOKEN_CREATE``: only root can mount the bpffs
+    a token is delegated from, and every hook of this page applies to
+    the task holding the token as to root. It refuses every
     unclassified command.
     ``lsm/bpf_prog_load`` admits every program but an LSM program, whose
     kfuncs write ``security.bpf.`` labels past the seal's hooks, and a
@@ -421,8 +423,8 @@ Hooks in bpf2
        tracepoint open, object pin, object get, map and link fd by id,
        to a task without authority. Every unclassified command to every
        caller. In shared mode, only link fd by id for a link of
-       shirudo's or one ``shirudo_links`` lacks, token create and
-       unclassified commands to a task without authority. Allows every
+       shirudo's or one ``shirudo_links`` lacks, and unclassified
+       commands, to a task without authority. Allows every
        call with ``kernel`` true and the read-only
        commands: map lookups, ``GET_NEXT_ID``, ``PROG_GET_FD_BY_ID``,
        ``BTF_GET_FD_BY_ID``, ``OBJ_GET_INFO_BY_FD``, ``PROG_QUERY``,

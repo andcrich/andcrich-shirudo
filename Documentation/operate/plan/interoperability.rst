@@ -149,10 +149,11 @@ Other BPF users in shared enforcement
    (``ObjGet``), creating a pin or any other entry there
    (``PinEntry``), a descriptor of a map, program or link shirudo owns,
    which fails with ``ENOENT`` as if it did not exist and moves no
-   counter, ``BPF_TOKEN_CREATE`` and every command shirudo has not
-   classified (``BpfCommand``). The kexec, lockdown,
-   keyring, TPM, image and seal guards are those of ``strict``, so
-   ``bpf_probe_write_user()`` stays unavailable.
+   counter, and every command shirudo has not classified
+   (``BpfCommand``). Tokens work: root may delegate BPF to a user
+   namespace, and the tasks there get what root gets. The kexec,
+   lockdown, keyring, TPM, image and seal guards are those of
+   ``strict``, so ``bpf_probe_write_user()`` stays unavailable.
 :What to do: Load datapaths and tracing tools as on any host.
 
 What common software sees in shared enforcement:
@@ -167,9 +168,7 @@ What common software sees in shared enforcement:
      - Create their maps, load and attach their tc, XDP, cgroup and
        socket programs, and pin under ``/sys/fs/bpf``. An agent that
        walks every id, as Cilium's does at each metrics collection,
-       skips shirudo's objects without moving a counter. cilium/ebpf
-       tries a token once each time it starts, which moves
-       ``BpfCommand``; it goes on without one.
+       skips shirudo's objects without moving a counter.
    * - ``bpftool``
      - ``prog show``, ``map show`` and ``link show`` list root's objects
        and leave out shirudo's.
@@ -181,6 +180,11 @@ What common software sees in shared enforcement:
    * - systemd
      - Its BPF-based settings work except ``RestrictFileSystems=``,
        which is an LSM program; units that set it start without it.
+       ``PrivateBPF=`` and ``BPFDelegate*=`` delegate BPF to the unit
+       with a token, and the unit gets what root gets.
+   * - LXD, Incus
+     - ``security.delegate_bpf`` delegates BPF to a container with a
+       token, and the container gets what root gets.
 
 systemd's BPF-based settings
 ----------------------------
@@ -459,10 +463,12 @@ Hibernation and suspend
 Containers and Kubernetes
 -------------------------
 
-:BPF: The gates apply in every namespace. ``BPF_TOKEN_CREATE`` is refused
-   (``BpfCommand``), so a bpffs mounted with ``delegate_cmds=`` and its
-   kin gives a container nothing. A container may mount a bpffs of its
-   own, but nothing can be pinned there (``ObjPin``).
+:BPF: The gates apply in every namespace. In strict enforcement
+   ``BPF_TOKEN_CREATE`` is refused (``BpfCommand``), so a bpffs mounted
+   with ``delegate_cmds=`` and its kin gives a container nothing; in
+   shared enforcement the container gets what root gets. A container
+   may mount a bpffs of its own, but in strict enforcement nothing can
+   be pinned there (``ObjPin``).
 :Device rules: On cgroup v2, container runtimes and systemd enforce
    device access with ``BPF_PROG_TYPE_CGROUP_DEVICE`` programs, and their
    loads are refused (``LoadNotLoader``). How a runtime reacts is up to
