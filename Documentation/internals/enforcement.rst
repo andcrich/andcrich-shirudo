@@ -244,7 +244,14 @@ The BPF system call
     kfuncs write ``security.bpf.`` labels past the seal's hooks, and a
     modify-return program, which could return a positive value from a
     ``security_*`` function: that skips every LSM, and the callers, which
-    test for a negative one, take it for a pass.
+    test for a negative one, take it for a pass. ``lsm/bpf_prog``
+    refuses every descriptor of a program that calls
+    ``bpf_override_return()``, which the verifier marks before
+    ``bpf_prog_load()`` asks for the first one, so its load fails: such
+    a kprobe program makes a function of the error-injection list,
+    every syscall entry among them, return a value of its choosing
+    without running, and a shirudo task would record a pin or a write
+    that never happened.
 
 shirudo's objects
     ``lsm/bpf_map`` and ``lsm/bpf_prog`` refuse a descriptor of an
@@ -446,8 +453,10 @@ Hooks in bpf2
    * - ``lsm/bpf_prog``
      - An XDP program descriptor to a task without authority, including
        acquisition by program ID. Other program types stay allowed. In
-       shared mode, a descriptor of a program shirudo owns, of any type.
-     - ``EACCES``, ``ENOENT`` in shared mode: ``ObjGet``
+       shared mode, a descriptor of a program shirudo owns, of any type,
+       and of a program that calls ``bpf_override_return()``.
+     - ``EACCES``, ``ENOENT`` in shared mode: ``ObjGet``. ``EACCES`` for
+       an override program: ``LoadNotLoader``
      - Closed.
    * - ``lsm/bpf_map_create``, ``lsm/bpf_map_free``,
        ``lsm/bpf_prog_free``

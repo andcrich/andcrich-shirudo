@@ -370,6 +370,25 @@ int BPF_PROG(shirudo_lsm_bpf_map, struct bpf_map *map, fmode_t fmode,
 }
 
 /*
+ * A program that calls bpf_override_return() makes a function on the
+ * error-injection list, every syscall entry among them, return what it
+ * chooses without running: a shirudo task would record a pin or a write
+ * that never happened. The verifier marks such a program before
+ * bpf_prog_load() asks for its first descriptor, so refusing every
+ * descriptor of it to root leaves root nothing to attach, while
+ * shirudo's own shields keep the helper.
+ */
+static __always_inline int shirudo_shared_prog(struct bpf_prog *prog)
+{
+	if (shirudo_owns(prog->aux, BOOT_OBJECT_PROG,
+			 BPF_CORE_READ(prog, aux, id)))
+		return shirudo_tamper_deny(TAMPER_OBJ_GET, -ENOENT);
+	if (BPF_CORE_READ_BITFIELD_PROBED(prog, kprobe_override))
+		return shirudo_tamper_deny(TAMPER_LOAD_NOT_LOADER, -EACCES);
+	return 0;
+}
+
+/*
  * XDP descriptors also authorize netlink attachment, outside lsm/bpf. In
  * shared mode a descriptor of one of shirudo's programs would let root
  * replace it with an extension program, test-run it or attach it again.
@@ -379,12 +398,8 @@ int BPF_PROG(shirudo_lsm_bpf_prog, struct bpf_prog *prog, int ret)
 {
 	if (ret)
 		return ret;
-	if (shirudo_shared_other()) {
-		if (shirudo_owns(prog->aux, BOOT_OBJECT_PROG,
-				 BPF_CORE_READ(prog, aux, id)))
-			return shirudo_tamper_deny(TAMPER_OBJ_GET, -ENOENT);
-		return 0;
-	}
+	if (shirudo_shared_other())
+		return shirudo_shared_prog(prog);
 	if (BPF_CORE_READ(prog, type) == BPF_PROG_TYPE_XDP)
 		return shirudo_self_or_deny(TAMPER_OBJ_GET);
 	return 0;

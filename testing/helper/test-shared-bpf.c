@@ -5,8 +5,9 @@
  * What a root task without runtime authority can do with bpf() in shared
  * enforcement, through the raw syscall; each command prints "ok", "fd" or
  * "errno=<n>". "own <pin>" creates, writes and pins a map and loads a
- * socket filter, both named shirudo_probe; "load lsm|fmodret|fentry"
- * loads such a program; "pin <path>" pins a new map there; "kernel-get
+ * socket filter, both named shirudo_probe; "load lsm|fmodret|fentry|
+ * override" loads such a program, "override" a kprobe program that calls
+ * bpf_override_return(); "pin <path>" pins a new map there; "kernel-get
  * own|<map-id>" has a syscall program open a map by id from inside the
  * kernel; "link-get own|<link-id>" opens a link by id, "own" one of a
  * raw tracepoint it attaches; "objects" prints "map|prog <id>
@@ -51,6 +52,14 @@ static int report(int fd)
 }
 
 static const struct bpf_insn return_zero[] = {
+	{ .code = BPF_ALU64 | BPF_MOV | BPF_K, .dst_reg = BPF_REG_0 },
+	{ .code = BPF_JMP | BPF_EXIT },
+};
+
+/* bpf_override_return(ctx, 0): the probed function returns 0 unrun. */
+static const struct bpf_insn override_zero[] = {
+	{ .code = BPF_ALU64 | BPF_MOV | BPF_K, .dst_reg = BPF_REG_2 },
+	{ .code = BPF_JMP | BPF_CALL, .imm = BPF_FUNC_override_return },
 	{ .code = BPF_ALU64 | BPF_MOV | BPF_K, .dst_reg = BPF_REG_0 },
 	{ .code = BPF_JMP | BPF_EXIT },
 };
@@ -160,6 +169,10 @@ static int load_kind(const char *kind)
 		return report(load(BPF_PROG_TYPE_TRACING, BPF_MODIFY_RETURN, 1));
 	if (!strcmp(kind, "fentry"))
 		return report(load(BPF_PROG_TYPE_TRACING, BPF_TRACE_FENTRY, 1));
+	if (!strcmp(kind, "override"))
+		return report(load_insns(BPF_PROG_TYPE_KPROBE, 0, 0, 0,
+					 override_zero,
+					 ARRAY_SIZE(override_zero)));
 	return 2;
 }
 
@@ -385,7 +398,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	fprintf(stderr,
-		"usage: %s own <pin> | load lsm|fmodret|fentry | pin <path> | kernel-get own|<map-id> | link-get own|<link-id> | objects\n",
+		"usage: %s own <pin> | load lsm|fmodret|fentry|override | pin <path> | kernel-get own|<map-id> | link-get own|<link-id> | objects\n",
 		argv[0]);
 	return 2;
 }

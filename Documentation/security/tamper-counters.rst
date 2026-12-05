@@ -39,7 +39,8 @@ counter.
      - ``lsm/bpf``: ``BPF_PROG_LOAD`` of a type other than
        ``BPF_PROG_TYPE_SYSCALL``, every userspace caller; in shared
        enforcement ``lsm/bpf_prog_load`` instead: an LSM or a
-       modify-return program from a task without runtime authority
+       modify-return program from a task without runtime authority, and
+       ``lsm/bpf_prog``: a program that calls ``bpf_override_return()``
      - ``EACCES``
    * - ``LoadUnsigned``
      - loader-type program load without a signature

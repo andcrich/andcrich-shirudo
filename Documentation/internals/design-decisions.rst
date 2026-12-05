@@ -171,9 +171,11 @@ leaves ``bpf()`` to root and guards ownership instead: every route to a
 map or program descriptor passes ``lsm/bpf_map`` or ``lsm/bpf_prog``,
 which refuse the objects shirudo created, and links, which no hook sees
 handed out, stay out of reach by id and by pin. What stays closed is
-what would write shirudo's state past those hooks: LSM programs, whose
-kfuncs write the seal's labels, and ``bpf_probe_write_user()``, which
-lockdown refuses. Root's BPF still runs with kernel privilege, so the
+what would write shirudo's state past those hooks or lie to its
+processes: LSM programs, whose kfuncs write the seal's labels, programs
+that call ``bpf_override_return()``, which make a syscall return a value
+of their choosing without running, and ``bpf_probe_write_user()``,
+which lockdown refuses. Root's BPF still runs with kernel privilege, so the
 mode is for hosts whose root is trusted with BPF, and evidence from
 them does not cover what root loads (A17 and R26 in
 :doc:`/security/threat-model`).

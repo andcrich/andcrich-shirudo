@@ -143,7 +143,8 @@ Other BPF users in shared enforcement
    maps, programs, links and private bpffs out of its reach, see
    :doc:`/internals/enforcement`. Use it only where root is trusted with
    BPF (A17 in :doc:`/security/threat-model`).
-:Still refused: an LSM or a modify-return (``fmod_ret``) program
+:Still refused: an LSM program, a modify-return (``fmod_ret``)
+   program and a program that calls ``bpf_override_return()``
    (``LoadNotLoader``), opening a pin in ``/run/shirudo/bpffs``
    (``ObjGet``), creating a pin or any other entry there
    (``PinEntry``), a descriptor of a map, program or link shirudo owns,

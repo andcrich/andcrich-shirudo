@@ -1775,6 +1775,18 @@ included, and the callers, which test for a negative value, go on as
 if the check had passed, so that ``security_bpf_map()`` returning 1
 would hand out a descriptor of ``shirudo_tasks``.
 
+``lsm/bpf_prog`` refuses a task without runtime authority every
+descriptor of a program that calls ``bpf_override_return()``
+(``LoadNotLoader``), where the kernel has
+``CONFIG_BPF_KPROBE_OVERRIDE``. Such a kprobe program makes a function
+of the error-injection list, every syscall entry among them, return a
+value of its choosing without running: a kprobe that picks shirudo's
+tasks could fake the ``BPF_OBJ_PIN`` of a upatch's link, which then
+detaches as the command exits while the register records the load. The
+verifier marks the program before ``bpf_prog_load()`` asks for its
+first descriptor, so the load fails and root has nothing to attach.
+shirudo's own shields keep the helper.
+
 .. rst-class:: facts
 
 :Adversary: ADV-B on a target in shared enforcement, through ``bpf()``
@@ -1784,9 +1796,10 @@ would hand out a descriptor of ``shirudo_tasks``.
    ``lsm/bpf_prog_free``, ``lsm/inode_permission``,
    ``fentry/bpf_link_settle``, ``fentry/bpf_link_free_id``
 :Refusal: ``ENOENT`` from opening one of shirudo's maps, programs or
-   links, or a link the record lacks;
-   ``EACCES`` from the other refused ``bpf()`` calls and from opening a
-   pin of the private bpffs; ``EPERM`` from creating an entry there;
+   links, or a link the record lacks; ``EACCES`` from the other refused
+   ``bpf()`` calls, from loading a program that calls
+   ``bpf_override_return()`` and from opening a pin of the private
+   bpffs; ``EPERM`` from creating an entry there;
    ``ENOMEM`` from a creation by shirudo that cannot be recorded
 :Counters: ``ObjGet``, ``MapFdWrite``, ``PinEntry``, ``LoadNotLoader``,
    ``BpfCommand``
@@ -2218,15 +2231,14 @@ R24 A Java agent reaches only the JVMs its options reach
 R26 Shared enforcement trusts root's BPF
    In shared enforcement root's programs run with what the kernel gives
    BPF. They read kernel memory and shirudo's process memory with
-   ``bpf_probe_read_kernel()``, make the functions of the
-   error-injection list fail through ``bpf_override_return()`` where
-   the kernel has ``CONFIG_BPF_KPROBE_OVERRIDE``, send signals, and
-   steer scheduling and traffic. None of it writes shirudo's state or
-   passes a check: ``bpf_probe_write_user()`` is a lockdown reason of
-   integrity mode, which ``lsm/locked_down`` refuses to every caller;
-   the error-injection list holds no permission check, and an override
-   only makes a function fail; root loads no LSM and no modify-return
-   program; and shirudo's objects stay out of reach (T16). What root
+   ``bpf_probe_read_kernel()``, send signals, and steer scheduling and
+   traffic. None of it writes shirudo's state or passes a check:
+   ``bpf_probe_write_user()`` is a lockdown reason of integrity mode,
+   which ``lsm/locked_down`` refuses to every caller; root loads no LSM
+   program, no modify-return program and no program that calls
+   ``bpf_override_return()``, which could make a syscall of a shirudo
+   task return a value of root's choosing without running; and
+   shirudo's objects stay out of reach (T16). What root
    can do is make shirudo's operations fail. The register records
    shirudo's upatches and nothing of root's BPF, so evidence from a
    shared target does not show what else runs. The mode is part of the
