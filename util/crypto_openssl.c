@@ -131,6 +131,18 @@ int sha256_buffer(const void *data, size_t len,
 	return ret;
 }
 
+int sha384_buffer(const void *data, size_t len,
+		  __u8 out[CRYPTO_SHA384_LEN])
+{
+	size_t outl = 0;
+
+	if (EVP_Q_digest(NULL, "SHA384", NULL, data, len, out, &outl) == 1 &&
+	    outl == CRYPTO_SHA384_LEN)
+		return 0;
+	memset(out, 0, CRYPTO_SHA384_LEN);
+	return -EIO;
+}
+
 int base64_encode(const __u8 *data, size_t len,
 		  char *out, size_t out_sz)
 {
@@ -490,8 +502,8 @@ done:
 	return ret;
 }
 
-int hmac_sha256(const __u8 *key, size_t key_len,
-		const void *data, size_t len, __u8 out[32])
+static int hmac(const char *digest, const __u8 *key, size_t key_len,
+		const void *data, size_t len, __u8 *out, size_t out_len)
 {
 	EVP_MAC_CTX *ctx = NULL;
 	OSSL_PARAM params[2];
@@ -502,17 +514,29 @@ int hmac_sha256(const __u8 *key, size_t key_len,
 	mac = EVP_MAC_fetch(NULL, "HMAC", NULL);
 	if (!mac)
 		return -EIO;
-	params[0] = OSSL_PARAM_construct_utf8_string("digest", (char *)"SHA256",
+	params[0] = OSSL_PARAM_construct_utf8_string("digest", (char *)digest,
 						     0);
 	params[1] = OSSL_PARAM_construct_end();
 	ctx = EVP_MAC_CTX_new(mac);
 	if (ctx && EVP_MAC_init(ctx, key, key_len, params) == 1 &&
 	    EVP_MAC_update(ctx, data, len) == 1 &&
-	    EVP_MAC_final(ctx, out, &outl, 32) == 1 && outl == 32)
+	    EVP_MAC_final(ctx, out, &outl, out_len) == 1 && outl == out_len)
 		ret = 0;
 	EVP_MAC_CTX_free(ctx);
 	EVP_MAC_free(mac);
 	return ret;
+}
+
+int hmac_sha256(const __u8 *key, size_t key_len,
+		const void *data, size_t len, __u8 out[CRYPTO_SHA256_LEN])
+{
+	return hmac("SHA256", key, key_len, data, len, out, CRYPTO_SHA256_LEN);
+}
+
+int hmac_sha384(const __u8 *key, size_t key_len,
+		const void *data, size_t len, __u8 out[CRYPTO_SHA384_LEN])
+{
+	return hmac("SHA384", key, key_len, data, len, out, CRYPTO_SHA384_LEN);
 }
 
 int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
@@ -525,6 +549,26 @@ int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
 	if (!ctx || len > INT_MAX)
 		goto out;
 	if (EVP_EncryptInit_ex(ctx, EVP_aes_128_cfb128(), NULL, key, iv) == 1 &&
+	    EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
+	    EVP_EncryptUpdate(ctx, out, &n, in, (int)len) == 1 &&
+	    EVP_EncryptFinal_ex(ctx, out + n, &fin) == 1 &&
+	    (size_t)n + (size_t)fin == len)
+		ret = 0;
+out:
+	EVP_CIPHER_CTX_free(ctx);
+	return ret;
+}
+
+int aes256_cfb_encrypt(const __u8 key[32], const __u8 *in,
+		       size_t len, __u8 *out)
+{
+	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+	int n = 0, fin = 0, ret = -EIO;
+	__u8 iv[16] = {};
+
+	if (!ctx || len > INT_MAX)
+		goto out;
+	if (EVP_EncryptInit_ex(ctx, EVP_aes_256_cfb128(), NULL, key, iv) == 1 &&
 	    EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
 	    EVP_EncryptUpdate(ctx, out, &n, in, (int)len) == 1 &&
 	    EVP_EncryptFinal_ex(ctx, out + n, &fin) == 1 &&

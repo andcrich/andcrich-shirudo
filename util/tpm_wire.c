@@ -303,6 +303,19 @@ int tpm_object_name(const __u8 *public, size_t len,
 	return sha256_buffer(public, len, name + 2);
 }
 
+int tpm_object_name_sha384(const __u8 *public, size_t len,
+			   __u8 name[TPM_EK_NAME_LEN])
+{
+	struct reader r = { public, len };
+	__u16 type, alg;
+
+	if (get16(&r, &type) || get16(&r, &alg) ||
+	    alg != TPM_ALG_SHA384)
+		return -EINVAL;
+	put_be16(name, TPM_ALG_SHA384);
+	return sha384_buffer(public, len, name + 2);
+}
+
 int tpm_qualified_name(__u32 hierarchy,
 		       const __u8 name[TPM_NAME_LEN],
 		       __u8 out[TPM_NAME_LEN])
@@ -319,6 +332,14 @@ const __u8 shirudo_tpm_ek_policy[32] = {
 	0x83, 0x71, 0x97, 0x67, 0x44, 0x84, 0xb3, 0xf8, 0x1a, 0x90, 0xcc,
 	0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
 	0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa,
+};
+
+const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN] = {
+	0xb2, 0x6e, 0x7d, 0x28, 0xd1, 0x1a, 0x50, 0xbc, 0x53, 0xd8, 0x82,
+	0xbc, 0xf5, 0xfd, 0x3a, 0x1a, 0x07, 0x41, 0x48, 0xbb, 0x35, 0xd3,
+	0xb4, 0xe4, 0xcb, 0x1c, 0x0a, 0xd9, 0xbd, 0xe4, 0x19, 0xca, 0xcb,
+	0x47, 0xba, 0x09, 0x69, 0x96, 0x46, 0x15, 0x0f, 0x9f, 0xc0, 0x00,
+	0xf3, 0xf8, 0x0e, 0x12,
 };
 
 int tpm_public_parse(const __u8 *buf, size_t len,
@@ -498,6 +519,45 @@ int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
 	return ret;
 }
 
+int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
+		    const __u8 *ctx_u, size_t u_len,
+		    const __u8 *ctx_v, size_t v_len,
+		    __u8 *out, size_t out_len)
+{
+	__u8 buf[4 + 64 + 1 + 2 * TPM_NAME_LEN + 4], block[TPM_SHA384_LEN];
+	size_t label_len = strlen(label), done = 0, off, n;
+	int ret = 0;
+	__u32 i;
+
+	if (label_len > 64 || u_len > TPM_NAME_LEN ||
+	    v_len > TPM_NAME_LEN || out_len > 4096)
+		return -EINVAL;
+	for (i = 1; done < out_len; i++) {
+		put_be32(buf, i);
+		off = 4;
+		memcpy(buf + off, label, label_len);
+		off += label_len;
+		buf[off++] = 0;
+		if (u_len)
+			memcpy(buf + off, ctx_u, u_len);
+		off += u_len;
+		if (v_len)
+			memcpy(buf + off, ctx_v, v_len);
+		off += v_len;
+		put_be32(buf + off, (__u32)(out_len * 8));
+		off += 4;
+		if (hmac_sha384(key, key_len, buf, off, block)) {
+			ret = -EIO;
+			break;
+		}
+		n = min(out_len - done, sizeof(block));
+		memcpy(out + done, block, n);
+		done += n;
+	}
+	memzero_explicit(block, sizeof(block));
+	return ret;
+}
+
 int tpm_kdfe(const __u8 z[32], const char *label,
 	     const __u8 *party_u, size_t u_len,
 	     const __u8 *party_v, size_t v_len, __u8 out[32])
@@ -552,6 +612,40 @@ int tpm_credential_protect(const __u8 seed[32],
 	put_be16(out, 32);
 	memcpy(out + 2, mac, 32);
 	memcpy(out + 34, enc, sizeof(enc));
+	ret = 0;
+out:
+	memzero_explicit(plain, sizeof(plain));
+	memzero_explicit(sym_key, sizeof(sym_key));
+	memzero_explicit(hmac_key, sizeof(hmac_key));
+	return ret;
+}
+
+int tpm_credential_protect_sha384(const __u8 seed[TPM_SHA384_LEN],
+				  const __u8 name[TPM_NAME_LEN],
+				  const __u8 credential[TPM_CREDENTIAL_LEN],
+				  __u8 out[TPM_ID_OBJECT_SHA384_LEN])
+{
+	__u8 plain[2 + TPM_CREDENTIAL_LEN], enc[sizeof(plain)];
+	__u8 mac_in[sizeof(enc) + TPM_NAME_LEN], mac[TPM_SHA384_LEN];
+	__u8 sym_key[32], hmac_key[TPM_SHA384_LEN];
+	int ret = -EIO;
+
+	if (tpm_kdfa_sha384(seed, TPM_SHA384_LEN, "STORAGE", name,
+			    TPM_NAME_LEN, NULL, 0, sym_key, sizeof(sym_key)))
+		goto out;
+	put_be16(plain, TPM_CREDENTIAL_LEN);
+	memcpy(plain + 2, credential, TPM_CREDENTIAL_LEN);
+	if (aes256_cfb_encrypt(sym_key, plain, sizeof(plain), enc) ||
+	    tpm_kdfa_sha384(seed, TPM_SHA384_LEN, "INTEGRITY", NULL, 0, NULL,
+			    0, hmac_key, sizeof(hmac_key)))
+		goto out;
+	memcpy(mac_in, enc, sizeof(enc));
+	memcpy(mac_in + sizeof(enc), name, TPM_NAME_LEN);
+	if (hmac_sha384(hmac_key, sizeof(hmac_key), mac_in,
+			sizeof(mac_in), mac))
+		goto out;
+	tpm_put2b(out, mac, sizeof(mac));
+	memcpy(out + 2 + sizeof(mac), enc, sizeof(enc));
 	ret = 0;
 out:
 	memzero_explicit(plain, sizeof(plain));

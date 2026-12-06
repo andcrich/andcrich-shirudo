@@ -18,6 +18,7 @@
 #include <shirudo/misc.h>
 
 #define CRYPTO_SHA256_LEN 32
+#define CRYPTO_SHA384_LEN 48
 #define CRYPTO_P384_LEN	48
 
 struct sha256_ctx {
@@ -33,6 +34,9 @@ void sha256_free(struct sha256_ctx *ctx);
 /* Where it fails, out is all zeros. */
 int sha256_buffer(const void *data, size_t len,
 		  __u8 out[CRYPTO_SHA256_LEN]) __must_check;
+/* Where it fails, out is all zeros. */
+int sha384_buffer(const void *data, size_t len,
+		  __u8 out[CRYPTO_SHA384_LEN]) __must_check;
 /*
  * BASE64_LEN() is the length of the base64 of n bytes and BASE64_SIZE()
  * the out_sz base64_encode() needs for them, its terminator included.
@@ -113,9 +117,14 @@ int tls_curl_policy(CURL *curl, struct tls_ca *ca) __must_check;
 int hmac_sha256(const __u8 *key, size_t key_len,
 		const void *data, size_t len,
 		__u8 out[CRYPTO_SHA256_LEN]) __must_check;
+int hmac_sha384(const __u8 *key, size_t key_len,
+		const void *data, size_t len,
+		__u8 out[CRYPTO_SHA384_LEN]) __must_check;
 
-/* AES-128 in CFB mode with a zero IV and no padding. */
+/* AES-128 and AES-256 in CFB mode with a zero IV and no padding. */
 int aes128_cfb_encrypt(const __u8 key[16], const __u8 *in,
+		       size_t len, __u8 *out) __must_check;
+int aes256_cfb_encrypt(const __u8 key[32], const __u8 *in,
 		       size_t len, __u8 *out) __must_check;
 
 /*

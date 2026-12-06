@@ -858,12 +858,13 @@ Attestation, event logs, and TPM
      - The policy, name and cpHash digests of :src:`util/tpm_wire.c`,
        the register's policy, ``tpm_writer_auth_hash()``
      - Names of any length, every PCR mask, up to 24 PCR values, SHA-256
-       as any result
+       and SHA-384 as any result
      - Each reads only whole inputs and writes only its output; an object
-       name has a public area of 4 bytes or more; a writer's
+       name of either hash has a public area of 4 bytes or more; a writer's
        authorization takes a nonce of 1 to 64 bytes
    * - ``tpm-kdf``
-     - ``tpm_kdfa()``, ``tpm_kdfe()``, ``tpm_credential_protect()``
+     - ``tpm_kdfa()``, ``tpm_kdfa_sha384()``, ``tpm_kdfe()``,
+       ``tpm_credential_protect()``, ``tpm_credential_protect_sha384()``
      - Labels up to 66 bytes, outputs up to 64, any context
      - Reads and writes only what it is given; an oversized context or
        party is refused

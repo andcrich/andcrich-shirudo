@@ -31,6 +31,10 @@ BUILD_BUG_ON_MSG(TPM_NAME_LEN != 2 + TPM_DIGEST_LEN,
 #define TPM_ALG_RSA		0x0001u
 #define TPM_ALG_AES		0x0006u
 #define TPM_ALG_SHA256		0x000Bu
+#define TPM_ALG_SHA384		0x000Cu
+#define TPM_SHA384_LEN		48
+/* The endorsement key's name: SHA-384 and its digest. */
+#define TPM_EK_NAME_LEN		(2 + TPM_SHA384_LEN)
 #define TPM_ALG_ECC		0x0023u
 #define TPM_ALG_ECDSA		0x0018u
 #define TPM_ALG_RSASSA		0x0014u
@@ -107,8 +111,12 @@ int tpm_nv_name(__u32 index, __u32 attrs,
 		__u16 data_size,
 		__u8 name[TPM_NAME_LEN]) __must_check;
 
+/* -EINVAL unless the public area names itself with SHA-256. */
 int tpm_object_name(const __u8 *public, size_t len,
 		    __u8 name[TPM_NAME_LEN]) __must_check;
+/* -EINVAL unless the public area names itself with SHA-384. */
+int tpm_object_name_sha384(const __u8 *public, size_t len,
+			   __u8 name[TPM_EK_NAME_LEN]) __must_check;
 
 /*
  * Qualified name of a primary object: nameAlg || SHA-256(hierarchy
@@ -127,6 +135,14 @@ int tpm_qualified_name(__u32 hierarchy,
  */
 #define TPM_EK_ATTRS		0x000300B2u
 extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
+
+/*
+ * The TCG high-range endorsement key templates' attributes and policy:
+ * userWithAuth as well, and a SHA-384 PolicyOR whose first branch is
+ * PolicySecret(TPM_RH_ENDORSEMENT).
+ */
+#define TPM_EK_HIGH_ATTRS	0x000300F2u
+extern const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN];
 
 /*
  * A TPMT_PUBLIC of the shapes shirudo makes or checks: a SHA-256-named
@@ -181,14 +197,19 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 			 struct tpm_ecc_public *out) __must_check;
 
 /*
- * The key derivations of TPM 2.0 Part 1 with SHA-256: KDFa (SP800-108
- * in counter mode) and KDFe (SP800-56A one-step). Labels are given
- * without their terminating NUL, which the derivation adds.
+ * The key derivations of TPM 2.0 Part 1: KDFa (SP800-108 in counter
+ * mode) with SHA-256 or SHA-384 and KDFe (SP800-56A one-step) with
+ * SHA-256. Labels are given without their terminating NUL, which the
+ * derivation adds.
  */
 int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
 	     const __u8 *ctx_u, size_t u_len,
 	     const __u8 *ctx_v, size_t v_len,
 	     __u8 *out, size_t out_len) __must_check;
+int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
+		    const __u8 *ctx_u, size_t u_len,
+		    const __u8 *ctx_v, size_t v_len,
+		    __u8 *out, size_t out_len) __must_check;
 int tpm_kdfe(const __u8 z[32], const char *label,
 	     const __u8 *party_u, size_t u_len,
 	     const __u8 *party_v, size_t v_len, __u8 out[32]) __must_check;
@@ -198,14 +219,21 @@ int tpm_kdfe(const __u8 z[32], const char *label,
  * endorsement key, the TPM2B_ID_OBJECT contents that
  * TPM2_ActivateCredential accepts for the object of the given name:
  * the integrity HMAC and the credential encrypted under keys both
- * derived from the seed and the name.
+ * derived from the seed and the name, with SHA-256 and AES-128-CFB or
+ * with SHA-384 and AES-256-CFB.
  */
 #define TPM_CREDENTIAL_LEN	32
 #define TPM_ID_OBJECT_LEN	(2 + 32 + 2 + TPM_CREDENTIAL_LEN)
+#define TPM_ID_OBJECT_SHA384_LEN (2 + TPM_SHA384_LEN + 2 + TPM_CREDENTIAL_LEN)
 int tpm_credential_protect(const __u8 seed[32],
 			   const __u8 name[TPM_NAME_LEN],
 			   const __u8 credential[TPM_CREDENTIAL_LEN],
 			   __u8 out[TPM_ID_OBJECT_LEN]) __must_check;
+int tpm_credential_protect_sha384(const __u8 seed[TPM_SHA384_LEN],
+				  const __u8 name[TPM_NAME_LEN],
+				  const __u8 credential[TPM_CREDENTIAL_LEN],
+				  __u8 out[TPM_ID_OBJECT_SHA384_LEN])
+	__must_check;
 
 /* A TPMT_SIGNATURE of ECDSA over SHA-256 on P-384. */
 #define TPM_ECDSA_SIGNATURE_LEN	(2u + 2 + 2 + TPM_P384_BYTES + 2 + TPM_P384_BYTES)

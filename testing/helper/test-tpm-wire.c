@@ -215,6 +215,20 @@ int main(int argc, char **argv)
 		puthex(res, res_len);
 		return 0;
 	}
+	if (strcmp(argv[1], "kdfa-sha384") == 0 && argc == 6) {
+		__u8 key[64], ctx[64], res[64];
+		size_t key_len, ctx_len, res_len = (size_t)atoi(argv[5]);
+
+		if (gethex(argv[2], key, sizeof(key), &key_len) ||
+		    gethex(strcmp(argv[4], "-") ? argv[4] : "", ctx, sizeof(ctx),
+			   &ctx_len) || res_len > sizeof(res))
+			return 2;
+		if (tpm_kdfa_sha384(key, key_len, argv[3], ctx, ctx_len, NULL,
+				    0, res, res_len))
+			return 1;
+		puthex(res, res_len);
+		return 0;
+	}
 	if (strcmp(argv[1], "kdfe") == 0 && argc == 6) {
 		__u8 z[32], u[64], v[64], res[32];
 		size_t z_len, u_len, v_len;
@@ -232,6 +246,11 @@ int main(int argc, char **argv)
 		puthex(shirudo_tpm_ek_policy, 32);
 		return 0;
 	}
+	if (strcmp(argv[1], "ek-policy-sha384") == 0) {
+		puthex(shirudo_tpm_ek_policy_sha384,
+		       sizeof(shirudo_tpm_ek_policy_sha384));
+		return 0;
+	}
 	if (strcmp(argv[1], "credential") == 0 && argc == 5) {
 		__u8 seed[32], name[TPM_NAME_LEN], cred[32];
 		__u8 blob[TPM_ID_OBJECT_LEN];
@@ -243,6 +262,22 @@ int main(int argc, char **argv)
 		    gethex(argv[4], cred, sizeof(cred), &n) || n != 32)
 			return 2;
 		if (tpm_credential_protect(seed, name, cred, blob))
+			return 1;
+		puthex(blob, sizeof(blob));
+		return 0;
+	}
+	if (strcmp(argv[1], "credential-sha384") == 0 && argc == 5) {
+		__u8 seed[TPM_SHA384_LEN], name[TPM_NAME_LEN], cred[32];
+		__u8 blob[TPM_ID_OBJECT_SHA384_LEN];
+		size_t n;
+
+		if (gethex(argv[2], seed, sizeof(seed), &n) ||
+		    n != sizeof(seed) ||
+		    gethex(argv[3], name, sizeof(name), &n) ||
+		    n != TPM_NAME_LEN ||
+		    gethex(argv[4], cred, sizeof(cred), &n) || n != 32)
+			return 2;
+		if (tpm_credential_protect_sha384(seed, name, cred, blob))
 			return 1;
 		puthex(blob, sizeof(blob));
 		return 0;

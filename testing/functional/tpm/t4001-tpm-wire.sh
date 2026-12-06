@@ -177,6 +177,52 @@ test_expect_success 'the endorsement policy is PolicySecret over the endorsement
 	[ "$(./$H ek-policy)" = "$(py "import hashlib; h = hashlib.sha256(bytes(32) + bytes.fromhex(\"00000151\") + bytes.fromhex(\"4000000b\")).digest(); print(hashlib.sha256(h).hexdigest())")" ]
 '
 
+test_expect_success 'the high-range endorsement policy is PolicyOR of PolicySecret and the second branch, in SHA-384' '
+	[ "$(./$H ek-policy-sha384)" = "$(py "
+import hashlib
+a = hashlib.sha384(bytes(48) + bytes.fromhex(\"00000151\") + bytes.fromhex(\"4000000b\")).digest()
+a = hashlib.sha384(a).digest()
+c = bytes.fromhex(\"d6032ce61f2fb3c240eb3cf6a33237ef2b6a16f4293c22b455e261cffd217ad5b4947c2d73e63005eed2dc2b3593d165\")
+print(hashlib.sha384(bytes(48) + bytes.fromhex(\"00000171\") + a + c).hexdigest())
+")" ]
+'
+
+test_expect_success 'KDFa derives with SHA-384 as the TPM does' '
+	key=$(py "print(\"11\" * 48)") &&
+	name=000b$(py "print(\"22\" * 32)") &&
+	[ "$(./$H kdfa-sha384 $key STORAGE $name 32)" = "$(py "import hmac, hashlib; print(hmac.new(bytes.fromhex(\"$key\"), (1).to_bytes(4, \"big\") + b\"STORAGE\\0\" + bytes.fromhex(\"$name\") + (256).to_bytes(4, \"big\"), hashlib.sha384).hexdigest()[:64])")" ] &&
+	[ "$(./$H kdfa-sha384 $key INTEGRITY - 64)" = "$(py "
+import hmac, hashlib
+k = bytes.fromhex(\"$key\")
+b = b\"\".join(hmac.new(k, i.to_bytes(4, \"big\") + b\"INTEGRITY\\0\" + (512).to_bytes(4, \"big\"), hashlib.sha384).digest() for i in (1, 2))
+print(b[:64].hex())
+")" ]
+'
+
+test_expect_success 'the SHA-384 credential blob is the TPM2B_ID_OBJECT of Part 1, 24.4' '
+	seed=$(py "print(\"33\" * 48)") &&
+	name=000b$(py "print(\"44\" * 32)") &&
+	cred=$(py "print(\"55\" * 32)") &&
+	blob=$(./$H credential-sha384 $seed $name $cred) &&
+	[ "${#blob}" = 168 ] &&
+	[ "$(echo "$blob" | cut -c1-4)" = 0030 ] &&
+	if py "import cryptography" 2>/dev/null; then
+		[ "$blob" = "$(py "
+import hmac, hashlib
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+seed, name, cred = (bytes.fromhex(h) for h in (\"$seed\", \"$name\", \"$cred\"))
+def kdfa(key, label, ctx, n):
+    return hmac.new(key, (1).to_bytes(4, \"big\") + label + b\"\\0\" + ctx + (n * 8).to_bytes(4, \"big\"), hashlib.sha384).digest()[:n]
+enc = Cipher(algorithms.AES(kdfa(seed, b\"STORAGE\", name, 32)), modes.CFB(bytes(16))).encryptor()
+e = enc.update((32).to_bytes(2, \"big\") + cred) + enc.finalize()
+mac = hmac.new(kdfa(seed, b\"INTEGRITY\", b\"\", 48), e + name, hashlib.sha384).digest()
+print(((48).to_bytes(2, \"big\") + mac + e).hex())
+")" ]
+	else
+		echo "python cryptography missing; blob format not cross-checked" >&2
+	fi
+'
+
 test_expect_success 'KDFa and KDFe derive as the TPM does' '
 	key=$(py "print(\"11\" * 32)") &&
 	name=000b$(py "print(\"22\" * 32)") &&

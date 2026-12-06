@@ -293,6 +293,58 @@ static void ecdsa_p384_verifies_its_digest_under_its_key_alone(void)
 	EVP_PKEY_free(key);
 }
 
+static void sha384_matches_fips_180_vector(void)
+{
+	static const __u8 want[CRYPTO_SHA384_LEN] = {
+		0xcb, 0x00, 0x75, 0x3f, 0x45, 0xa3, 0x5e, 0x8b,
+		0xb5, 0xa0, 0x3d, 0x69, 0x9a, 0xc6, 0x50, 0x07,
+		0x27, 0x2c, 0x32, 0xab, 0x0e, 0xde, 0xd1, 0x63,
+		0x1a, 0x8b, 0x60, 0x5a, 0x43, 0xff, 0x5b, 0xed,
+		0x80, 0x86, 0x07, 0x2b, 0xa1, 0xe7, 0xcc, 0x23,
+		0x58, 0xba, 0xec, 0xa1, 0x34, 0xc8, 0x25, 0xa7,
+	};
+	__u8 d[CRYPTO_SHA384_LEN];
+
+	ASSERT_EQ(sha384_buffer("abc", 3, d), 0);
+	EXPECT_MEMEQ(d, want, sizeof(want));
+}
+
+/* RFC 4231, test case 1. */
+static void hmac_sha384_matches_rfc_4231(void)
+{
+	static const __u8 want[CRYPTO_SHA384_LEN] = {
+		0xaf, 0xd0, 0x39, 0x44, 0xd8, 0x48, 0x95, 0x62,
+		0x6b, 0x08, 0x25, 0xf4, 0xab, 0x46, 0x90, 0x7f,
+		0x15, 0xf9, 0xda, 0xdb, 0xe4, 0x10, 0x1e, 0xc6,
+		0x82, 0xaa, 0x03, 0x4c, 0x7c, 0xeb, 0xc5, 0x9c,
+		0xfa, 0xea, 0x9e, 0xa9, 0x07, 0x6e, 0xde, 0x7f,
+		0x4a, 0xf1, 0x52, 0xe8, 0xb2, 0xfa, 0x9c, 0xb6,
+	};
+	__u8 key[20], mac[CRYPTO_SHA384_LEN];
+
+	memset(key, 0x0b, sizeof(key));
+	ASSERT_EQ(hmac_sha384(key, sizeof(key), "Hi There", 8, mac), 0);
+	EXPECT_MEMEQ(mac, want, sizeof(want));
+}
+
+/* As Python's cryptography encrypts it, with the zero IV. */
+static void aes256_cfb_encrypts_with_a_zero_iv(void)
+{
+	static const char plain[] = "shirudo credential, 34 bytes long!";
+	static const char want[] =
+		"81f869c45f2df0f0ca81ff0eb84003e9fc12de7c11f94e0068f81027ad0826b07d83";
+	__u8 key[32], out[sizeof(plain) - 1];
+	char hex[2 * sizeof(out) + 1];
+	size_t i;
+
+	for (i = 0; i < sizeof(key); i++)
+		key[i] = (__u8)i;
+	ASSERT_EQ(aes256_cfb_encrypt(key, (const __u8 *)plain, sizeof(out),
+				     out), 0);
+	hex_encode(out, sizeof(out), hex);
+	EXPECT_STREQ(hex, want);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(signers_need_a_complete_envelope),
 	UNIT_CASE(sha256_matches_fips_180_vector),
@@ -300,6 +352,9 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(only_an_mldsa87_certificate_is_one),
 	UNIT_CASE(a_signature_verifies_under_mldsa87_alone),
 	UNIT_CASE(ecdsa_p384_verifies_its_digest_under_its_key_alone),
+	UNIT_CASE(sha384_matches_fips_180_vector),
+	UNIT_CASE(hmac_sha384_matches_rfc_4231),
+	UNIT_CASE(aes256_cfb_encrypts_with_a_zero_iv),
 	UNIT_CASE(a_certificate_chains_to_its_issuer_alone),
 	UNIT_CASE(a_chain_under_an_rsa_1024_issuer_is_refused),
 	UNIT_CASE(a_chain_signed_with_sha1_or_md5_is_refused),
