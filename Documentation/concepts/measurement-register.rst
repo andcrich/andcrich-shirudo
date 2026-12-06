@@ -259,7 +259,7 @@ What attestation does not prove
   lists these among the threats to resolve.
 - It says nothing about earlier boots, because the register clears at
   every TPM reset.
-- The evidence is signed with ECDSA on P-256, a classical algorithm,
+- The evidence is signed with ECDSA on P-384, a classical algorithm,
   because TPM chips in deployed machines implement no post-quantum
   signature (:doc:`/concepts/background/pqc`). The artifacts it
   describes are signed with ML-DSA-87.

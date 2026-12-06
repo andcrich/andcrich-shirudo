@@ -167,13 +167,14 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 int tpm_public_marshal(const struct tpm_public *pub,
 		       __u8 *out, size_t cap, size_t *len) __must_check;
 
+/* An attestation key: ECDSA with SHA-256 on P-384. */
 struct tpm_ecc_public {
 	__u32		attrs;
 	__u16		scheme;
 	__u16		hash;
 	__u16		curve;
-	__u8		x[32];
-	__u8		y[32];
+	__u8		x[TPM_P384_BYTES];
+	__u8		y[TPM_P384_BYTES];
 };
 
 int tpm_ecc_public_parse(const __u8 *buf, size_t len,
@@ -206,8 +207,11 @@ int tpm_credential_protect(const __u8 seed[32],
 			   const __u8 credential[TPM_CREDENTIAL_LEN],
 			   __u8 out[TPM_ID_OBJECT_LEN]) __must_check;
 
+/* A TPMT_SIGNATURE of ECDSA over SHA-256 on P-384. */
+#define TPM_ECDSA_SIGNATURE_LEN	(2u + 2 + 2 + TPM_P384_BYTES + 2 + TPM_P384_BYTES)
 int tpm_ecdsa_signature_parse(const __u8 *buf, size_t len,
-			      __u8 r[32], __u8 s[32]) __must_check;
+			      __u8 r[TPM_P384_BYTES],
+			      __u8 s[TPM_P384_BYTES]) __must_check;
 
 struct tpm_attest {
 	__u16		type;
@@ -252,6 +256,7 @@ int tpm_attest_signer(const struct tpm_attest *a,
 		      const __u8 ak_name[TPM_NAME_LEN], bool *is) __must_check;
 int tpm_attest_verify(const __u8 *attest, size_t len,
 		      const __u8 *sig, size_t sig_len,
-		      const __u8 x[32], const __u8 y[32]) __must_check;
+		      const __u8 x[TPM_P384_BYTES],
+		      const __u8 y[TPM_P384_BYTES]) __must_check;
 
 #endif /* SHIRUDO_TPM_WIRE_H */

@@ -1250,7 +1250,7 @@ int tpm_ak_create(struct tpm *t, struct tpm_key *ak)
 	in_pub.publicArea.parameters.eccDetail.scheme.scheme = TPM2_ALG_ECDSA;
 	in_pub.publicArea.parameters.eccDetail.scheme.details.ecdsa.hashAlg =
 		TPM2_ALG_SHA256;
-	in_pub.publicArea.parameters.eccDetail.curveID = TPM2_ECC_NIST_P256;
+	in_pub.publicArea.parameters.eccDetail.curveID = TPM2_ECC_NIST_P384;
 	in_pub.publicArea.parameters.eccDetail.kdf.scheme = TPM2_ALG_NULL;
 	return endorsement_primary(t, &in_pub, "attestation key", ak);
 }

@@ -38,7 +38,7 @@ Table 1 lists the TPM objects shirudo uses.
      - Authorizes each extension of the register. A new key every
        host boot.
    * - :term:`Attestation key <attestation key>`
-     - ECC NIST P-256 primary key, endorsement hierarchy
+     - ECC NIST P-384 primary key, endorsement hierarchy
      - Signs quotes and NV certifications. The same key for the life
        of the TPM's endorsement seed.
    * - :term:`Endorsement key <endorsement key>`
@@ -170,7 +170,7 @@ outside data that could pass for one. A structure that starts with
 that value and carries a valid signature by a restricted key came from
 the TPM that holds the key.
 
-shirudo's :term:`attestation key` (AK) is an ECC NIST P-256 primary key in the
+shirudo's :term:`attestation key` (AK) is an ECC NIST P-384 primary key in the
 endorsement hierarchy that signs with ECDSA and SHA-256. Its attributes
 are ``fixedTPM``, ``fixedParent``, ``sensitiveDataOrigin``,
 ``userWithAuth``, ``restricted`` and ``sign``, and it has no
@@ -556,7 +556,7 @@ these.
 - A TPM restart without a reboot stops shirudo's commands until the
   next reboot, and a resume leaves a pending config activation pending
   until then (Table 2).
-- The algorithms are classical: ECDSA P-256 for the AK, RSA-3072 for
+- The algorithms are classical: ECDSA P-384 for the AK, RSA-3072 for
   the writer key, RSA 2048 or P-256 for the EK. Version 185 of the
   TPM 2.0 library specification adds ML-DSA and ML-KEM, but shirudo
   does not yet use them. See :doc:`pqc`.

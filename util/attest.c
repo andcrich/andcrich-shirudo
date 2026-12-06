@@ -1106,7 +1106,7 @@ static int verify_ak(struct verify *v)
 		return -EINVAL;
 	if (tpm_ecc_public_parse(ak_public, ak_public_len, &v->ak_pub)) {
 		say(rep, false, "attestation key: public area is not a "
-		    "P-256 ECDSA key");
+		    "P-384 ECDSA key");
 		return -EKEYREJECTED;
 	}
 	say(rep, (v->ak_pub.attrs & AK_ATTRS_REQUIRED) == AK_ATTRS_REQUIRED,

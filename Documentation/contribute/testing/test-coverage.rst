@@ -1136,7 +1136,7 @@ and ``xdp``, and
 missing or empty ``Premain-Class``, one outside the main section, and
 every truncation and byte flip of a jar. ``quote_check`` covers the rows of
 ``shirudo-quote-check`` in :src:`tools/quote-check/row.c`, on quotes a
-software P-256 key signs: every reject reason, the signer's qualified
+software P-384 key signs: every reject reason, the signer's qualified
 name, the empty PCR selection and the base64 of each field. The other
 modules are reached through the test helpers, the fuzz targets and the binaries
 the functional tests run.

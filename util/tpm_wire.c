@@ -446,7 +446,7 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	ret = tpm_public_parse(buf, len, &pub);
 	if (ret)
 		return ret;
-	if (pub.type != TPM_ALG_ECC || pub.curve != TPM_ECC_NIST_P256 ||
+	if (pub.type != TPM_ALG_ECC || pub.curve != TPM_ECC_NIST_P384 ||
 	    pub.sym_alg != TPM_ALG_NULL ||
 	    pub.scheme != TPM_ALG_ECDSA)
 		return -EPROTONOSUPPORT;
@@ -454,8 +454,8 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	out->scheme = pub.scheme;
 	out->hash = pub.scheme_hash;
 	out->curve = pub.curve;
-	memcpy(out->x, pub.x, 32);
-	memcpy(out->y, pub.y, 32);
+	memcpy(out->x, pub.x, TPM_P384_BYTES);
+	memcpy(out->y, pub.y, TPM_P384_BYTES);
 	return 0;
 }
 
@@ -561,15 +561,16 @@ out:
 }
 
 int tpm_ecdsa_signature_parse(const __u8 *buf, size_t len,
-			      __u8 r_out[32], __u8 s_out[32])
+			      __u8 r_out[TPM_P384_BYTES],
+			      __u8 s_out[TPM_P384_BYTES])
 {
 	struct reader r = { buf, len };
 	__u16 alg, hash;
 
 	if (get16(&r, &alg) || alg != TPM_ALG_ECDSA ||
 	    get16(&r, &hash) || hash != TPM_ALG_SHA256 ||
-	    get2b_fixed(&r, r_out, 32) || get2b_fixed(&r, s_out, 32) ||
-	    r.left != 0)
+	    get2b_fixed(&r, r_out, TPM_P384_BYTES) ||
+	    get2b_fixed(&r, s_out, TPM_P384_BYTES) || r.left != 0)
 		return -EINVAL;
 	return 0;
 }
@@ -648,15 +649,16 @@ int tpm_attest_signer(const struct tpm_attest *a,
 
 int tpm_attest_verify(const __u8 *attest, size_t len,
 		      const __u8 *sig, size_t sig_len,
-		      const __u8 x[32], const __u8 y[32])
+		      const __u8 x[TPM_P384_BYTES],
+		      const __u8 y[TPM_P384_BYTES])
 {
-	__u8 digest[CRYPTO_SHA256_LEN], r[32], s[32];
+	__u8 digest[CRYPTO_SHA256_LEN], r[TPM_P384_BYTES], s[TPM_P384_BYTES];
 	int ret;
 
 	if (tpm_ecdsa_signature_parse(sig, sig_len, r, s))
 		return -EBADMSG;
 	ret = sha256_buffer(attest, len, digest);
 	if (!ret)
-		ret = ecdsa_p256_verify(x, y, digest, r, s);
+		ret = ecdsa_p384_verify(x, y, digest, r, s);
 	return ret == -EINVAL ? -EKEYREJECTED : ret;
 }

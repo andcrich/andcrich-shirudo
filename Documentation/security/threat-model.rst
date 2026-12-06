@@ -291,7 +291,7 @@ without the protection.
      - The cryptographic algorithms are not broken. ML-DSA-87 signatures
        cannot be forged without the key, and SHA-256 and SHA-512 resist
        preimage and collision attacks, with or without a quantum
-       computer. For TPM evidence the same is assumed of ECDSA P-256,
+       computer. For TPM evidence the same is assumed of ECDSA P-384,
        RSA, HMAC and AES.
      - Every artifact is authorized by one ML-DSA-87 signature. SHA-256
        ties a loader to its payload, the register to its events and an
@@ -377,7 +377,7 @@ Assets
      - The private key never leaves the TPM; the seed is not secret
        (T5).
    * - Attestation key
-     - An ECDSA P-256 endorsement-hierarchy primary; its name pinned
+     - An ECDSA P-384 endorsement-hierarchy primary; its name pinned
        by the operator after enrollment
      - The TPM; the verifier's pin of its name (T9).
    * - Eventlog
@@ -1386,7 +1386,7 @@ over the selected PCRs, by default 0 to 7, 9 and 11 to 15, and a
 pair of register certifications signed on either side of that quote.
 The opening certification carries the verifier's nonce. The quote commits
 to the opening signatures and the closing certifications commit to the
-quote signature. The attestation key is an ECDSA P-256 primary
+quote signature. The attestation key is an ECDSA P-384 primary
 with a fixed template under the endorsement hierarchy. A credential the
 verifier makes under the target's endorsement key (``shirudo attest
 challenge``), and the target activates while attesting, proves that the
@@ -1832,7 +1832,7 @@ R9 Classical pieces
    ``tls.classical_hosts`` get a classical key exchange. An adversary
    that records this traffic and later breaks X25519 or P-256, with a
    quantum computer or through cryptanalysis, can decrypt it. The
-   attestation key is ECDSA P-256, because TPM chips in deployed
+   attestation key is ECDSA P-384, because TPM chips in deployed
    machines sign with nothing post-quantum, the NV writer's
    authorization is RSA-3072, and credential activation uses the
    endorsement key's RSA or ECC algorithm. The evidence is therefore
@@ -2140,7 +2140,7 @@ R25 ML-DSA-87 and SHA-2 as single points of failure
 U1 Verification passes without a pinned key or an expected state
    :Affects: ``shirudo attest verify``.
    :Consequence: ``--ak-name`` is optional and its absence only warns;
-      the document then authenticates nothing, since a software P-256
+      the document then authenticates nothing, since a software P-384
       key can carry the required attribute bits. Without ``--cert``,
       ``--upatch`` or ``--expect-chain`` the register's value is
       reported, not checked. ``--require-initrd`` reads ``bound_in``,

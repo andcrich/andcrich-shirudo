@@ -57,7 +57,7 @@ done
 }
 export TPM2TOOLS_TCTI="swtpm:path=$work/tpm"
 cd "$work"
-tpm2_createprimary -C e -g sha256 -G ecc256:ecdsa-sha256:null \
+tpm2_createprimary -C e -g sha256 -G ecc384:ecdsa-sha256:null \
 	-a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|sign' \
 	-c ak.ctx >/dev/null
 tpm2_readpublic -c ak.ctx -o ak.pub >/dev/null

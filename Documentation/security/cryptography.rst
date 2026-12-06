@@ -213,7 +213,7 @@ TPM
      - Algorithm
      - Use
    * - Attestation key
-     - ECDSA on NIST P-256 with SHA-256; a restricted signing primary
+     - ECDSA on NIST P-384 with SHA-256; a restricted signing primary
        with a fixed template under the endorsement hierarchy
      - Signs ``TPM2_Quote`` and ``TPM2_NV_Certify`` with the verifier's
        nonce, up to 64 bytes. The operator pins its name after enrollment.

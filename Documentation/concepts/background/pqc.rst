@@ -203,7 +203,7 @@ host from ``/etc/shirudo/shirudo.conf``.
 What stays classical
 --------------------
 
-- The TPM keys. The attestation key is ECDSA P-256 with SHA-256, the
+- The TPM keys. The attestation key is ECDSA P-384 with SHA-256, the
   endorsement key shirudo accepts is RSA-2048 or ECC P-256, credential
   activation uses RSA-OAEP or ECDH P-256 with AES-128-CFB and
   HMAC-SHA256, and the NV writer key, created at each boot, is

@@ -102,16 +102,26 @@ static void report_ends_its_last_line_at_any_size(void)
 		.nonce = nonce,
 		.nonce_len = sizeof(nonce),
 	};
-	static char report[ATTEST_REPORT_MAX];
+	static char report[ATTEST_REPORT_MAX], whole[ATTEST_REPORT_MAX];
 	size_t len, full, cap, n;
 	const char *doc;
 
 	doc = read_evidence(&len);
-	ASSERT_EQ(attest_verify(doc, len, &expect, report, sizeof(report)),
+	ASSERT_EQ(attest_verify(doc, len, &expect, whole, sizeof(whole)),
 		  -EKEYREJECTED);
-	full = strlen(report);
-	ASSERT_TRUE(full && report[full - 1] == '\n');
+	full = strlen(whole);
+	ASSERT_TRUE(full && whole[full - 1] == '\n');
+	/*
+	 * Each call verifies the quote again, which under MemorySanitizer
+	 * takes a tenth of a second. The lines that fit change only where
+	 * one ends, so take the sizes either side of each line's end, and
+	 * every 13th size between them.
+	 */
 	for (cap = 1; cap <= full; cap++) {
+		if (cap % 13 != 1 && whole[cap - 1] != '\n' &&
+		    (cap < 2 || whole[cap - 2] != '\n') &&
+		    (cap < 3 || whole[cap - 3] != '\n'))
+			continue;
 		EXPECT_EQ(attest_verify(doc, len, &expect, report, cap),
 			  -EKEYREJECTED);
 		n = strlen(report);

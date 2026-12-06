@@ -86,9 +86,9 @@ static int body_sha256_field(const struct field *field,
 	return hex_decode(hex, out, TPM_DIGEST_LEN);
 }
 
-static bool ak_is_p256_ecdsa(const struct tpm_public *ak)
+static bool ak_is_p384_ecdsa(const struct tpm_public *ak)
 {
-	return ak->type == TPM_ALG_ECC && ak->curve == TPM_ECC_NIST_P256 &&
+	return ak->type == TPM_ALG_ECC && ak->curve == TPM_ECC_NIST_P384 &&
 	       ak->scheme == TPM_ALG_ECDSA &&
 	       ak->scheme_hash == TPM_ALG_SHA256;
 }
@@ -125,7 +125,7 @@ int quote_row_check(const char *row, size_t len, struct quote_result *res)
 	    body_sha256_field(&fields[FIELD_BODY_SHA256], body_sha256))
 		return 0;
 	if (tpm_public_parse(res->ak_public, res->ak_public_len, &ak) ||
-	    !ak_is_p256_ecdsa(&ak))
+	    !ak_is_p384_ecdsa(&ak))
 		return 0;
 	if (tpm_attest_parse(attest, attest_len, &quote) ||
 	    !attest_is_keepalive_quote(&quote))

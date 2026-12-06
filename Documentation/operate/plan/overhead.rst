@@ -372,7 +372,7 @@ swtpm, the extension took 0.44 s of a 0.50 s load, binding the register
 at boot 0.56 s and ``attest`` 0.46 s.
 :doc:`/concepts/background/tpm` explains the objects involved.
 
-The keepalive's ``TPM2_CreatePrimary`` derives the P-256 key from the
+The keepalive's ``TPM2_CreatePrimary`` derives the P-384 key from the
 endorsement seed at every run. A firmware or discrete TPM can take
 hundreds of milliseconds for it, which the keepalive spends once a
 minute. Keeping the key under a persistent handle would avoid it, at the

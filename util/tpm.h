@@ -106,9 +106,9 @@ int tpm_nv_extend(struct tpm *t, __u32 index,
 		  const __u8 event[32]);
 
 /*
- * The attestation key: a restricted P-256 ECDSA primary under the
- * endorsement hierarchy with a fixed template, so the same TPM always
- * yields the same key and an operator can pin it by name.
+ * The attestation key: a restricted P-384 ECDSA primary over SHA-256
+ * under the endorsement hierarchy with a fixed template, so the same TPM
+ * always yields the same key and an operator can pin it by name.
  */
 struct tpm_key {
 	__u32		handle;

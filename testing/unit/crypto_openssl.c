@@ -6,6 +6,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <openssl/bn.h>
+#include <openssl/core_names.h>
+#include <openssl/ecdsa.h>
 #include <openssl/pem.h>
 
 #include "cert_test.h"
@@ -224,12 +227,79 @@ static void an_issuer_self_signed_with_sha1_is_trusted(void)
 	test_signer_free(&issuer);
 }
 
+/* An ECDSA signature by key over digest, as r and s of 48 bytes. */
+static void p384_sign(EVP_PKEY *key, const __u8 digest[CRYPTO_SHA256_LEN],
+		      __u8 r[CRYPTO_P384_LEN], __u8 s[CRYPTO_P384_LEN])
+{
+	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(key, NULL);
+	size_t der_len = 128;
+	const __u8 *p;
+	ECDSA_SIG *sig;
+	__u8 der[128];
+
+	ASSERT_TRUE(ctx);
+	ASSERT_TRUE(EVP_PKEY_sign_init(ctx) == 1);
+	ASSERT_TRUE(EVP_PKEY_sign(ctx, der, &der_len, digest,
+				  CRYPTO_SHA256_LEN) == 1);
+	p = der;
+	sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len);
+	ASSERT_TRUE(sig);
+	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_r(sig), r, CRYPTO_P384_LEN),
+		  CRYPTO_P384_LEN);
+	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_s(sig), s, CRYPTO_P384_LEN),
+		  CRYPTO_P384_LEN);
+	ECDSA_SIG_free(sig);
+	EVP_PKEY_CTX_free(ctx);
+}
+
+static void p384_point(EVP_PKEY *key, __u8 x[CRYPTO_P384_LEN],
+		       __u8 y[CRYPTO_P384_LEN])
+{
+	BIGNUM *bx = NULL, *by = NULL;
+
+	ASSERT_EQ(EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_EC_PUB_X, &bx), 1);
+	ASSERT_EQ(EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_EC_PUB_Y, &by), 1);
+	ASSERT_EQ(BN_bn2binpad(bx, x, CRYPTO_P384_LEN), CRYPTO_P384_LEN);
+	ASSERT_EQ(BN_bn2binpad(by, y, CRYPTO_P384_LEN), CRYPTO_P384_LEN);
+	BN_free(bx);
+	BN_free(by);
+}
+
+static void ecdsa_p384_verifies_its_digest_under_its_key_alone(void)
+{
+	EVP_PKEY *key = EVP_EC_gen("P-384"), *other = EVP_EC_gen("P-384");
+	__u8 x[CRYPTO_P384_LEN], y[CRYPTO_P384_LEN];
+	__u8 ox[CRYPTO_P384_LEN], oy[CRYPTO_P384_LEN];
+	__u8 r[CRYPTO_P384_LEN], s[CRYPTO_P384_LEN];
+	__u8 digest[CRYPTO_SHA256_LEN];
+
+	ASSERT_TRUE(key && other);
+	p384_point(key, x, y);
+	p384_point(other, ox, oy);
+	memset(digest, 0x5a, sizeof(digest));
+	p384_sign(key, digest, r, s);
+
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), 0);
+	EXPECT_EQ(ecdsa_p384_verify(ox, oy, digest, r, s), -EKEYREJECTED);
+	digest[31] ^= 1;
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EKEYREJECTED);
+	digest[31] ^= 1;
+	r[0] ^= 1;
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EKEYREJECTED);
+	r[0] ^= 1;
+	x[CRYPTO_P384_LEN - 1] ^= 1;
+	EXPECT_EQ(ecdsa_p384_verify(x, y, digest, r, s), -EINVAL);
+	EVP_PKEY_free(other);
+	EVP_PKEY_free(key);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(signers_need_a_complete_envelope),
 	UNIT_CASE(sha256_matches_fips_180_vector),
 	UNIT_CASE(sha256_buffer_zeroes_a_failed_digest),
 	UNIT_CASE(only_an_mldsa87_certificate_is_one),
 	UNIT_CASE(a_signature_verifies_under_mldsa87_alone),
+	UNIT_CASE(ecdsa_p384_verifies_its_digest_under_its_key_alone),
 	UNIT_CASE(a_certificate_chains_to_its_issuer_alone),
 	UNIT_CASE(a_chain_under_an_rsa_1024_issuer_is_refused),
 	UNIT_CASE(a_chain_signed_with_sha1_or_md5_is_refused),

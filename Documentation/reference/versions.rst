@@ -258,7 +258,8 @@ target on builds of the same commit.
    * - ``attest predict`` and ``attest verify`` against evidence from
        another build
      - Work as long as both builds compute event digests and the
-       register the same way. Nothing checks that.
+       register the same way and use the same attestation key
+       algorithm. Nothing checks the first.
    * - ``shirudo`` and the ``shirudo-build`` helper
      - ``shirudo`` runs the helper that ``SHIRUDO_BUILD`` names, else
        ``/usr/libexec/shirudo/shirudo-build`` (the compiled-in libexec

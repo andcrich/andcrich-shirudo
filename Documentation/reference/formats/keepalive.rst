@@ -71,7 +71,7 @@ with no blanks, each in standard base64 with padding:
        SHA-256.
    * - ``ak``
      - The marshalled ``TPMT_PUBLIC`` of the attestation key, without
-       the ``TPM2B`` size: the fixed-template P-256 ECDSA primary under
+       the ``TPM2B`` size: the fixed-template P-384 ECDSA primary under
        the endorsement hierarchy that :doc:`/reference/cli/attest` uses.
        ``000b`` and the SHA-256 of these bytes is the key's name, which
        identifies the node. The quote's signer is the key's qualified

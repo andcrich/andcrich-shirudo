@@ -173,8 +173,8 @@ int main(int argc, char **argv)
 			return 0;
 		printf("attrs=0x%08x scheme=0x%04x hash=0x%04x curve=0x%04x\n",
 		       pub.attrs, pub.scheme, pub.hash, pub.curve);
-		puthex(pub.x, 32);
-		puthex(pub.y, 32);
+		puthex(pub.x, sizeof(pub.x));
+		puthex(pub.y, sizeof(pub.y));
 		return 0;
 	}
 	if (strcmp(argv[1], "public") == 0 && argc == 3) {
@@ -248,7 +248,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "signature") == 0 && argc == 3) {
-		__u8 r[32], s[32];
+		__u8 r[TPM_P384_BYTES], s[TPM_P384_BYTES];
 		int ret;
 
 		if (gethex(argv[2], buf, sizeof(buf), &len))
@@ -257,8 +257,8 @@ int main(int argc, char **argv)
 		printf("rc=%d\n", ret);
 		if (ret)
 			return 0;
-		puthex(r, 32);
-		puthex(s, 32);
+		puthex(r, sizeof(r));
+		puthex(s, sizeof(s));
 		return 0;
 	}
 	if (strcmp(argv[1], "attest") == 0 && argc == 3) {

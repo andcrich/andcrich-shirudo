@@ -147,20 +147,24 @@ int base64_encode(const __u8 *data, size_t len,
 	return 0;
 }
 
-static EVP_PKEY *p256_public_key(const __u8 x[32], const __u8 y[32])
+/* The public key of the point (x, y) of len-byte coordinates on group. */
+static EVP_PKEY *ec_public_key(const char *group, const __u8 *x,
+			       const __u8 *y, size_t len)
 {
 	EVP_PKEY_CTX *kctx;
 	EVP_PKEY *pkey = NULL;
 	OSSL_PARAM params[3];
-	__u8 point[65];
+	__u8 point[1 + 2 * CRYPTO_P384_LEN];
 
+	if (len > CRYPTO_P384_LEN)
+		return NULL;
 	point[0] = 0x04;
-	memcpy(point + 1, x, 32);
-	memcpy(point + 33, y, 32);
-	params[0] = OSSL_PARAM_construct_utf8_string("group", (char *)"P-256",
+	memcpy(point + 1, x, len);
+	memcpy(point + 1 + len, y, len);
+	params[0] = OSSL_PARAM_construct_utf8_string("group", (char *)group,
 						     0);
 	params[1] = OSSL_PARAM_construct_octet_string("pub", point,
-						      sizeof(point));
+						      1 + 2 * len);
 	params[2] = OSSL_PARAM_construct_end();
 	kctx = EVP_PKEY_CTX_new_from_name(NULL, "EC", NULL);
 	if (!kctx || EVP_PKEY_fromdata_init(kctx) <= 0 ||
@@ -172,9 +176,11 @@ static EVP_PKEY *p256_public_key(const __u8 x[32], const __u8 y[32])
 	return pkey;
 }
 
-int ecdsa_p256_verify(const __u8 x[32], const __u8 y[32],
-		      const __u8 digest[32],
-		      const __u8 r[32], const __u8 s[32])
+int ecdsa_p384_verify(const __u8 x[CRYPTO_P384_LEN],
+		      const __u8 y[CRYPTO_P384_LEN],
+		      const __u8 digest[CRYPTO_SHA256_LEN],
+		      const __u8 r[CRYPTO_P384_LEN],
+		      const __u8 s[CRYPTO_P384_LEN])
 {
 	BIGNUM *br = NULL, *bs = NULL;
 	EVP_PKEY_CTX *vctx = NULL;
@@ -183,13 +189,13 @@ int ecdsa_p256_verify(const __u8 x[32], const __u8 y[32],
 	int der_len, ret = -EIO;
 	__u8 *der = NULL;
 
-	pkey = p256_public_key(x, y);
+	pkey = ec_public_key("P-384", x, y, CRYPTO_P384_LEN);
 	if (!pkey) {
 		ret = -EINVAL;
 		goto out;
 	}
-	br = BN_bin2bn(r, 32, NULL);
-	bs = BN_bin2bn(s, 32, NULL);
+	br = BN_bin2bn(r, CRYPTO_P384_LEN, NULL);
+	bs = BN_bin2bn(s, CRYPTO_P384_LEN, NULL);
 	sig = ECDSA_SIG_new();
 	if (!br || !bs || !sig || !ECDSA_SIG_set0(sig, br, bs))
 		goto out;
@@ -202,8 +208,8 @@ int ecdsa_p256_verify(const __u8 x[32], const __u8 y[32],
 	if (!vctx || EVP_PKEY_verify_init(vctx) <= 0 ||
 	    EVP_PKEY_CTX_set_signature_md(vctx, EVP_sha256()) <= 0)
 		goto out;
-	ret = EVP_PKEY_verify(vctx, der, (size_t)der_len, digest, 32) == 1 ?
-	     0 : -EKEYREJECTED;
+	ret = EVP_PKEY_verify(vctx, der, (size_t)der_len, digest,
+			      CRYPTO_SHA256_LEN) == 1 ? 0 : -EKEYREJECTED;
 out:
 	OPENSSL_free(der);
 	ECDSA_SIG_free(sig);
@@ -596,7 +602,7 @@ int ecdh_p256_ephemeral(const __u8 x[32], const __u8 y[32],
 	size_t zlen = 32;
 	int ret = -EIO;
 
-	peer = p256_public_key(x, y);
+	peer = ec_public_key("P-256", x, y, 32);
 	if (!peer) {
 		ret = -EINVAL;
 		goto out;

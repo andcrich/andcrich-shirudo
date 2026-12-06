@@ -45,7 +45,7 @@ bpm-tree-recovery-model	--object-bits 10 --unwind 8 --unwindset memcmp.0:33,memn
 bpm-tree-signers	--unwind 8
 bpm-upatch-member	--unwind 30 LEN=0-18
 tpm-reader		--unwind 1
-tpm-signature		--unwind 1 --unwindset bytes_at.0:33
+tpm-signature		--unwind 1
 tpm-attest		--unwind 1 --unwindset memcpy.0:35,bytes_at.0:35
 tpm-signer		--unwind 35
 tpm-public		--slice-formula --unwind 1 LEN=0-1

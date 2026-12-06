@@ -29,7 +29,8 @@ static bool within(const __u8 *p, size_t n, const __u8 *data, size_t size)
  */
 int LLVMFuzzerTestOneInput(const __u8 *data, size_t size)
 {
-	__u8 name[TPM_NAME_LEN], r[32], s[32], again[1024];
+	__u8 name[TPM_NAME_LEN], r[TPM_P384_BYTES], s[TPM_P384_BYTES];
+	__u8 again[1024];
 	struct tpm_ecc_public ecc;
 	struct tpm_public pub;
 	struct tpm_attest at;
@@ -47,7 +48,8 @@ int LLVMFuzzerTestOneInput(const __u8 *data, size_t size)
 	if (!tpm_ecc_public_parse(data, size, &ecc) &&
 	    (!parsed || pub.type != TPM_ALG_ECC))
 		abort();
-	if (!tpm_ecdsa_signature_parse(data, size, r, s) && size != 72)
+	if (!tpm_ecdsa_signature_parse(data, size, r, s) &&
+	    size != TPM_ECDSA_SIGNATURE_LEN)
 		abort();
 	if (!tpm_attest_parse(data, size, &at) &&
 	    (at.signer_len > TPM_NAME_LEN ||

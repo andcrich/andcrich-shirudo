@@ -60,8 +60,8 @@ void harness(void)
 		return;
 	}
 	if (!tpm_ecc_public_parse(buf, len, &ecc))
-		__CPROVER_assert(ecc.curve == TPM_ECC_NIST_P256 &&
+		__CPROVER_assert(ecc.curve == TPM_ECC_NIST_P384 &&
 				 ecc.scheme == TPM_ALG_ECDSA &&
 				 ecc.hash == TPM_ALG_SHA256,
-				 "a P-256 ECDSA key over SHA-256");
+				 "a P-384 ECDSA key over SHA-256");
 }

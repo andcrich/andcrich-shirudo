@@ -301,7 +301,7 @@ one QEMU's or libvirt's swtpm will use.
 
    .. code-block:: console
 
-      builder$ tpm2_createprimary -C e -g sha256 -G ecc256:ecdsa-sha256:null \
+      builder$ tpm2_createprimary -C e -g sha256 -G ecc384:ecdsa-sha256:null \
           -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|sign' \
           -c ak.ctx
       builder$ tpm2_readpublic -c ak.ctx -o ak.pub

@@ -2,7 +2,7 @@
 /*
  * Copyright (c) 2026 Authors of shirudo
  *
- * The rows of shirudo-quote-check, on quotes a software P-256 key signs
+ * The rows of shirudo-quote-check, on quotes a software P-384 key signs
  * in place of a TPM's attestation key.
  */
 
@@ -22,15 +22,14 @@
 #include "tools/quote-check/row.h"
 #include "unit.h"
 
-#define TPM_ECC_NIST_P384	0x0004u
 #define TPM_AK_ATTRS		0x00050072u
-#define TPM_SIGNATURE_LEN	(2 + 2 + 2 + 32 + 2 + 32)
+#define TPM_SIGNATURE_LEN	TPM_ECDSA_SIGNATURE_LEN
 
 #define ATTEST_MAGIC_OFF	0
 #define ATTEST_CLOCK_OFF	(4 + 2 + 2 + TPM_NAME_LEN + 2 + TPM_DIGEST_LEN)
 #define SIG_ALG_OFF		0
 #define SIG_R_OFF		(2 + 2 + 2)
-#define SIG_S_OFF		(SIG_R_OFF + 32 + 2)
+#define SIG_S_OFF		(SIG_R_OFF + TPM_P384_BYTES + 2)
 
 #define QUOTE_CLOCK		0xfedcba9876543210ull
 #define QUOTE_RESET_COUNT	0x89abcdefu
@@ -62,12 +61,12 @@ static EVP_PKEY *software_ak(void)
 	static EVP_PKEY *key;
 
 	if (!key)
-		key = EVP_EC_gen("P-256");
+		key = EVP_EC_gen("P-384");
 	ASSERT_TRUE(key);
 	return key;
 }
 
-static void software_ak_point(__u8 x[32], __u8 y[32])
+static void software_ak_point(__u8 x[TPM_P384_BYTES], __u8 y[TPM_P384_BYTES])
 {
 	BIGNUM *bx = NULL, *by = NULL;
 
@@ -75,14 +74,14 @@ static void software_ak_point(__u8 x[32], __u8 y[32])
 					OSSL_PKEY_PARAM_EC_PUB_X, &bx), 1);
 	ASSERT_EQ(EVP_PKEY_get_bn_param(software_ak(),
 					OSSL_PKEY_PARAM_EC_PUB_Y, &by), 1);
-	ASSERT_EQ(BN_bn2binpad(bx, x, 32), 32);
-	ASSERT_EQ(BN_bn2binpad(by, y, 32), 32);
+	ASSERT_EQ(BN_bn2binpad(bx, x, TPM_P384_BYTES), TPM_P384_BYTES);
+	ASSERT_EQ(BN_bn2binpad(by, y, TPM_P384_BYTES), TPM_P384_BYTES);
 	BN_free(bx);
 	BN_free(by);
 }
 
 static void software_ak_sign(const __u8 digest[CRYPTO_SHA256_LEN],
-			     __u8 r[32], __u8 s[32])
+			     __u8 r[TPM_P384_BYTES], __u8 s[TPM_P384_BYTES])
 {
 	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(software_ak(), NULL);
 	size_t der_len = 128;
@@ -97,8 +96,10 @@ static void software_ak_sign(const __u8 digest[CRYPTO_SHA256_LEN],
 	p = der;
 	sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len);
 	ASSERT_TRUE(sig);
-	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_r(sig), r, 32), 32);
-	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_s(sig), s, 32), 32);
+	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_r(sig), r, TPM_P384_BYTES),
+		  TPM_P384_BYTES);
+	ASSERT_EQ(BN_bn2binpad(ECDSA_SIG_get0_s(sig), s, TPM_P384_BYTES),
+		  TPM_P384_BYTES);
 	ECDSA_SIG_free(sig);
 	EVP_PKEY_CTX_free(ctx);
 }
@@ -112,7 +113,7 @@ static void quote_init(struct quote *q)
 	q->ak.sym_alg = TPM_ALG_NULL;
 	q->ak.scheme = TPM_ALG_ECDSA;
 	q->ak.scheme_hash = TPM_ALG_SHA256;
-	q->ak.curve = TPM_ECC_NIST_P256;
+	q->ak.curve = TPM_ECC_NIST_P384;
 	software_ak_point(q->ak.x, q->ak.y);
 	q->extra_len = CRYPTO_SHA256_LEN;
 	ASSERT_EQ(sha256_buffer(keepalive_body, strlen(keepalive_body),
@@ -166,7 +167,7 @@ static void quote_marshal_attest(struct quote *q, const __u8 *signer)
 static void quote_sign(struct quote *q)
 {
 	__u8 digest[CRYPTO_SHA256_LEN], qualified[TPM_NAME_LEN];
-	__u8 r[32], s[32], *p = q->sig;
+	__u8 r[TPM_P384_BYTES], s[TPM_P384_BYTES], *p = q->sig;
 
 	ASSERT_EQ(tpm_public_marshal(&q->ak, q->ak_public,
 				     sizeof(q->ak_public),
@@ -182,8 +183,8 @@ static void quote_sign(struct quote *q)
 	put_be16(p, TPM_ALG_ECDSA);
 	put_be16(p + 2, TPM_ALG_SHA256);
 	p += 4;
-	p += tpm_put2b(p, r, 32);
-	tpm_put2b(p, s, 32);
+	p += tpm_put2b(p, r, TPM_P384_BYTES);
+	tpm_put2b(p, s, TPM_P384_BYTES);
 }
 
 static void quote_row(const struct quote *q, char *row, size_t cap)
@@ -291,12 +292,12 @@ static void changed_attest_or_signature_is_a_bad_signature(void)
 
 	quote_init(&q);
 	quote_sign(&q);
-	q.sig[SIG_R_OFF + 31] ^= 0x01;
+	q.sig[SIG_R_OFF + TPM_P384_BYTES - 1] ^= 0x01;
 	EXPECT_EQ(quote_verdict(&q), QUOTE_BAD_SIGNATURE);
 
 	quote_init(&q);
 	quote_sign(&q);
-	q.sig[SIG_S_OFF + 31] ^= 0x01;
+	q.sig[SIG_S_OFF + TPM_P384_BYTES - 1] ^= 0x01;
 	EXPECT_EQ(quote_verdict(&q), QUOTE_BAD_SIGNATURE);
 }
 
@@ -380,12 +381,12 @@ static void nv_certification_is_malformed(void)
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 }
 
-static void key_that_is_not_p256_ecdsa_is_malformed(void)
+static void key_that_is_not_p384_ecdsa_is_malformed(void)
 {
 	struct quote q;
 
 	quote_init(&q);
-	q.ak.curve = TPM_ECC_NIST_P384;
+	q.ak.curve = TPM_ECC_NIST_P256;
 	quote_sign(&q);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 
@@ -409,7 +410,7 @@ static void key_off_the_curve_is_a_bad_signature(void)
 	struct quote q;
 
 	quote_init(&q);
-	q.ak.x[31] ^= 0x01;
+	q.ak.x[TPM_P384_BYTES - 1] ^= 0x01;
 	quote_sign(&q);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_BAD_SIGNATURE);
 }
@@ -446,8 +447,9 @@ static void base64_that_is_not_standard_is_malformed(void)
 	}
 	ASSERT_EQ(row_verdict(row), QUOTE_OK);
 
-	/* The signature is 72 bytes, so nothing pads it: cut one digit. */
+	/* The signature is 104 bytes, so one "=" pads it: cut that. */
 	pad = row_field(row, 2) - 2;
+	ASSERT_TRUE(*pad == '=');
 	memmove(pad, pad + 1, strlen(pad));
 	EXPECT_EQ(row_verdict(row), QUOTE_MALFORMED);
 
@@ -458,12 +460,12 @@ static void base64_that_is_not_standard_is_malformed(void)
 	EXPECT_EQ(row_verdict(row), QUOTE_MALFORMED);
 
 	/*
-	 * The key is 88 bytes: its last digit holds two bits of it and
-	 * four that a decoder drops, so the next digit decodes the same.
+	 * The signature's last digit holds four bits of it and two that a
+	 * decoder drops, so the next digit decodes the same.
 	 */
 	quote_row(&q, row, sizeof(row));
-	pad = strchr(row_field(row, 2), '=');
-	ASSERT_TRUE(pad && pad[1] == '=' && pad[2] == '\t');
+	pad = strchr(row_field(row, 1), '=');
+	ASSERT_TRUE(pad && pad[1] == '\t');
 	pad[-1]++;
 	EXPECT_EQ(row_verdict(row), QUOTE_MALFORMED);
 }
@@ -527,7 +529,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(plain_name_as_signer_is_a_bad_signature),
 	UNIT_CASE(quote_over_pcrs_is_malformed),
 	UNIT_CASE(nv_certification_is_malformed),
-	UNIT_CASE(key_that_is_not_p256_ecdsa_is_malformed),
+	UNIT_CASE(key_that_is_not_p384_ecdsa_is_malformed),
 	UNIT_CASE(key_off_the_curve_is_a_bad_signature),
 	UNIT_CASE(base64_that_is_not_standard_is_malformed),
 	UNIT_CASE(row_that_does_not_split_is_malformed),

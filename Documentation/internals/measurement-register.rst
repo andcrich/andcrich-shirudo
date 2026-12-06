@@ -446,7 +446,7 @@ activation that enrollment adds.
    uses to reach the target.
 
 The attestation key is a primary under the endorsement hierarchy with a
-fixed template: ECC NIST P-256, ECDSA with SHA-256, ``restricted`` and
+fixed template: ECC NIST P-384, ECDSA with SHA-256, ``restricted`` and
 ``sign``, no authorization value and no policy. A primary with a fixed
 template is derived from the endorsement seed, so the same TPM always
 yields the same key and the same name. ``restricted`` means the key signs
@@ -683,7 +683,7 @@ PCR 11 needs a measured UKI boot.
     only the anchor in PCR 9 to tell an initrd binding from a later one.
 
 The evidence is classical.
-    TPMs sign with ECDSA P-256 and the writer is RSA-3072, while the
+    TPMs sign with ECDSA P-384 and the writer is RSA-3072, while the
     artifacts the evidence describes are signed with ML-DSA-87.
 
 Related

@@ -827,7 +827,7 @@ Attestation, event logs, and TPM
    * - ``tpm-signature``
      - ``tpm_ecdsa_signature_parse()``
      - Every input
-     - Accepts exactly ECDSA over SHA-256 with 32-byte r and s, in 72
+     - Accepts exactly ECDSA over SHA-256 with 48-byte r and s, in 104
        bytes, and returns those bytes
    * - ``tpm-attest``
      - ``tpm_attest_parse()``
@@ -842,7 +842,7 @@ Attestation, event logs, and TPM
    * - ``tpm-signer``
      - ``tpm_attest_signer()``, ``tpm_attest_verify()``
      - Every signer of up to 34 bytes and key name; attestations of up
-       to 16 bytes and signatures of up to 72; SHA-256 recording its
+       to 16 bytes and signatures of up to 104; SHA-256 recording its
        input and ECDSA as any verdict
      - The signer is the key exactly when it is ``0x000b`` and the
        SHA-256 of the endorsement hierarchy's handle and the key's name;

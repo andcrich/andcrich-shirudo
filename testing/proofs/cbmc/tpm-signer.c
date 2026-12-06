@@ -38,8 +38,8 @@ int sha256_buffer(const void *data, size_t len, __u8 out[32])
 	return any_result();
 }
 
-int ecdsa_p256_verify(const __u8 x[32], const __u8 y[32], const __u8 d[32],
-		      const __u8 r[32], const __u8 s[32])
+int ecdsa_p384_verify(const __u8 x[48], const __u8 y[48], const __u8 d[32],
+		      const __u8 r[48], const __u8 s[48])
 {
 	__CPROVER_assert(!memcmp(d, digest, 32), "the digest it was given");
 	verified = true;
@@ -70,20 +70,31 @@ static void signer(void)
 			 "the signer is the key's qualified name");
 }
 
+/* The shape tpm-signature proves tpm_ecdsa_signature_parse() takes. */
+static bool ecdsa_shape(const __u8 *sig, size_t len)
+{
+	return len == TPM_ECDSA_SIGNATURE_LEN &&
+	       get_be16(sig) == TPM_ALG_ECDSA &&
+	       get_be16(sig + 2) == TPM_ALG_SHA256 &&
+	       get_be16(sig + 4) == TPM_P384_BYTES &&
+	       get_be16(sig + 6 + TPM_P384_BYTES) == TPM_P384_BYTES;
+}
+
 static void signature(void)
 {
 	size_t attest_len, sig_len;
 	__u8 *attest, *sig;
 	int ret;
 
-	__CPROVER_assume(attest_len <= 16 && sig_len <= 72);
+	__CPROVER_assume(attest_len <= 16 &&
+			 sig_len <= TPM_ECDSA_SIGNATURE_LEN);
 	attest = any_bytes(attest_len);
 	sig = any_bytes(sig_len);
 	verified = false;
 	ret = tpm_attest_verify(attest, attest_len, sig, sig_len,
-				any_bytes(32), any_bytes(32));
-	if (tpm_ecdsa_signature_parse(sig, sig_len, any_bytes(32),
-				      any_bytes(32))) {
+				any_bytes(TPM_P384_BYTES),
+				any_bytes(TPM_P384_BYTES));
+	if (!ecdsa_shape(sig, sig_len)) {
 		__CPROVER_assert(ret == -EBADMSG && !verified,
 				 "an unparseable signature checks nothing");
 		return;

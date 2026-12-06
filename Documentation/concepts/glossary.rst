@@ -43,7 +43,7 @@ it.
       :doc:`/concepts/upatches-and-packages`.
 
    attestation key
-      The TPM key that signs evidence: a restricted ECDSA P-256 signing
+      The TPM key that signs evidence: a restricted ECDSA P-384 signing
       key, created as a primary under the endorsement hierarchy from a
       fixed template, so the same TPM always yields the same key.
       ``shirudo attest`` creates it for each run and flushes it

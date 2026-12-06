@@ -88,7 +88,7 @@ or the RSA one when the TPM holds only an RSA endorsement certificate.
      - ECDSA with SHA-256
      - Null
    * - Key
-     - NIST P-256, KDF null
+     - NIST P-384, KDF null
      - NIST P-256, KDF null; or RSA-2048, exponent 0 (65537)
    * - ``unique``
      - Empty

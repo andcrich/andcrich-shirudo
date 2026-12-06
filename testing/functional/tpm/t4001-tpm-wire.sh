@@ -116,28 +116,33 @@ test_expect_success 'NV name = 000b || H(TPMS_NV_PUBLIC)' '
 	[ "$(./$H nv-name 0x01818e00 0x0e060048 $p)" = "$want" ]
 '
 
-test_expect_success 'a P-256 ECDSA public area parses and names itself' '
-	x=$(py "print(\"33\"*32)") && y=$(py "print(\"44\"*32)") &&
-	pub="0023000b000500320000001000180003000b0010" &&
-	pub="0023000b00050032000000100018000b00030010""0020$x""0020$y" &&
+test_expect_success 'a P-384 ECDSA public area parses and names itself' '
+	x=$(py "print(\"33\"*48)") && y=$(py "print(\"44\"*48)") &&
+	pub="0023000b00050032000000100018000b00040010""0030$x""0030$y" &&
 	out=$(./$H ecc-public $pub) &&
 	echo "$out" | grep -qx "rc=0" &&
-	echo "$out" | grep -qx "attrs=0x00050032 scheme=0x0018 hash=0x000b curve=0x0003" &&
+	echo "$out" | grep -qx "attrs=0x00050032 scheme=0x0018 hash=0x000b curve=0x0004" &&
 	want=$(py "import hashlib; print(\"000b\" + hashlib.sha256(bytes.fromhex(\"$pub\")).hexdigest())") &&
 	[ "$(./$H object-name $pub)" = "$want" ]
 '
 
-test_expect_success 'a public area with another curve or scheme is refused' '
+test_expect_success 'an attestation key of another curve or hash is refused' '
 	x=$(py "print(\"33\"*32)") && y=$(py "print(\"44\"*32)") &&
-	./$H ecc-public "0023000b00050032000000100018000b00050010""0020$x""0020$y" | grep -qx "rc=-93"
+	./$H ecc-public "0023000b00050032000000100018000b00030010""0020$x""0020$y" | grep -qx "rc=-93" &&
+	./$H ecc-public "0023000b00050032000000100018000b00050010""0020$x""0020$y" | grep -qx "rc=-93" &&
+	x=$(py "print(\"33\"*48)") && y=$(py "print(\"44\"*48)") &&
+	./$H ecc-public "0023000b00050032000000100018000c00040010""0030$x""0030$y" | grep -qx "rc=-93"
 '
 
-test_expect_success 'an ECDSA signature yields r and s' '
-	r=$(py "print(\"55\"*32)") && s=$(py "print(\"66\"*32)") &&
-	out=$(./$H signature "0018000b0020$r""0020$s") &&
+test_expect_success 'a P-384 ECDSA signature yields r and s' '
+	r=$(py "print(\"55\"*48)") && s=$(py "print(\"66\"*48)") &&
+	out=$(./$H signature "0018000b0030$r""0030$s") &&
 	echo "$out" | grep -qx "rc=0" &&
 	[ "$(echo "$out" | sed -n 2p)" = "$r" ] &&
-	[ "$(echo "$out" | sed -n 3p)" = "$s" ]
+	[ "$(echo "$out" | sed -n 3p)" = "$s" ] &&
+	./$H signature "0018000c0030$r""0030$s" | grep -qx "rc=-22" &&
+	r=$(py "print(\"55\"*32)") &&
+	./$H signature "0018000b0020$r""0020$r" | grep -qx "rc=-22"
 '
 
 test_expect_success 'a quote attestation parses: signer, nonce, selection, digest' '

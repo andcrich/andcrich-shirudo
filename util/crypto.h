@@ -18,6 +18,7 @@
 #include <shirudo/misc.h>
 
 #define CRYPTO_SHA256_LEN 32
+#define CRYPTO_P384_LEN	48
 
 struct sha256_ctx {
 	void *impl;
@@ -42,10 +43,16 @@ int sha256_buffer(const void *data, size_t len,
 int base64_encode(const __u8 *data, size_t len,
 		  char *out, size_t out_sz) __must_check;
 
-/* 0 when valid, -EKEYREJECTED when not. */
-int ecdsa_p256_verify(const __u8 x[32], const __u8 y[32],
+/*
+ * ECDSA over SHA-256 on P-384: 0 when (r, s) is valid for digest under
+ * the point (x, y), -EKEYREJECTED when not, -EINVAL for a point off the
+ * curve.
+ */
+int ecdsa_p384_verify(const __u8 x[CRYPTO_P384_LEN],
+		      const __u8 y[CRYPTO_P384_LEN],
 		      const __u8 digest[CRYPTO_SHA256_LEN],
-		      const __u8 r[32], const __u8 s[32]) __must_check;
+		      const __u8 r[CRYPTO_P384_LEN],
+		      const __u8 s[CRYPTO_P384_LEN]) __must_check;
 
 struct cert {
 	void *impl;
