@@ -137,13 +137,14 @@ EOF
 install -m 0755 "$REPO_ROOT/tools/quote-check/shirudo-quote-check" \
 	"$TMP_DIR/test-helpers/testing/helper/shirudo-quote-check"
 
-# A second TPM for t6125: the host's emulator and the libraries of its own.
+# A second TPM for t6125: the host's emulator and the libraries of its own,
+# with json-glib, which swtpm 0.10 links and the guest image does not carry.
 if swtpm="$(command -v swtpm)"; then
 	install -d "$TMP_DIR/test-helpers/swtpm"
 	install -m 0755 "$swtpm" "$TMP_DIR/test-helpers/swtpm/"
 	while IFS= read -r lib; do
 		install -m 0644 "$lib" "$TMP_DIR/test-helpers/swtpm/"
-	done < <(ldd "$swtpm" | awk '/libtpms|libswtpm/ { print $3 }')
+	done < <(ldd "$swtpm" | awk '/libtpms|libswtpm|libjson-glib/ { print $3 }')
 fi
 
 wait_fixture_jobs()
