@@ -280,9 +280,9 @@ without the protection.
        the runtime image hands root shirudo's authority.
      - No.
    * - A15
-     - The TPM is a correct TPM 2.0 with RSA-3072, ECC P-256 and ECC P-384
-       support and an endorsement hierarchy without an authorization
-       value.
+     - The TPM is a correct TPM 2.0 with RSA-3072, ECC P-384, SHA-384
+       and AES-256 support and an endorsement hierarchy without an
+       authorization value.
      - The register, the NV writer, the session key and the attestation
        key live in it.
      - Partly. ``init`` requires P-384 session key creation, salted
@@ -1835,14 +1835,14 @@ R9 Classical pieces
    attestation key is ECDSA P-384, because TPM chips in deployed
    machines sign with nothing post-quantum, the NV writer's
    authorization is RSA-3072, and credential activation uses the
-   endorsement key's RSA or ECC algorithm. The evidence is therefore
+   P-384 or the RSA-2048 endorsement key. The evidence is therefore
    classical even though the artifacts it describes are not. An
    adversary that computes the private attestation key from its public
    part can sign evidence for a state the target is not in (G5). An
-   adversary that forges a WebPKI certificate can impersonate a registry
-   or a collector. It receives the credentials a target sends and can
-   do what R8 and R17 describe, but it cannot make a target accept an
-   artifact.
+   adversary that forges a WebPKI certificate can impersonate a
+   registry or a collector. It receives the credentials a target sends
+   and can do what R8 and R17 describe, but it cannot make a target
+   accept an artifact.
 
 R10 Endorsement key trust
    Credential activation ties the attestation key to the endorsement

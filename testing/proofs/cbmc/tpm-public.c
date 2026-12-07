@@ -4,8 +4,8 @@
  *
  * tpm_public_parse() and tpm_ecc_public_parse() of util/tpm_wire.c, on the
  * key public areas of evidence, for inputs of every size: they read nothing
- * outside the input and accept only the P-256, P-384 and RSA-2048 shapes
- * they name, named with SHA-256 or SHA-384, spanning the whole input.
+ * outside the input and accept only the P-384 and RSA-2048 shapes they
+ * name, named with SHA-256 or SHA-384, spanning the whole input.
  */
 
 #include "proof.h"
@@ -33,8 +33,7 @@ static bool shape(const struct tpm_public *p)
 	       (p->scheme == TPM_ALG_NULL ||
 		(p->scheme == TPM_ALG_ECDSA &&
 		 p->scheme_hash == TPM_ALG_SHA256)) &&
-	       ((p->type == TPM_ALG_ECC && (p->curve == TPM_ECC_NIST_P256 ||
-					     p->curve == TPM_ECC_NIST_P384)) ||
+	       ((p->type == TPM_ALG_ECC && p->curve == TPM_ECC_NIST_P384) ||
 		(p->type == TPM_ALG_RSA && p->rsa_bits == 2048 &&
 		 p->n_len == 256 &&
 		 (!p->rsa_exponent || p->rsa_exponent == 65537)));

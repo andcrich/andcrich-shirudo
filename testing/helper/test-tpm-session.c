@@ -185,8 +185,7 @@ static void restore(void)
 	proxy.context = NULL;
 }
 
-static int activate(struct tpm *t, const struct tpm_key *ak,
-		    bool rsa)
+static int activate(struct tpm *t, const struct tpm_key *ak)
 {
 	TPM2B_DIGEST credential = { .size = 32, .buffer = { 7 } };
 	TPM2B_ENCRYPTED_SECRET *secret = NULL;
@@ -197,7 +196,7 @@ static int activate(struct tpm *t, const struct tpm_key *ak,
 	size_t length = 0;
 	int ret = 1;
 
-	CHECK(!tpm_ek_create(t, rsa, &ek));
+	CHECK(!tpm_ek_create(t, false, &ek));
 	name.size = ak->name_len;
 	memcpy(name.name, ak->name, name.size);
 	CHECK(Esys_MakeCredential(t->esys, ek.handle, t->session, ESYS_TR_NONE,
@@ -309,8 +308,7 @@ int main(int argc, char **argv)
 	CHECK(!tpm_pcr_read(t, 11, values + 32));
 	CHECK(!tpm_ak_create(t, &ak));
 	CHECK(!tpm_quote(t, &ak, event, sizeof(event), 1u << 9, &attestation));
-	CHECK(!activate(t, &ak, false));
-	CHECK(!activate(t, &ak, true));
+	CHECK(!activate(t, &ak));
 	tpm_key_flush(t, &ak);
 	CHECK(!tpm_writer_create(t, seed, public));
 	CHECK(!tpm_nv_set_writer(t, seed, public));

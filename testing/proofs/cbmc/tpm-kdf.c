@@ -130,10 +130,12 @@ void harness(void)
 			     any_bytes(TPM_NAME_LEN), v_len, out, out_len))
 		__CPROVER_assert(u_len <= TPM_NAME_LEN && v_len <= TPM_NAME_LEN,
 				 "KDFa with SHA-384 contexts of names");
-	if (!tpm_kdfe(digest(), label(), any_bytes(64), u_len,
-		      any_bytes(64), v_len, digest()))
-		__CPROVER_assert(u_len <= 64 && v_len <= 64,
-				 "KDFe parties of points");
+	if (!tpm_kdfe(any_bytes(TPM_P384_BYTES), label(),
+		      any_bytes(TPM_P384_BYTES), u_len,
+		      any_bytes(TPM_P384_BYTES), v_len, seed()))
+		__CPROVER_assert(u_len <= TPM_P384_BYTES &&
+				 v_len <= TPM_P384_BYTES,
+				 "KDFe parties of coordinates");
 	if (tpm_credential_protect(digest(), any_bytes(TPM_NAME_LEN), digest(),
 				   any_bytes(TPM_ID_OBJECT_LEN)))
 		return;

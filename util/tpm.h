@@ -114,7 +114,7 @@ struct tpm_key {
 	__u32		handle;
 	__u8		public[TPM_PUBLIC_MAX];
 	size_t		public_len;
-	__u8		name[TPM_NAME_LEN];
+	__u8		name[TPM_EK_NAME_LEN];
 	size_t		name_len;
 };
 
@@ -128,11 +128,12 @@ struct tpm_attestation {
 int tpm_ak_create(struct tpm *t, struct tpm_key *ak);
 
 /*
- * The endorsement key from the TCG default template of the given
- * type, the key the TPM's endorsement certificate describes.
+ * The P-384 endorsement key from the TCG EK Credential Profile's
+ * high-range template, named with SHA-384, or with rsa the RSA-2048 one
+ * from the low-range template: the key the TPM's endorsement certificate
+ * describes and the one a cloud provider reports.
  */
-int tpm_ek_create(struct tpm *t, bool rsa,
-		  struct tpm_key *ek);
+int tpm_ek_create(struct tpm *t, bool rsa, struct tpm_key *ek);
 
 /*
  * TPM2_ActivateCredential: recover the credential an operator
@@ -156,10 +157,11 @@ int tpm_nv_certify(struct tpm *t,
 		   struct tpm_attestation *out);
 
 /*
- * The endorsement key certificate from its TCG NV index, the ECC one
- * first; *rsa tells which key it describes. -ENOENT if none.
+ * The endorsement key certificate from its TCG NV index, the P-384 one
+ * at 0x01C00016 first, else the RSA one; *rsa tells which key it
+ * describes. -ENOENT if none.
  */
-int tpm_ek_certificate(struct tpm *t, __u8 *out,
-		       size_t cap, size_t *len, bool *rsa);
+int tpm_ek_certificate(struct tpm *t, __u8 *out, size_t cap, size_t *len,
+		       bool *rsa);
 
 #endif /* SHIRUDO_TPM_H */

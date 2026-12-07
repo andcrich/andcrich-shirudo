@@ -382,13 +382,28 @@ static void nv_certification_is_malformed(void)
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 }
 
+/* A TPMT_PUBLIC of a P-256 ECDSA signing key, attestation attributes. */
+static const __u8 p256_ecdsa_public[2 + 2 + 4 + 2 + 2 + 4 + 2 + 2 + 34 + 34] = {
+	0x00, 0x23, 0x00, 0x0b, 0x00, 0x05, 0x00, 0x72, 0x00, 0x00,
+	0x00, 0x10, 0x00, 0x18, 0x00, 0x0b, 0x00, 0x03, 0x00, 0x10,
+	0x00, 0x20, 0x6b, [54] = 0x00, 0x20, 0x4f,
+};
+
+/* A TPMT_PUBLIC of an RSA-2048 signing key, attestation attributes. */
+static const __u8 rsa2048_public[2 + 2 + 4 + 2 + 2 + 2 + 2 + 4 + 2 + 256] = {
+	0x00, 0x01, 0x00, 0x0b, 0x00, 0x05, 0x00, 0x72, 0x00, 0x00,
+	0x00, 0x10, 0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x01, 0x00, 0x80, [277] = 0x01,
+};
+
 static void key_that_is_not_p384_ecdsa_is_malformed(void)
 {
 	struct quote q;
 
 	quote_init(&q);
-	q.ak.curve = TPM_ECC_NIST_P256;
 	quote_sign(&q);
+	q.ak_public_len = sizeof(p256_ecdsa_public);
+	memcpy(q.ak_public, p256_ecdsa_public, q.ak_public_len);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 
 	quote_init(&q);
@@ -403,12 +418,9 @@ static void key_that_is_not_p384_ecdsa_is_malformed(void)
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 
 	quote_init(&q);
-	q.ak.type = TPM_ALG_RSA;
-	q.ak.scheme = TPM_ALG_NULL;
-	q.ak.rsa_bits = 2048;
-	q.ak.n_len = 256;
-	q.ak.n[0] = 0x80;
 	quote_sign(&q);
+	q.ak_public_len = sizeof(rsa2048_public);
+	memcpy(q.ak_public, rsa2048_public, q.ak_public_len);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 }
 

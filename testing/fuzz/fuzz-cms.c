@@ -7,6 +7,7 @@
  * DER certificate of that length and a signature over the certificate.
  */
 
+#include <errno.h>
 #include <stdlib.h>
 
 #include "crypto.h"
@@ -16,6 +17,7 @@
 
 int LLVMFuzzerTestOneInput(const __u8 *data, size_t size)
 {
+	__u8 ex[CRYPTO_P384_LEN], ey[CRYPTO_P384_LEN], z[CRYPTO_P384_LEN];
 	struct cert_pubkey pub;
 	struct cert cert = {};
 	size_t der_len, sig_len, n;
@@ -40,7 +42,10 @@ int LLVMFuzzerTestOneInput(const __u8 *data, size_t size)
 		if (!verify_detached(der, der_len, sig, sig_len, &cert) &&
 		    signed_by != 1)
 			abort();
-		if (!cert_pubkey(&cert, &pub) && pub.n_len > sizeof(pub.n))
+		/* A key it takes is a modulus it holds or a point on P-384. */
+		if (!cert_pubkey(&cert, &pub) &&
+		    (pub.rsa ? pub.n_len > sizeof(pub.n) :
+		     ecdh_p384_ephemeral(pub.x, pub.y, ex, ey, z) == -EINVAL))
 			abort();
 		cert_free(&cert);
 	}

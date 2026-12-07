@@ -45,7 +45,7 @@ position p1, p2;
 |
   tpm_kdfe@p1(..., \(x\|&x\|x.fld\|&x.fld\))
 |
-  ecdh_p256_ephemeral@p1(..., \(x\|&x\|x.fld\|&x.fld\))
+  ecdh_p384_ephemeral@p1(..., \(x\|&x\|x.fld\|&x.fld\))
 )
 ... when != memzero_explicit(x, sizeof(x))
     when != memzero_explicit(&x, sizeof(x))

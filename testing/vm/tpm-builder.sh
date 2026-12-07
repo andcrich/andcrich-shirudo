@@ -42,6 +42,10 @@ name() {
 	printf '000b%s\n' "$(tail -c +3 "$1" | sha256sum | cut -c1-64)"
 }
 
+name_sha384() {
+	printf '000c%s\n' "$(tail -c +3 "$1" | sha384sum | cut -c1-96)"
+}
+
 swtpm socket --tpm2 --tpmstate "dir=$state,mode=0700" \
 	--server "type=unixio,path=$work/tpm" \
 	--ctrl "type=unixio,path=$work/tpm.ctrl" \
@@ -62,13 +66,13 @@ tpm2_createprimary -C e -g sha256 -G ecc384:ecdsa-sha256:null \
 	-c ak.ctx >/dev/null
 tpm2_readpublic -c ak.ctx -o ak.pub >/dev/null
 tpm2_flushcontext -t
-tpm2_createek -c - -G ecc -u ek.pub >/dev/null
-printf 'ak-name %s\nek-name %s\n' "$(name ak.pub)" "$(name ek.pub)" >"$names"
+tpm2_createek -c - -G ecc384 -u ek.pub >/dev/null
+printf 'ak-name %s\nek-name %s\n' "$(name ak.pub)" "$(name_sha384 ek.pub)" >"$names"
 # node_id is a VM name, which needs no JSON escape.
 printf '{"source": "test-vm", "nodes": [{"ak_name": "%s", "ek_name": "%s", "node_id": "%s"}]}\n' \
-	"$(name ak.pub)" "$(name ek.pub)" "$node_id" >"$enroll"
+	"$(name ak.pub)" "$(name_sha384 ek.pub)" "$node_id" >"$enroll"
 
-# The certificate goes where a TPM's maker puts it, the ECC index of the TCG
+# The certificate goes where a TPM's maker puts it, the P-384 index of the TCG
 # EK credential profile, written under the platform hierarchy the firmware
 # has not yet locked; the CA's key is thrown away with $work.
 tpm2_print -t TPM2B_PUBLIC -f pem ek.pub >ek.pem
@@ -85,8 +89,8 @@ openssl x509 -new -subj "/CN=shirudo test endorsement key" \
 	-force_pubkey ek.pem -CA ca.pem -CAkey ca.key -days 3650 \
 	-outform DER -out ek.der
 tpm2_nvdefine -C p -s "$(stat -c %s ek.der)" \
-	-a 'ppwrite|ppread|ownerread|authread|no_da|platformcreate' 0x01c0000a \
+	-a 'ppwrite|ppread|ownerread|authread|no_da|platformcreate' 0x01c00016 \
 	>/dev/null
-tpm2_nvwrite -C p -i ek.der 0x01c0000a
+tpm2_nvwrite -C p -i ek.der 0x01c00016
 cp ca.pem "$ek_ca"
 tpm2_shutdown

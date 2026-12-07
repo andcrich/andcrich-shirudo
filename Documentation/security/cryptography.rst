@@ -105,9 +105,9 @@ which does not know the rule:
    * - TLS peers
      - Whatever their certificate authorities use (residual risk R9).
    * - Endorsement key certificates
-     - A certificate for the RSA-2048 or P-256 endorsement key of the
-       evidence, with a chain that passes authentication level 2 (the
-       TPM table below, residual risks R9 and R10).
+     - A certificate for the P-384 or RSA-2048 endorsement key of the
+       evidence, with a chain that passes authentication level 2 (the TPM
+       table below, residual risks R9 and R10).
 
 Certificate validity
 --------------------
@@ -218,8 +218,9 @@ TPM
      - Signs ``TPM2_Quote`` and ``TPM2_NV_Certify`` with the verifier's
        nonce, up to 64 bytes. The operator pins its name after enrollment.
    * - Endorsement key
-     - The TCG default template, RSA-2048 with the exponent 65537 or ECC
-       P-256, with AES-128 in CFB mode as its symmetric algorithm
+     - The TCG high-range template on NIST P-384, named with SHA-384,
+       with AES-256 in CFB mode as its symmetric algorithm, or the
+       default RSA-2048 one with AES-128
      - Credential activation for ``shirudo attest challenge``
    * - Session key
      - The TCG default ECC endorsement key template on NIST P-384: a
@@ -228,9 +229,11 @@ TPM
      - Salts TPM sessions with ECDH and KDFe with SHA-256 and the label
        ``SECRET``; its name is frozen at init
    * - Credential
-     - RSA-OAEP with SHA-256 and the label ``IDENTITY`` for an RSA
-       endorsement key, or an ephemeral ECDH on P-256 with KDFe for an
-       ECC one; then KDFa with HMAC-SHA256, AES-128-CFB and HMAC-SHA256
+     - An ephemeral ECDH on P-384 with the endorsement key and KDFe with
+       SHA-384; then KDFa with HMAC-SHA-384, AES-256-CFB and HMAC-SHA-384.
+       For an RSA endorsement key, RSA-OAEP with SHA-256 and the label
+       ``IDENTITY``; then KDFa with HMAC-SHA256, AES-128-CFB and
+       HMAC-SHA256
      - Made in software by ``shirudo attest challenge`` on the operator
    * - Endorsement certificate chain
      - X.509, verified with OpenSSL against the ``--ek-ca`` bundle at

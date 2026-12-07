@@ -54,48 +54,61 @@ lives in the same TPM as the endorsement key (:doc:`attest-challenge`).
 Both keys are primaries under the endorsement hierarchy, created from the
 templates below, so one TPM always yields the same keys and names. A
 builder that creates them from the same templates in the same TPM reads
-the names the evidence will carry. The endorsement key is the ECC one,
-or the RSA one when the TPM holds only an RSA endorsement certificate.
+the names the evidence will carry. The endorsement key is the P-384 one,
+or the RSA one when the TPM holds only an RSA endorsement certificate;
+a TPM's P-256 endorsement key is not used.
 
 .. list-table::
    :header-rows: 1
-   :widths: 20 36 44
+   :widths: 16 28 28 28
 
    * - Field
      - Attestation key
      - Endorsement key
+     - RSA endorsement key
    * - Type
      - ECC
-     - ECC, or RSA
+     - ECC
+     - RSA
    * - Name algorithm
      - SHA-256
+     - SHA-384
      - SHA-256
    * - Attributes
      - ``0x00050072``: ``fixedTPM``, ``fixedParent``,
        ``sensitiveDataOrigin``, ``userWithAuth``, ``restricted``,
        ``sign``
-     - ``0x000300B2``: ``fixedTPM``, ``fixedParent``,
-       ``sensitiveDataOrigin``, ``adminWithPolicy``, ``restricted``,
-       ``decrypt``
+     - ``0x000300F2``: ``fixedTPM``, ``fixedParent``,
+       ``sensitiveDataOrigin``, ``userWithAuth``, ``adminWithPolicy``,
+       ``restricted``, ``decrypt``
+     - ``0x000300B2``: as the endorsement key's, without
+       ``userWithAuth``
    * - Authorization policy
      - Empty
+     - ``b26e7d28d11a50bc53d882bcf5fd3a1a074148bb35d3b4e4cb1c0ad9bde419ca``
+       ``cb47ba09699646150f9fc000f3f80e12``
      - ``837197674484b3f81a90cc8d46a5d724fd52d76e06520b64f2a1da1b331469aa``,
        ``PolicySecret`` on the endorsement hierarchy
    * - Symmetric
      - Null
+     - AES-256 in CFB mode
      - AES-128 in CFB mode
    * - Scheme
      - ECDSA with SHA-256
      - Null
+     - Null
    * - Key
      - NIST P-384, KDF null
-     - NIST P-256, KDF null; or RSA-2048, exponent 0 (65537)
+     - NIST P-384, KDF null
+     - RSA-2048, exponent 0 (65537)
    * - ``unique``
      - Empty
-     - 32 zero bytes each for x and y; 256 zero bytes for RSA
+     - Empty
+     - 256 zero bytes
 
 The endorsement key templates are the TCG EK Credential Profile's
-default low-range templates, L-2 for ECC and L-1 for RSA.
+high-range P-384 template, the one ``tpm2_createek -G ecc384`` makes,
+and its low-range RSA template, L-1.
 
 Without ``--nonce``, ``attest`` warns that the evidence proves no
 freshness.

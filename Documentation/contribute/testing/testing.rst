@@ -1213,8 +1213,8 @@ endorsement key in the node's fresh vTPM state, with the tpm2-tools
 commands that page gives, and writes their names to ``tpm-names`` and to
 ``enroll.json``, the file :doc:`/operate/backend/enroll-put` loads, in the
 VM's state directory. As the vTPM's maker, it also writes an
-endorsement certificate for the endorsement key to the ECC index of the
-TCG profile, ``0x01C0000A``, signed by a CA of its own whose key it
+endorsement certificate for the endorsement key to the P-384 index of
+the TCG profile, ``0x01C00016``, signed by a CA of its own whose key it
 throws away, and leaves the CA's certificate in ``ek-ca.pem`` beside the
 names. ``host.sh`` copies both files beside the node's SSH key and
 verifies node B's evidence against those names, never against the names
@@ -1423,7 +1423,7 @@ after ``t9110``, against the same nodes and backend, and its output is
 #. checks that the backend holds the edge node's key ``untrusted``;
 #. collects evidence from the edge node with a fresh nonce, and checks
    that it names the attestation key of the node's keepalives and
-   carries an ECC endorsement certificate;
+   carries a P-384 endorsement certificate;
 #. makes a challenge with ``--ek-ca`` set to node B's ``ek-ca.pem``,
    which refuses with ``FAIL  endorsement certificate: chains to``, and
    then with the edge node's own, which passes and prints the credential;

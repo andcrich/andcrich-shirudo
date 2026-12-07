@@ -573,19 +573,21 @@ int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
 	return ret;
 }
 
-int tpm_kdfe(const __u8 z[32], const char *label,
+int tpm_kdfe(const __u8 z[TPM_P384_BYTES], const char *label,
 	     const __u8 *party_u, size_t u_len,
-	     const __u8 *party_v, size_t v_len, __u8 out[32])
+	     const __u8 *party_v, size_t v_len,
+	     __u8 out[TPM_SHA384_LEN])
 {
-	__u8 buf[4 + 32 + 64 + 1 + 2 * 64];
+	__u8 buf[4 + TPM_P384_BYTES + 64 + 1 + 2 * TPM_P384_BYTES];
 	size_t label_len = strlen(label), off = 4;
 	int ret;
 
-	if (label_len > 64 || u_len > 64 || v_len > 64)
+	if (label_len > 64 || u_len > TPM_P384_BYTES ||
+	    v_len > TPM_P384_BYTES)
 		return -EINVAL;
 	put_be32(buf, 1);
-	memcpy(buf + off, z, 32);
-	off += 32;
+	memcpy(buf + off, z, TPM_P384_BYTES);
+	off += TPM_P384_BYTES;
 	memcpy(buf + off, label, label_len);
 	off += label_len;
 	buf[off++] = 0;
@@ -595,7 +597,7 @@ int tpm_kdfe(const __u8 z[32], const char *label,
 	if (v_len)
 		memcpy(buf + off, party_v, v_len);
 	off += v_len;
-	ret = sha256_buffer(buf, off, out);
+	ret = sha384_buffer(buf, off, out);
 	memzero_explicit(buf, sizeof(buf));
 	return ret;
 }

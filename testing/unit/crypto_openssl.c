@@ -345,6 +345,73 @@ static void aes256_cfb_encrypts_with_a_zero_iv(void)
 	EXPECT_STREQ(hex, want);
 }
 
+static void ecdh_p384_agrees_with_the_peer_alone(void)
+{
+	__u8 x[CRYPTO_P384_LEN], y[CRYPTO_P384_LEN], z[CRYPTO_P384_LEN];
+	__u8 ex[CRYPTO_P384_LEN], ey[CRYPTO_P384_LEN], zero[CRYPTO_P384_LEN] = {};
+	__u8 peer_z[CRYPTO_P384_LEN];
+	EVP_PKEY *key = EVP_EC_gen("P-384"), *eph = NULL;
+	EVP_PKEY_CTX *ctx = NULL;
+	size_t len = sizeof(peer_z);
+	OSSL_PARAM params[3];
+	__u8 point[1 + 2 * CRYPTO_P384_LEN];
+
+	ASSERT_TRUE(key);
+	p384_point(key, x, y);
+	ASSERT_EQ(ecdh_p384_ephemeral(x, y, ex, ey, z), 0);
+
+	point[0] = 0x04;
+	memcpy(point + 1, ex, sizeof(ex));
+	memcpy(point + 1 + sizeof(ex), ey, sizeof(ey));
+	params[0] = OSSL_PARAM_construct_utf8_string("group", (char *)"P-384",
+						     0);
+	params[1] = OSSL_PARAM_construct_octet_string("pub", point,
+						      sizeof(point));
+	params[2] = OSSL_PARAM_construct_end();
+	ctx = EVP_PKEY_CTX_new_from_name(NULL, "EC", NULL);
+	ASSERT_TRUE(ctx && EVP_PKEY_fromdata_init(ctx) == 1 &&
+		    EVP_PKEY_fromdata(ctx, &eph, EVP_PKEY_PUBLIC_KEY,
+				      params) == 1);
+	EVP_PKEY_CTX_free(ctx);
+	ctx = EVP_PKEY_CTX_new(key, NULL);
+	ASSERT_TRUE(ctx && EVP_PKEY_derive_init(ctx) == 1 &&
+		    EVP_PKEY_derive_set_peer(ctx, eph) == 1 &&
+		    EVP_PKEY_derive(ctx, peer_z, &len) == 1 &&
+		    len == sizeof(peer_z));
+	EXPECT_MEMEQ(z, peer_z, sizeof(z));
+
+	x[CRYPTO_P384_LEN - 1] ^= 1;
+	EXPECT_EQ(ecdh_p384_ephemeral(x, y, ex, ey, z), -EINVAL);
+	EXPECT_MEMEQ(z, zero, sizeof(z));
+	EVP_PKEY_CTX_free(ctx);
+	EVP_PKEY_free(eph);
+	EVP_PKEY_free(key);
+}
+
+static void cert_pubkey_takes_an_rsa_or_a_p384_key(void)
+{
+	struct test_signer ec, rsa;
+	struct cert cert = {};
+	struct cert_pubkey pub;
+	__u8 x[CRYPTO_P384_LEN], y[CRYPTO_P384_LEN];
+
+	ASSERT_TRUE(test_signer_new(&ec, "EC"));
+	ASSERT_TRUE(test_signer_new(&rsa, "RSA"));
+	p384_point(ec.key, x, y);
+	ASSERT_EQ(cert_read_der(ec.der, ec.der_len, &cert), 0);
+	EXPECT_EQ(cert_pubkey(&cert, &pub), 0);
+	EXPECT_MEMEQ(pub.x, x, sizeof(x));
+	EXPECT_MEMEQ(pub.y, y, sizeof(y));
+	cert_free(&cert);
+	ASSERT_EQ(cert_read_der(rsa.der, rsa.der_len, &cert), 0);
+	EXPECT_EQ(cert_pubkey(&cert, &pub), 0);
+	EXPECT_TRUE(pub.rsa);
+	EXPECT_UEQ(pub.n_len, 256);
+	cert_free(&cert);
+	test_signer_free(&ec);
+	test_signer_free(&rsa);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(signers_need_a_complete_envelope),
 	UNIT_CASE(sha256_matches_fips_180_vector),
@@ -355,6 +422,8 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(sha384_matches_fips_180_vector),
 	UNIT_CASE(hmac_sha384_matches_rfc_4231),
 	UNIT_CASE(aes256_cfb_encrypts_with_a_zero_iv),
+	UNIT_CASE(ecdh_p384_agrees_with_the_peer_alone),
+	UNIT_CASE(cert_pubkey_takes_an_rsa_or_a_p384_key),
 	UNIT_CASE(a_certificate_chains_to_its_issuer_alone),
 	UNIT_CASE(a_chain_under_an_rsa_1024_issuer_is_refused),
 	UNIT_CASE(a_chain_signed_with_sha1_or_md5_is_refused),

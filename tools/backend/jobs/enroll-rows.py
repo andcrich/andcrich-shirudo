@@ -26,9 +26,15 @@ import sys
 from common import Refused, parse_json, printable
 
 PROG = "enroll-put"
-# 000b, TPM_ALG_SHA256, and the SHA-256 of the public area, as
-# shirudo attest and shirudo-quote-check write a name.
-TPM_NAME = re.compile(r"000b[0-9a-f]{64}")
+# The attestation key's name is 000b, TPM_ALG_SHA256, and the SHA-256
+# of its public area; the endorsement key's is 000c, TPM_ALG_SHA384, and
+# the SHA-384 for a P-384 key, or one of SHA-256 for an RSA key, as
+# shirudo attest and shirudo-quote-check write them.
+TPM_NAMES = {
+    "ak_name": (re.compile(r"000b[0-9a-f]{64}"), "000b and 64"),
+    "ek_name": (re.compile(r"000c[0-9a-f]{96}|000b[0-9a-f]{64}"),
+                "000c and 96 or 000b and 64"),
+}
 TEXT = re.compile(r"[^\x00-\x1f\x7f]{1,255}")
 KEYS = {"ak_name", "ek_name", "node_id"}
 
@@ -38,9 +44,10 @@ def name_of(where, entry, key):
     name = entry.get(key, "")
     if key == "ek_name" and key not in entry:
         return name
-    if type(name) is not str or not TPM_NAME.fullmatch(name):
-        raise Refused("%s: %s is not 000b and 64 lowercase hex digits"
-                      % (where, key))
+    pattern, form = TPM_NAMES[key]
+    if type(name) is not str or not pattern.fullmatch(name):
+        raise Refused("%s: %s is not %s lowercase hex digits"
+                      % (where, key, form))
     return name
 
 

@@ -249,7 +249,7 @@ test_expect_success 'a challenge needs a vouched-for endorsement key' '
 	grep -q "^  FAIL  no endorsement certificate: pin the key" "$WORK/challenge-none.out" &&
 	[ ! -e "$WORK/challenge-none.json" ] &&
 	! $S attest challenge --evidence="$WORK/evidence.json" \
-		--ek-name="000b$(py "print(\"00\"*32)")" \
+		--ek-name="000c$(py "print(\"00\"*48)")" \
 		--output="$WORK/challenge-wrong.json" >"$WORK/challenge-wrong.out" &&
 	grep -q "^  FAIL  endorsement key: the pinned key" "$WORK/challenge-wrong.out" &&
 	! $S attest challenge --evidence="$WORK/evidence.json" \
@@ -265,7 +265,7 @@ test_expect_success 'a challenge made from the evidence activates on the target'
 		--output="$WORK/challenge.json" >"$WORK/challenge.out" &&
 	grep -q "^  OK    attestation key: the pinned key" "$WORK/challenge.out" &&
 	grep -q "^  OK    endorsement key: the pinned key" "$WORK/challenge.out" &&
-	grep -q "^  OK    endorsement key: TCG default template" "$WORK/challenge.out" &&
+	grep -q "^  OK    endorsement key: TCG high-range P-384 template" "$WORK/challenge.out" &&
 	grep -q "^  NOTE  no endorsement certificate" "$WORK/challenge.out" &&
 	sed -n "s/^credential: //p" "$WORK/challenge.out" >"$WORK/credential" &&
 	[ "$(wc -c <"$WORK/credential")" = 65 ] &&
@@ -279,7 +279,7 @@ test_expect_success 'a challenge made from the evidence activates on the target'
 		--expect-credential="$(cat "$WORK/credential")" >"$WORK/report-cred" &&
 	grep -qx "verdict: ok" "$WORK/report-cred" &&
 	grep -q "^  OK    attestation key: activated the credential" "$WORK/report-cred" &&
-	grep -q "^  OK    endorsement key: TCG default template" "$WORK/report-cred"
+	grep -q "^  OK    endorsement key: TCG high-range P-384 template" "$WORK/report-cred"
 '
 
 test_expect_success 'a credential expectation needs the pinned attestation key' '
@@ -306,6 +306,22 @@ test_expect_success 'a wrong credential, a tampered blob and a foreign challenge
 	! ./$R evidence $nonce "$WORK/challenge-foreign.json" >/dev/null 2>&1
 '
 
+test_expect_success 'the P-384 endorsement key protects and activates the challenge' '
+	out=$(./$R ek-public) &&
+	echo "$out" | grep -qx "rc=0" &&
+	./helper/test-tpm-wire public "$(echo "$out" | field public)" |
+		grep -q "^type=0x0023 name_alg=0x000c attrs=0x000300f2 policy_len=48 sym=0x0006/256/0x0043" &&
+	printf "{\"ak\":{\"name\":\"%s\"},\"ek\":{\"type\":\"ecc-p384\",\"public\":\"%s\",\"name\":\"%s\"}}\n" \
+		"$(cat "$WORK/ak")" "$(echo "$out" | field public)" \
+		"$(echo "$out" | field name)" >"$WORK/p384.json" &&
+	$S attest challenge --evidence="$WORK/p384.json" --trust-presented-ek \
+		--output="$WORK/challenge-p384.json" |
+		sed -n "s/^credential: //p" >"$WORK/credential-p384" &&
+	nonce=1314 &&
+	./$R evidence $nonce "$WORK/challenge-p384.json" >"$WORK/evidence-p384.json" &&
+	[ "$(py "import json; d=json.load(open(\"$WORK/evidence-p384.json\")); print(d[\"ek\"][\"type\"], d[\"credential\"][\"value\"])")" = "ecc-p384 $(cat "$WORK/credential-p384")" ]
+'
+
 test_expect_success 'an RSA endorsement key protects and activates the challenge too' '
 	out=$(./$R ek-public rsa) &&
 	echo "$out" | grep -qx "rc=0" &&
@@ -323,11 +339,26 @@ test_expect_success 'an RSA endorsement key protects and activates the challenge
 '
 
 test_expect_success 'challenge refuses a key that is not an endorsement key' '
-	py "import json; d=json.load(open(\"$WORK/evidence.json\")); d[\"ek\"]={\"type\":\"ecc\",\"public\":d[\"ak\"][\"public\"],\"name\":d[\"ak\"][\"name\"]}; open(\"$WORK/fake-ek.json\",\"w\").write(json.dumps(d))" &&
+	python3 - "$WORK/evidence.json" "$WORK/fake-ek.json" "$WORK/ecc-ek.json" <<"PY" &&
+import hashlib, json, os, struct, sys
+d = json.load(open(sys.argv[1]))
+pub = struct.pack(">HHIHHHHH", 0x0023, 0x000c, 0x00040072, 0, 0x0010,
+                  0x0010, 0x0004, 0x0010)
+pub += struct.pack(">H", 48) + os.urandom(48) + struct.pack(">H", 48) + os.urandom(48)
+d["ek"] = {"type": "ecc-p384", "public": pub.hex(),
+           "name": "000c" + hashlib.sha384(pub).hexdigest()}
+json.dump(d, open(sys.argv[2], "w"))
+d["ek"] = {"type": "rsa", "public": d["ak"]["public"], "name": d["ak"]["name"]}
+json.dump(d, open(sys.argv[3], "w"))
+PY
 	! $S attest challenge --evidence="$WORK/fake-ek.json" --trust-presented-ek \
 		--output="$WORK/challenge-fake.json" >"$WORK/fake.out" &&
-	grep -q "^  FAIL  endorsement key: TCG default template" "$WORK/fake.out" &&
+	grep -q "^  FAIL  endorsement key: TCG high-range P-384 template" "$WORK/fake.out" &&
 	grep -qx "verdict: fail" "$WORK/fake.out" &&
+	[ ! -e "$WORK/challenge-fake.json" ] &&
+	! $S attest challenge --evidence="$WORK/ecc-ek.json" --trust-presented-ek \
+		--output="$WORK/challenge-fake.json" >/dev/null 2>"$WORK/ecc.err" &&
+	grep -q "carries no endorsement key" "$WORK/ecc.err" &&
 	[ ! -e "$WORK/challenge-fake.json" ]
 '
 

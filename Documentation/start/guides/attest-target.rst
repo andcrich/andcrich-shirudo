@@ -100,7 +100,7 @@ Challenge the attestation key
       operator$ shirudo attest challenge --evidence="$RESULT/first.json" --ak-name="$AK" --trust-presented-ek --output="$RESULT/challenge.json"
         OK    attestation key: the pinned key
         OK    endorsement key: name matches its public area
-        OK    endorsement key: TCG default template under the endorsement policy
+        OK    endorsement key: TCG high-range P-384 template under the endorsement policy
         OK    endorsement certificate: describes the endorsement key
         NOTE  endorsement certificate: not checked against an issuer bundle (--ek-ca)
       challenge: .../vms/quickstart/result/challenge.json
@@ -177,7 +177,7 @@ Verify the enrollment
         OK    attestation key: name matches its public area
         OK    attestation key: the pinned key
         OK    endorsement key: name matches its public area
-        OK    endorsement key: TCG default template under the endorsement policy
+        OK    endorsement key: TCG high-range P-384 template under the endorsement policy
         OK    endorsement key: the pinned key
         OK    attestation key: activated the credential made for it under the endorsement key
       ...

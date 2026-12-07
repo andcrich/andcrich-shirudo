@@ -201,7 +201,7 @@ test_expect_success 'a challenge requires the correct pinned endorsement and att
 	grep -q "^  FAIL  no endorsement certificate: pin the key" "$W/challenge-none.out" &&
 	[ ! -e "$W/challenge-none.json" ] &&
 	! "$SHIRUDO_BIN" attest challenge --evidence="$W/evidence.json" \
-		--ek-name=000b$(printf "%064d" 0) --output="$W/challenge-wrong.json" \
+		--ek-name=000c$(printf "%096d" 0) --output="$W/challenge-wrong.json" \
 		>"$W/challenge-wrong.out" &&
 	grep -q "^  FAIL  endorsement key: the pinned key" "$W/challenge-wrong.out" &&
 	! "$SHIRUDO_BIN" attest challenge --evidence="$W/evidence.json" \
@@ -246,6 +246,31 @@ PY
 		--output="$W/foreign-evidence.json"
 '
 
+test_expect_success 'the evidence carries the endorsement key tpm2_createek -G ecc384 makes, and it activates the challenge' '
+	tpm2_createek -T device:/dev/tpmrm0 -G ecc384 -c "$W/ek.ctx" -u "$W/ek-public" &&
+	python3 - "$W/ek-public" "$W/evidence.json" "$W/ek.json" <<"PY" &&
+import hashlib, json, sys
+encoded = open(sys.argv[1], "rb").read()
+assert int.from_bytes(encoded[:2], "big") == len(encoded) - 2
+public = encoded[2:]
+d = json.load(open(sys.argv[2]))
+name = (b"\x00\x0c" + hashlib.sha384(public).digest()).hex()
+assert d["ek"] == {"type": "ecc-p384", "public": public.hex(), "name": name}, d["ek"]
+doc = {"ak": {"name": d["ak"]["name"]},
+       "ek": {"type": "ecc-p384", "public": public.hex(), "name": name}}
+json.dump(doc, open(sys.argv[3], "w"))
+PY
+	"$SHIRUDO_BIN" attest challenge --evidence="$W/ek.json" --trust-presented-ek \
+		--output="$W/challenge-ek.json" >"$W/challenge-ek.out" &&
+	credential=$(sed -n "s/^credential: //p" "$W/challenge-ek.out") &&
+	"$SHIRUDO_BIN" attest --nonce=1314 --challenge="$W/challenge-ek.json" \
+		--output="$W/evidence-ek.json" &&
+	"$SHIRUDO_BIN" attest verify --evidence="$W/evidence-ek.json" --nonce=1314 \
+		--ak-name="$AK" --allow-runtime-events --expect-credential="$credential" \
+		>"$W/ek.report" &&
+	grep -qx "verdict: ok" "$W/ek.report"
+'
+
 test_expect_success 'an RSA endorsement key activates the challenge through the production target' '
 	tpm2_createek -T device:/dev/tpmrm0 -G rsa -c "$W/rsa.ctx" -u "$W/rsa-public" &&
 	python3 - "$W/rsa-public" "$W/evidence.json" "$W/rsa.json" <<"PY"
@@ -271,15 +296,25 @@ PY
 '
 
 test_expect_success 'a non-endorsement public key cannot establish endorsement trust' '
-	python3 - "$W/evidence.json" "$W/fake-ek.json" <<"PY"
-import json, sys
+	python3 - "$W/evidence.json" "$W/fake-ek.json" "$W/ecc-ek.json" <<"PY" &&
+import hashlib, json, os, struct, sys
 d = json.load(open(sys.argv[1]))
-d["ek"] = {"type": "ecc", "public": d["ak"]["public"], "name": d["ak"]["name"]}
+pub = struct.pack(">HHIHHHHH", 0x0023, 0x000c, 0x00040072, 0, 0x0010,
+                  0x0010, 0x0004, 0x0010)
+pub += struct.pack(">H", 48) + os.urandom(48) + struct.pack(">H", 48) + os.urandom(48)
+d["ek"] = {"type": "ecc-p384", "public": pub.hex(),
+           "name": "000c" + hashlib.sha384(pub).hexdigest()}
 json.dump(d, open(sys.argv[2], "w"))
+d["ek"] = {"type": "rsa", "public": d["ak"]["public"], "name": d["ak"]["name"]}
+json.dump(d, open(sys.argv[3], "w"))
 PY
 	! "$SHIRUDO_BIN" attest challenge --evidence="$W/fake-ek.json" --trust-presented-ek \
 		--output="$W/challenge-fake.json" >"$W/fake-ek.out" &&
-	grep -q "^  FAIL  endorsement key: TCG default template" "$W/fake-ek.out" &&
+	grep -q "^  FAIL  endorsement key: TCG high-range P-384 template" "$W/fake-ek.out" &&
+	[ ! -e "$W/challenge-fake.json" ] &&
+	! "$SHIRUDO_BIN" attest challenge --evidence="$W/ecc-ek.json" --trust-presented-ek \
+		--output="$W/challenge-fake.json" >/dev/null 2>"$W/ecc-ek.err" &&
+	grep -q "carries no endorsement key" "$W/ecc-ek.err" &&
 	[ ! -e "$W/challenge-fake.json" ]
 '
 

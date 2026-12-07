@@ -26,13 +26,13 @@
 /*
  * A challenge an operator made with `shirudo attest challenge`: the
  * blob and the encrypted seed TPM2_ActivateCredential takes, for the
- * attestation key of the given name under the endorsement key of the
- * given type.
+ * attestation key of the given name under the P-384 endorsement key or,
+ * with ek_rsa, the RSA one.
  */
 struct attest_challenge {
 	bool		ek_rsa;
 	__u8		ak_name[TPM_NAME_LEN];
-	__u8		blob[TPM_ID_OBJECT_LEN];
+	__u8		blob[TPM_ID_OBJECT_SHA384_LEN];
 	size_t		blob_len;
 	__u8		secret[256];
 	size_t		secret_len;
@@ -66,6 +66,7 @@ struct attest_challenge_policy {
 	const char	*ek_ca;		/* issuer bundle, or NULL */
 	const __u8	*ak_name;	/* pinned attestation key, or NULL */
 	const __u8	*ek_name;	/* pinned endorsement key, or NULL */
+	size_t		ek_name_len;
 	bool		trust_presented; /* accept an unvouched endorsement key */
 };
 
@@ -91,7 +92,8 @@ struct attest_expect {
 	bool		have_credential;
 	__u8		credential[TPM_CREDENTIAL_LEN] __sensitive;
 	bool		have_ek_name;
-	__u8		ek_name[TPM_NAME_LEN];
+	__u8		ek_name[TPM_EK_NAME_LEN];
+	size_t		ek_name_len;
 	bool		require_initrd;	/* the binding must be the initrd's */
 	__u32		bind_expect_mask;	/* PCR values at binding time */
 	__u8		bind_values[24][32];

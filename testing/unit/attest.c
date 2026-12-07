@@ -2,12 +2,16 @@
 /* Copyright (c) 2026 Authors of shirudo */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <shirudo/string.h>
 
 #include "attest.h"
+#include "io.h"
+#include "malloc.h"
 #include "unit.h"
 
 #define EVIDENCE "fuzz/corpus/attest/snapshot"
@@ -164,12 +168,44 @@ static void record_without_digest_is_refused(void)
 		  -EINVAL);
 }
 
+/* What attest challenge writes, attest --challenge on the target reads. */
+static void a_challenge_reads_back_as_the_target_takes_it(void)
+{
+	struct attest_challenge_policy pol = { .trust_presented = true };
+	static char report[ATTEST_REPORT_MAX];
+	__u8 credential[TPM_CREDENTIAL_LEN];
+	struct attest_challenge challenge;
+	size_t len, out_len, cap;
+	struct unit_tmpdir tmp;
+	const char *doc;
+	char *out;
+	int fd;
+
+	doc = read_evidence(&len);
+	ASSERT_EQ(attest_challenge_make(doc, len, &pol, credential, &out,
+					&out_len, &cap, report,
+					sizeof(report)), 0);
+	unit_tmpdir_enter(&tmp, "attest");
+	fd = open("challenge.json", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+		  0600);
+	ASSERT_TRUE(fd >= 0);
+	ASSERT_EQ(write_complete(fd, out, out_len), 0);
+	ASSERT_EQ(close(fd), 0);
+	xfree(out, cap);
+	EXPECT_EQ(attest_challenge_read("challenge.json", &challenge), 0);
+	EXPECT_UEQ(challenge.blob_len, TPM_ID_OBJECT_SHA384_LEN);
+	EXPECT_UEQ(challenge.secret_len, 4 + 2 * TPM_P384_BYTES);
+	EXPECT_EQ(unlink("challenge.json"), 0);
+	unit_tmpdir_leave(&tmp);
+}
+
 static const struct unit_case cases[] = {
 	UNIT_CASE(pcrs_are_a_list_up_to_23),
 	UNIT_CASE(pcr_value_is_a_pcr_and_an_equals),
 	UNIT_CASE(name_digest_is_a_name_and_64_digits),
 	UNIT_CASE(report_ends_its_last_line_at_any_size),
 	UNIT_CASE(record_without_digest_is_refused),
+	UNIT_CASE(a_challenge_reads_back_as_the_target_takes_it),
 	{}
 };
 

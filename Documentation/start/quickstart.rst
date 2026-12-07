@@ -522,7 +522,7 @@ nothing but the evidence, your certificates and your artifacts.
         OK    attestation key: name matches its public area
         OK    attestation key: the pinned key
         OK    endorsement key: name matches its public area
-        OK    endorsement key: TCG default template under the endorsement policy
+        OK    endorsement key: TCG high-range P-384 template under the endorsement policy
         OK    quote: ECDSA signature by the attestation key
         OK    quote: signed by the key as an endorsement primary
         OK    quote: carries the nonce

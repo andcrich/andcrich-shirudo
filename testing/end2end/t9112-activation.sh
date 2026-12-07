@@ -67,7 +67,7 @@ test_expect_success 'the edge node presents its attestation key and endorsement 
 	jq -r .ak.name "$W/enroll.json" >"$W/ak" &&
 	jq -r .ek.name "$W/enroll.json" >"$W/ek" &&
 	test "$(cat "$W/ak")" = "$(ak edge)" &&
-	test "$(jq -r .ek.type "$W/enroll.json")" = ecc &&
+	test "$(jq -r .ek.type "$W/enroll.json")" = ecc-p384 &&
 	test "$(jq -r ".ek_certificate | type" "$W/enroll.json")" = string
 '
 

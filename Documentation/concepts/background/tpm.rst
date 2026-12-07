@@ -42,7 +42,8 @@ Table 1 lists the TPM objects shirudo uses.
      - Signs quotes and NV certifications. The same key for the life
        of the TPM's endorsement seed.
    * - :term:`Endorsement key <endorsement key>`
-     - RSA 2048 or ECC NIST P-256 primary key, endorsement hierarchy
+     - ECC NIST P-384 primary key named with SHA-384, or RSA 2048,
+       endorsement hierarchy
      - Ties the :term:`attestation key` to a certified TPM through credential
        activation.
    * - PCR 9
@@ -147,12 +148,14 @@ endorsement authorization to use it. It cannot sign. It decrypts
 secrets that were encrypted to it, which is how credential activation,
 described below, proves where another key lives.
 
-``shirudo attest`` reads the EK certificate, the ECC one first, and
-creates the EK of the certificate's type from the TCG default
-template. If no certificate is found it creates the default ECC EK.
+``shirudo attest`` reads the EK certificate, the P-384 one at
+``0x01C00016`` first, and creates the EK of the certificate's type, the
+P-384 one from the TCG high-range template and the RSA 2048 one from
+the low-range one. If no certificate is found it creates the P-384 EK.
+It leaves the P-256 EK alone.
 The :term:`evidence` carries the EK's public area and the certificate.
 ``shirudo attest challenge`` checks that the public area is the
-TCG default template under the endorsement policy and that the
+TCG template of its type under the endorsement policy and that the
 certificate describes that key. With ``--ek-ca`` it also checks
 that the certificate chains to those issuers. Otherwise the
 :term:`operator` pins the EK with ``--ek-name``, or accepts any EK
@@ -289,9 +292,11 @@ through the authenticated session and compares the session's digest
 with the policy it computed in software. The next section explains how
 these conditions protect the register.
 
-Credential activation uses a separate policy session for the
-:term:`endorsement key`. shirudo satisfies that policy with
-``TPM2_PolicySecret``, using the empty endorsement-hierarchy authorization.
+Credential activation authorizes the P-384 :term:`endorsement key` with
+its empty authorization, which its ``userWithAuth`` attribute allows.
+For an RSA one it satisfies the key's policy with ``TPM2_PolicySecret``
+in a separate policy session, using the empty endorsement-hierarchy
+authorization.
 
 Salted policy sessions authenticate successful extension replies. The
 sessions do not encrypt command parameters. The TPM signatures on
@@ -444,17 +449,17 @@ Name, and releases the secret only when the Name matches.
 
 ``shirudo attest challenge`` computes the credential on the
 :term:`operator host`. It draws a random 32-byte credential and a seed,
-which it wraps
-with RSA-OAEP under the label ``IDENTITY`` for an RSA EK or derives
-from an ephemeral ECDH agreement on P-256 for an ECC EK. From the seed
-it derives an AES-128-CFB key and an HMAC key with the TPM's key
-derivation function. On the :term:`target`, ``shirudo attest --challenge``
-calls ``TPM2_ActivateCredential`` to recover the challenge secret for the
-loaded AK and includes the result in the :term:`evidence` document.
-On the operator host, ``attest verify --expect-credential`` compares it.
+which it derives from an ephemeral P-384 ECDH with the EK under the
+label ``IDENTITY``, or for an RSA EK wraps with RSA-OAEP under that
+label. From the seed it derives an AES-CFB key and an HMAC key with the
+TPM's key derivation function, in the EK's name algorithm. On the
+:term:`target`, ``shirudo attest --challenge`` calls
+``TPM2_ActivateCredential`` to recover the challenge secret for the
+loaded AK and includes the result in the :term:`evidence` document. On
+the operator host, ``attest verify --expect-credential`` compares it.
 Together with the attribute checks on the AK, this shows that the key
-that signed the evidence is a restricted key fixed in the TPM
-that holds the EK.
+that signed the evidence is a restricted key fixed in the TPM that holds
+the EK.
 
 Reset count and clock
 ---------------------
@@ -557,9 +562,9 @@ these.
   next reboot, and a resume leaves a pending config activation pending
   until then (Table 2).
 - The algorithms are classical: ECDSA P-384 for the AK, RSA-3072 for
-  the writer key, RSA 2048 or P-256 for the EK. Version 185 of the
-  TPM 2.0 library specification adds ML-DSA and ML-KEM, but shirudo
-  does not yet use them. See :doc:`pqc`.
+  the writer key, P-384 or RSA 2048 for the EK. Version 185 of the TPM 2.0
+  library specification adds ML-DSA and ML-KEM, but shirudo does not
+  yet use them. See :doc:`pqc`.
 - An EK is only as trustworthy as its certificate chain or the
   enrollment pin. Virtual TPMs usually have no EK certificate.
 - ``attest verify`` warns but proceeds without ``--ak-name``, so the

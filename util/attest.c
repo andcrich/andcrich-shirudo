@@ -45,6 +45,8 @@
 #define QUOTE_ATTEMPTS		3
 #define RECORDS_MAX		4096
 #define EK_CERT_B64_MAX		BASE64_SIZE(EK_CERT_MAX)
+/* The "type" of the endorsement key in evidence and in a challenge. */
+#define EK_TYPE			"ecc-p384"
 /* restricted | sign | fixedTPM | fixedParent | sensitiveDataOrigin */
 #define AK_ATTRS_REQUIRED	0x00050032u
 
@@ -355,7 +357,7 @@ int attest_evidence_config(const __u8 *nonce, size_t nonce_len,
 	/*
 	 * The endorsement key the certificate describes, or the one the
 	 * challenge was made for; a TPM without a certificate yields its
-	 * ECC key, which the operator pins by name.
+	 * P-384 key, which the operator pins by name.
 	 */
 	ek_rsa = challenge ? challenge->ek_rsa : ek_cert_rsa;
 	ret = tpm_ek_create(tpm, ek_rsa, &ek);
@@ -440,7 +442,7 @@ int attest_evidence_config(const __u8 *nonce, size_t nonce_len,
 	emit_hex(&e, "name", ak_copy.name, ak_copy.name_len);
 	json_obj_close(&e);
 	json_obj_open_key(&e, "ek");
-	json_kv_string(&e, "type", ek_rsa ? "rsa" : "ecc");
+	json_kv_string(&e, "type", ek_rsa ? "rsa" : EK_TYPE);
 	emit_hex(&e, "public", ek_copy.public, ek_copy.public_len);
 	emit_hex(&e, "name", ek_copy.name, ek_copy.name_len);
 	json_obj_close(&e);
@@ -570,9 +572,9 @@ struct parse {
 	__s64		pcr_mask;
 	char		ak_public_hex[2 * TPM_PUBLIC_MAX + 1];
 	char		ak_name_hex[2 * TPM_NAME_LEN + 1];
-	char		ek_type[8];
+	char		ek_type[16];
 	char		ek_public_hex[2 * TPM_PUBLIC_MAX + 1];
-	char		ek_name_hex[2 * TPM_NAME_LEN + 1];
+	char		ek_name_hex[2 * TPM_EK_NAME_LEN + 1];
 	char		cred_hex[2 * TPM_CREDENTIAL_LEN + 1];
 	char		reg_index[16];
 	__s64		reg_pcr;
@@ -1125,45 +1127,97 @@ static int verify_ak(struct verify *v)
 	return 0;
 }
 
+/* The TCG high-range P-384 template under its endorsement policy. */
+static bool ek_template_p384(const struct tpm_public *pub)
+{
+	return pub->type == TPM_ALG_ECC && pub->curve == TPM_ECC_NIST_P384 &&
+	       pub->name_alg == TPM_ALG_SHA384 &&
+	       pub->attrs == TPM_EK_HIGH_ATTRS &&
+	       pub->sym_alg == TPM_ALG_AES && pub->sym_bits == 256 &&
+	       pub->scheme == TPM_ALG_NULL &&
+	       pub->policy_len == TPM_SHA384_LEN &&
+	       !memneq_explicit(pub->policy, shirudo_tpm_ek_policy_sha384,
+				TPM_SHA384_LEN);
+}
+
+/* The TCG low-range RSA-2048 template under the endorsement policy. */
+static bool ek_template_rsa2048(const struct tpm_public *pub)
+{
+	return pub->type == TPM_ALG_RSA && pub->rsa_bits == 2048 &&
+	       pub->name_alg == TPM_ALG_SHA256 && pub->attrs == TPM_EK_ATTRS &&
+	       pub->policy_len == 32 &&
+	       !memneq_explicit(pub->policy, shirudo_tpm_ek_policy, 32);
+}
+
+/* A template check's line: the P-384 one, or with rsa the RSA one. */
+static const char *ek_template_line(bool rsa)
+{
+	return rsa ? "endorsement key: TCG default template under the "
+		     "endorsement policy" :
+		     "endorsement key: TCG high-range P-384 template under "
+		     "the endorsement policy";
+}
+
+static bool ek_template_matches(const struct tpm_public *pub, bool rsa)
+{
+	return rsa ? ek_template_rsa2048(pub) : ek_template_p384(pub);
+}
+
+/* The name of an endorsement key, in its own name algorithm. */
+static int ek_name_of(const __u8 *public, size_t len,
+		      __u8 name[TPM_EK_NAME_LEN], size_t *name_len)
+{
+	if (len >= 4 && get_be16(public + 2) == TPM_ALG_SHA384) {
+		*name_len = TPM_EK_NAME_LEN;
+		return tpm_object_name_sha384(public, len, name);
+	}
+	*name_len = TPM_NAME_LEN;
+	return tpm_object_name(public, len, name);
+}
+
+static bool ek_name_is(const __u8 *name, size_t len, const __u8 *want,
+		       size_t want_len)
+{
+	return len == want_len && !memneq_explicit(name, want, len);
+}
+
 static int verify_ek(struct verify *v)
 {
 	const struct attest_expect *expect = v->expect;
+	__u8 ek_name[TPM_EK_NAME_LEN], computed[TPM_EK_NAME_LEN];
+	size_t ek_name_len = 0, computed_len;
 	struct reporter *rep = &v->rep;
 	struct parse *p = v->p;
 
 	if (v->have_ek) {
 		__u8 ek_public[TPM_PUBLIC_MAX];
-		__u8 ek_name[TPM_NAME_LEN], computed[TPM_NAME_LEN];
 		struct tpm_public ek_pub;
 		size_t ek_public_len;
-		bool parsed;
+		bool parsed, rsa;
 
 		if (hex_decode_max(p->ek_public_hex, ek_public,
 				   sizeof(ek_public), &ek_public_len) ||
-		    hex_decode(p->ek_name_hex, ek_name, TPM_NAME_LEN))
+		    hex_decode_max(p->ek_name_hex, ek_name, sizeof(ek_name),
+				   &ek_name_len))
 			return -EINVAL;
+		rsa = !strcmp(p->ek_type, "rsa");
 		parsed = tpm_public_parse(ek_public, ek_public_len,
 					  &ek_pub) == 0;
 		say(rep, parsed &&
-		    !tpm_object_name(ek_public, ek_public_len, computed) &&
-		    !memneq_explicit(computed, ek_name, TPM_NAME_LEN),
+		    !ek_name_of(ek_public, ek_public_len, computed,
+				&computed_len) &&
+		    ek_name_is(computed, computed_len, ek_name, ek_name_len),
 		    "endorsement key: name matches its public area");
-		say(rep, parsed && ek_pub.attrs == TPM_EK_ATTRS &&
-		    ek_pub.policy_len == 32 &&
-		    !memneq_explicit(ek_pub.policy, shirudo_tpm_ek_policy, 32),
-		    "endorsement key: TCG default template under the "
-		    "endorsement policy");
+		say(rep, parsed && ek_template_matches(&ek_pub, rsa), "%s",
+		    ek_template_line(rsa));
 	} else {
 		note(rep, "no endorsement key in the evidence");
 	}
-	if (expect->have_ek_name) {
-		__u8 ek_name[TPM_NAME_LEN];
-
+	if (expect->have_ek_name)
 		say(rep, v->have_ek &&
-		    !hex_decode(p->ek_name_hex, ek_name, TPM_NAME_LEN) &&
-		    !memneq_explicit(ek_name, expect->ek_name, TPM_NAME_LEN),
+		    ek_name_is(ek_name, ek_name_len, expect->ek_name,
+			       expect->ek_name_len),
 		    "endorsement key: the pinned key");
-	}
 	return 0;
 }
 
@@ -1673,8 +1727,8 @@ int attest_verify(const char *evidence, size_t len,
 int attest_challenge_read(const char *path,
 			  struct attest_challenge *out)
 {
-	char blob_hex[2 * TPM_ID_OBJECT_LEN + 1], secret_hex[2 * 256 + 1];
-	char ak_hex[2 * TPM_NAME_LEN + 1], kind[32], type[8];
+	char blob_hex[2 * TPM_ID_OBJECT_SHA384_LEN + 1], secret_hex[2 * 256 + 1];
+	char ak_hex[2 * TPM_NAME_LEN + 1], kind[32], type[16];
 	struct json_field ek_sub[] = {
 		{ "type", JSON_T_STRING, type, sizeof(type), 0, NULL,
 		  0 },
@@ -1711,12 +1765,13 @@ int attest_challenge_read(const char *path,
 		return -EINVAL;
 	if (!strcmp(type, "rsa"))
 		out->ek_rsa = true;
-	else if (strcmp(type, "ecc"))
+	else if (strcmp(type, EK_TYPE))
 		return -EINVAL;
 	if (hex_decode(ak_hex, out->ak_name, TPM_NAME_LEN) ||
 	    hex_decode_max(blob_hex, out->blob, sizeof(out->blob),
 			   &out->blob_len) ||
-	    out->blob_len != TPM_ID_OBJECT_LEN ||
+	    out->blob_len != (out->ek_rsa ? TPM_ID_OBJECT_LEN :
+					    TPM_ID_OBJECT_SHA384_LEN) ||
 	    hex_decode_max(secret_hex, out->secret, sizeof(out->secret),
 			   &out->secret_len) || !out->secret_len)
 		return -EINVAL;
@@ -1735,8 +1790,32 @@ static bool cert_describes(const struct cert_pubkey *key,
 		return key->n_len == pub->n_len &&
 		       !memneq_explicit(key->n, pub->n, pub->n_len) &&
 		       key->e == (pub->rsa_exponent ? pub->rsa_exponent : 65537);
-	return !memneq_explicit(key->x, pub->x, 32) &&
-	       !memneq_explicit(key->y, pub->y, 32);
+	return !memneq_explicit(key->x, pub->x, TPM_P384_BYTES) &&
+	       !memneq_explicit(key->y, pub->y, TPM_P384_BYTES);
+}
+
+/*
+ * The seed a P-384 endorsement key recovers in TPM2_ActivateCredential
+ * (Part 1, 24.4 and C.6.1): KDFe over one ephemeral ECDH with the key,
+ * and the ephemeral point as the TPMS_ECC_POINT secret.
+ */
+static int credential_seed(const struct tpm_public *ek,
+			   __u8 seed[TPM_SHA384_LEN],
+			   __u8 secret[4 + 2 * TPM_P384_BYTES])
+{
+	__u8 z[TPM_P384_BYTES], eph_x[TPM_P384_BYTES], eph_y[TPM_P384_BYTES];
+	int ret;
+
+	ret = ecdh_p384_ephemeral(ek->x, ek->y, eph_x, eph_y, z);
+	if (!ret)
+		ret = tpm_kdfe(z, "IDENTITY", eph_x, sizeof(eph_x), ek->x,
+			       TPM_P384_BYTES, seed);
+	memzero_explicit(z, sizeof(z));
+	if (ret)
+		return ret;
+	tpm_put2b(secret, eph_x, sizeof(eph_x));
+	tpm_put2b(secret + 2 + sizeof(eph_x), eph_y, sizeof(eph_y));
+	return 0;
 }
 
 int attest_challenge_make(const char *evidence, size_t len,
@@ -1749,12 +1828,13 @@ int attest_challenge_make(const char *evidence, size_t len,
 	bool vouched = pol->ek_name || pol->trust_presented;
 	struct reporter rep = { .buf = report, .cap = report_cap };
 	char ek_public_hex[2 * TPM_PUBLIC_MAX + 1], hex[2 * 256 + 1];
-	char ak_hex[2 * TPM_NAME_LEN + 1], ek_type[8];
-	char ek_name_hex[2 * TPM_NAME_LEN + 1];
-	__u8 ak_name[TPM_NAME_LEN], ek_name[TPM_NAME_LEN];
-	__u8 ek_public[TPM_PUBLIC_MAX], computed[TPM_NAME_LEN];
-	__u8 seed[32], z[32], eph_x[32], eph_y[32], secret[256];
-	__u8 blob[TPM_ID_OBJECT_LEN], *der = NULL;
+	char ak_hex[2 * TPM_NAME_LEN + 1], ek_type[16];
+	char ek_name_hex[2 * TPM_EK_NAME_LEN + 1];
+	__u8 ek_name[TPM_EK_NAME_LEN], computed[TPM_EK_NAME_LEN];
+	__u8 secret[256], seed[TPM_SHA384_LEN], ak_name[TPM_NAME_LEN];
+	__u8 blob[TPM_ID_OBJECT_SHA384_LEN], ek_public[TPM_PUBLIC_MAX];
+	size_t ek_name_len, computed_len, secret_len, blob_len;
+	__u8 *der = NULL;
 	struct cert_pubkey cert_key;
 	struct tpm_public pub;
 	struct cert cert = {};
@@ -1780,7 +1860,7 @@ int attest_challenge_make(const char *evidence, size_t len,
 		{ "ek_certificate", JSON_T_STRING, cert_b64,
 		  EK_CERT_B64_MAX, 0, NULL, 0 },
 	};
-	size_t ek_public_len, secret_len = 0, der_len = 0;
+	size_t ek_public_len, der_len = 0;
 	const char *reason = "";
 	int ret = -EINVAL;
 	bool rsa;
@@ -1803,15 +1883,12 @@ int attest_challenge_make(const char *evidence, size_t len,
 	    hex_decode(ak_hex, ak_name, TPM_NAME_LEN) ||
 	    hex_decode_max(ek_public_hex, ek_public, sizeof(ek_public),
 			   &ek_public_len) ||
-	    hex_decode(ek_name_hex, ek_name, TPM_NAME_LEN))
+	    hex_decode_max(ek_name_hex, ek_name, sizeof(ek_name),
+			   &ek_name_len))
 		goto out;
-	if (!strcmp(ek_type, "rsa"))
-		rsa = true;
-	else if (!strcmp(ek_type, "ecc"))
-		rsa = false;
-	else
-		goto out;
-	if (tpm_public_parse(ek_public, ek_public_len, &pub) ||
+	rsa = !strcmp(ek_type, "rsa");
+	if ((!rsa && strcmp(ek_type, EK_TYPE)) ||
+	    tpm_public_parse(ek_public, ek_public_len, &pub) ||
 	    pub.type != (rsa ? TPM_ALG_RSA : TPM_ALG_ECC))
 		goto out;
 
@@ -1823,17 +1900,16 @@ int attest_challenge_make(const char *evidence, size_t len,
 		say(&rep, !memneq_explicit(ak_name, pol->ak_name, TPM_NAME_LEN),
 		    "attestation key: the pinned key");
 	if (pol->ek_name)
-		say(&rep, !memneq_explicit(ek_name, pol->ek_name, TPM_NAME_LEN),
+		say(&rep, ek_name_is(ek_name, ek_name_len, pol->ek_name,
+				     pol->ek_name_len),
 		    "endorsement key: the pinned key");
 
 	/* The key must be an endorsement key, not any decryption key. */
-	say(&rep, !tpm_object_name(ek_public, ek_public_len, computed) &&
-	    !memneq_explicit(computed, ek_name, TPM_NAME_LEN),
+	say(&rep, !ek_name_of(ek_public, ek_public_len, computed,
+			      &computed_len) &&
+	    ek_name_is(computed, computed_len, ek_name, ek_name_len),
 	    "endorsement key: name matches its public area");
-	say(&rep, pub.attrs == TPM_EK_ATTRS && pub.policy_len == 32 &&
-	    !memneq_explicit(pub.policy, shirudo_tpm_ek_policy, 32),
-	    "endorsement key: TCG default template under the endorsement "
-	    "policy");
+	say(&rep, ek_template_matches(&pub, rsa), "%s", ek_template_line(rsa));
 	if (top[2].seen) {
 		der = xmalloc(EK_CERT_MAX);
 		if (!der) {
@@ -1845,7 +1921,7 @@ int attest_challenge_make(const char *evidence, size_t len,
 		    cert_read_der(der, der_len, &cert) ||
 		    cert_pubkey(&cert, &cert_key)) {
 			say(&rep, false, "endorsement certificate: parseable "
-			    "with a P-256 or RSA-2048 key");
+			    "with a P-384 or RSA key");
 		} else {
 			say(&rep, cert_describes(&cert_key, &pub),
 			    "endorsement certificate: describes the "
@@ -1892,26 +1968,21 @@ int attest_challenge_make(const char *evidence, size_t len,
 	    TPM_CREDENTIAL_LEN)
 		goto out;
 	if (rsa) {
-		if (getrandom(seed, sizeof(seed), 0) != (ssize_t)sizeof(seed) ||
+		if (getrandom(seed, 32, 0) != 32 ||
 		    rsa_oaep_encrypt(pub.n, pub.n_len, pub.rsa_exponent,
-				     "IDENTITY", sizeof("IDENTITY"),
-				     seed, sizeof(seed), secret,
-				     sizeof(secret), &secret_len))
+				     "IDENTITY", sizeof("IDENTITY"), seed, 32,
+				     secret, sizeof(secret), &secret_len) ||
+		    tpm_credential_protect(seed, ak_name, credential, blob))
 			goto out;
+		blob_len = TPM_ID_OBJECT_LEN;
 	} else {
-		if (ecdh_p256_ephemeral(pub.x, pub.y, eph_x, eph_y, z) ||
-		    tpm_kdfe(z, "IDENTITY", eph_x, 32, pub.x, 32, seed))
+		if (credential_seed(&pub, seed, secret) ||
+		    tpm_credential_protect_sha384(seed, ak_name, credential,
+						  blob))
 			goto out;
-		secret[0] = 0;
-		secret[1] = 32;
-		memcpy(secret + 2, eph_x, 32);
-		secret[34] = 0;
-		secret[35] = 32;
-		memcpy(secret + 36, eph_y, 32);
-		secret_len = 68;
+		secret_len = 4 + 2 * TPM_P384_BYTES;
+		blob_len = TPM_ID_OBJECT_SHA384_LEN;
 	}
-	if (tpm_credential_protect(seed, ak_name, credential, blob))
-		goto out;
 
 	*cap = 4096;
 	*out = xmalloc(*cap);
@@ -1924,11 +1995,11 @@ int attest_challenge_make(const char *evidence, size_t len,
 	json_kv_int(&e, "schema", 1);
 	json_kv_string(&e, "kind", "shirudo-credential");
 	json_obj_open_key(&e, "ek");
-	json_kv_string(&e, "type", rsa ? "rsa" : "ecc");
+	json_kv_string(&e, "type", rsa ? "rsa" : EK_TYPE);
 	json_kv_string(&e, "name", ek_name_hex);
 	json_obj_close(&e);
 	json_kv_string(&e, "ak_name", ak_hex);
-	hex_encode(blob, sizeof(blob), hex);
+	hex_encode(blob, blob_len, hex);
 	json_kv_string(&e, "credential_blob", hex);
 	hex_encode(secret, secret_len, hex);
 	json_kv_string(&e, "secret", hex);
@@ -1942,7 +2013,6 @@ int attest_challenge_make(const char *evidence, size_t len,
 	ret = 0;
 out:
 	memzero_explicit(seed, sizeof(seed));
-	memzero_explicit(z, sizeof(z));
 	cert_free(&cert);
 	xfree(der, der ? EK_CERT_MAX : 0);
 	xfree(cert_b64, EK_CERT_B64_MAX);

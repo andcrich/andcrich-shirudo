@@ -1,12 +1,12 @@
-enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (ek_name 000beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01): enrolled
+enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01): enrolled
 enroll-put: 000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb (ek_name none, node_id none): enrolled
 enroll-put: loaded bindings: 2
 first put: status 0
-enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (ek_name 000beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01): already enrolled
+enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01): already enrolled
 enroll-put: 000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb (ek_name none, node_id none): already enrolled
 enroll-put: loaded bindings: 0
 again: status 0
-enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is enrolled with ek_name 000beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01, not ek_name 000beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-09, nothing loaded
+enroll-put: 000baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is enrolled with ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-01, not ek_name 000ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee, node_id edge-09, nothing loaded
 rebound: status 1
 enroll-put: 000bcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (ek_name none, node_id none): enrolled
 check: status 0
@@ -22,7 +22,7 @@ enroll-put: binding 1: ak_name is not 000b and 64 lowercase hex digits, nothing 
 short ak: status 1
 enroll-put: binding 1: ak_name is not 000b and 64 lowercase hex digits, nothing loaded
 upper ak: status 1
-enroll-put: binding 1: ek_name is not 000b and 64 lowercase hex digits, nothing loaded
+enroll-put: binding 1: ek_name is not 000c and 96 or 000b and 64 lowercase hex digits, nothing loaded
 bad ek: status 1
 enroll-put: binding 1 has the key "trust", which is not ak_name, ek_name or node_id, nothing loaded
 unknown key: status 1

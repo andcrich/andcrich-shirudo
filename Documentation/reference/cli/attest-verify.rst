@@ -47,9 +47,9 @@ checks:
   certification
 - the attestation key: restricted, fixed to its TPM, its name matching its
   public area and, with ``--ak-name``, the pinned name
-- the endorsement key: its name and the TCG default template, and with
-  ``--ek-name`` the pinned name. With ``--expect-credential``, the
-  credential the target recovered
+- the endorsement key: its name and the TCG template of its type, and
+  with ``--ek-name`` the pinned name. With ``--expect-credential``,
+  the credential the target recovered
 - the quote and the register certification: signed by the attestation key
   as an endorsement primary, covering the listed PCRs and index, of one
   TPM boot with the same reset and restart counts, with each register
@@ -95,7 +95,7 @@ Options
      - ``<name>``, 68 hex characters
      - The attestation key name pinned at enrollment.
    * - ``--ek-name``
-     - ``<name>``, 68 hex characters
+     - ``<name>``, 100 hex characters, 68 for an RSA endorsement key
      - The endorsement key name pinned at enrollment.
    * - ``--expect-credential``
      - ``<credential>``, 64 hex characters
@@ -188,7 +188,7 @@ attestation key pinned:
      OK    attestation key: name matches its public area
      OK    attestation key: the pinned key
      OK    endorsement key: name matches its public area
-     OK    endorsement key: TCG default template under the endorsement policy
+     OK    endorsement key: TCG high-range P-384 template under the endorsement policy
      OK    quote: ECDSA signature by the attestation key
      OK    quote: signed by the key as an endorsement primary
      OK    quote: carries the nonce

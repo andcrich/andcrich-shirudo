@@ -415,7 +415,7 @@ signed config image.
        and NvPCR configurations, the qualifying data of the TPM signatures
        and rejection of an incomplete snapshot. Runs in the register VM
    * - ``t4005-tpm-session``
-     - Salted HMAC and policy sessions, ECC and RSA credential
+     - Salted HMAC and policy sessions, P-384 and RSA credential
        activation, rejected key pins, forged and replayed extension
        replies, forged NV, PCR, clock and policy-digest readbacks, and
        refusal of TPM logging overrides during bootstrap and enforcement.
@@ -449,7 +449,7 @@ signed config image.
        ``EINVAL`` and no ``BpffsMount`` count
    * - ``t4102-tpm-chain``
      - Replay, measured load and unload, evidence from the VM's TPM,
-       challenges with ECC and RSA endorsement keys. Default and requested
+       challenges with P-384 and RSA endorsement keys. Default and requested
        status JSON give the saved log's size and entry count before a load,
        after it and after the unload. Only the requested report lists the
        projected records, in file order.

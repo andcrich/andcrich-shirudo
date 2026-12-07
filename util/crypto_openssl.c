@@ -636,39 +636,44 @@ out:
 	return ret;
 }
 
-int ecdh_p256_ephemeral(const __u8 x[32], const __u8 y[32],
-			__u8 eph_x[32], __u8 eph_y[32],
-			__u8 z[32])
+int ecdh_p384_ephemeral(const __u8 x[CRYPTO_P384_LEN],
+			const __u8 y[CRYPTO_P384_LEN],
+			__u8 eph_x[CRYPTO_P384_LEN],
+			__u8 eph_y[CRYPTO_P384_LEN],
+			__u8 z[CRYPTO_P384_LEN])
 {
 	EVP_PKEY *eph = NULL, *peer = NULL;
 	BIGNUM *bx = NULL, *by = NULL;
+	size_t zlen = CRYPTO_P384_LEN;
 	EVP_PKEY_CTX *dctx = NULL;
-	size_t zlen = 32;
 	int ret = -EIO;
 
-	peer = ec_public_key("P-256", x, y, 32);
+	peer = ec_public_key("P-384", x, y, CRYPTO_P384_LEN);
 	if (!peer) {
 		ret = -EINVAL;
 		goto out;
 	}
-	eph = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+	eph = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-384");
 	if (!eph || !EVP_PKEY_get_bn_param(eph, OSSL_PKEY_PARAM_EC_PUB_X, &bx) ||
 	    !EVP_PKEY_get_bn_param(eph, OSSL_PKEY_PARAM_EC_PUB_Y, &by) ||
-	    BN_bn2binpad(bx, eph_x, 32) != 32 ||
-	    BN_bn2binpad(by, eph_y, 32) != 32)
+	    BN_bn2binpad(bx, eph_x, CRYPTO_P384_LEN) != CRYPTO_P384_LEN ||
+	    BN_bn2binpad(by, eph_y, CRYPTO_P384_LEN) != CRYPTO_P384_LEN)
 		goto out;
 	dctx = EVP_PKEY_CTX_new_from_pkey(NULL, eph, NULL);
 	if (!dctx || EVP_PKEY_derive_init(dctx) <= 0 ||
 	    EVP_PKEY_derive_set_peer(dctx, peer) <= 0 ||
-	    EVP_PKEY_derive(dctx, z, &zlen) <= 0 || zlen != 32)
+	    EVP_PKEY_derive(dctx, z, &zlen) <= 0 || zlen != CRYPTO_P384_LEN)
 		goto out;
 	ret = 0;
 out:
+	if (ret)
+		memzero_explicit(z, CRYPTO_P384_LEN);
 	BN_free(bx);
 	BN_free(by);
 	EVP_PKEY_CTX_free(dctx);
 	EVP_PKEY_free(eph);
 	EVP_PKEY_free(peer);
+	ERR_clear_error();
 	return ret;
 }
 
@@ -749,13 +754,15 @@ int cert_pubkey(const struct cert *cert,
 	} else if (id == EVP_PKEY_EC) {
 		if (!EVP_PKEY_get_utf8_string_param(pk, OSSL_PKEY_PARAM_GROUP_NAME,
 						    group, sizeof(group), NULL) ||
-		    (strcmp(group, "P-256") && strcmp(group, "prime256v1")) ||
-		    !EVP_PKEY_get_bn_param(pk, OSSL_PKEY_PARAM_EC_PUB_X, &a) ||
-		    !EVP_PKEY_get_bn_param(pk, OSSL_PKEY_PARAM_EC_PUB_Y, &b) ||
-		    BN_bn2binpad(a, out->x, 32) != 32 ||
-		    BN_bn2binpad(b, out->y, 32) != 32)
+		    (strcmp(group, "P-384") && strcmp(group, "secp384r1"))) {
+			ret = -EPROTONOSUPPORT;
 			goto out;
-		ret = 0;
+		}
+		if (EVP_PKEY_get_bn_param(pk, OSSL_PKEY_PARAM_EC_PUB_X, &a) &&
+		    EVP_PKEY_get_bn_param(pk, OSSL_PKEY_PARAM_EC_PUB_Y, &b) &&
+		    BN_bn2binpad(a, out->x, CRYPTO_P384_LEN) == CRYPTO_P384_LEN &&
+		    BN_bn2binpad(b, out->y, CRYPTO_P384_LEN) == CRYPTO_P384_LEN)
+			ret = 0;
 	} else {
 		ret = -EPROTONOSUPPORT;
 	}
@@ -769,7 +776,7 @@ out:
  * Without an auth level, libcrypto does not check key sizes or signature
  * digests in a chain. Level 2 requires 112 bits of security. RSA-2048
  * keys pass, RSA-1024 keys and SHA-1 or MD5 signatures do not. Level 3
- * would refuse every RSA-2048 endorsement key.
+ * would refuse an issuer with an RSA-2048 key.
  */
 #define CHAIN_AUTH_LEVEL	2
 

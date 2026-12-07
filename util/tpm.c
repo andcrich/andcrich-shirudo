@@ -24,7 +24,7 @@
 #include "paths.h"
 
 #define EK_CERT_NV_RSA		0x01C00002u
-#define EK_CERT_NV_ECC		0x01C0000Au
+#define EK_CERT_NV_P384		0x01C00016u
 #define NV_READ_CHUNK		512u
 /* A TPML_DIGEST, and so a PCR_Read reply, holds eight digests. */
 #define PCR_READ_MAX		ARRAY_SIZE(((TPML_DIGEST *)NULL)->digests)
@@ -1101,58 +1101,63 @@ int tpm_nv_extend(struct tpm *t, __u32 index,
 	return err;
 }
 
+static int rsa_from_tss(const TPMT_PUBLIC *p, struct tpm_public *pub)
+{
+	const TPMS_RSA_PARMS *rsa = &p->parameters.rsaDetail;
+
+	pub->sym_alg = rsa->symmetric.algorithm;
+	if (pub->sym_alg != TPM2_ALG_NULL) {
+		pub->sym_bits = rsa->symmetric.keyBits.aes;
+		pub->sym_mode = rsa->symmetric.mode.aes;
+	}
+	pub->scheme = rsa->scheme.scheme;
+	if (pub->scheme != TPM2_ALG_NULL)
+		pub->scheme_hash = rsa->scheme.details.anySig.hashAlg;
+	pub->rsa_bits = rsa->keyBits;
+	pub->rsa_exponent = rsa->exponent;
+	if (p->unique.rsa.size > sizeof(pub->n))
+		return -EINVAL;
+	pub->n_len = p->unique.rsa.size;
+	memcpy(pub->n, p->unique.rsa.buffer, pub->n_len);
+	return 0;
+}
+
 static int public_from_tss(const TPMT_PUBLIC *p, __u8 *out, size_t cap,
 			   size_t *len)
 {
+	const TPMS_ECC_PARMS *ecc = &p->parameters.eccDetail;
 	struct tpm_public pub = {};
 	size_t point_len;
+	int err;
 
-	if (p->nameAlg != TPM2_ALG_SHA256 || p->authPolicy.size > 32)
+	if ((p->type != TPM2_ALG_ECC && p->type != TPM2_ALG_RSA) ||
+	    p->authPolicy.size > sizeof(pub.policy))
 		return -EINVAL;
 	pub.type = p->type;
 	pub.name_alg = p->nameAlg;
 	pub.attrs = p->objectAttributes;
 	pub.policy_len = p->authPolicy.size;
 	memcpy(pub.policy, p->authPolicy.buffer, pub.policy_len);
-	if (p->type == TPM2_ALG_ECC) {
-		const TPMS_ECC_PARMS *ecc = &p->parameters.eccDetail;
-
-		pub.sym_alg = ecc->symmetric.algorithm;
-		if (pub.sym_alg != TPM2_ALG_NULL) {
-			pub.sym_bits = ecc->symmetric.keyBits.aes;
-			pub.sym_mode = ecc->symmetric.mode.aes;
-		}
-		pub.scheme = ecc->scheme.scheme;
-		if (pub.scheme != TPM2_ALG_NULL)
-			pub.scheme_hash = ecc->scheme.details.anySig.hashAlg;
-		pub.curve = ecc->curveID;
-		point_len = tpm_ecc_point_len(ecc->curveID);
-		if (ecc->kdf.scheme != TPM2_ALG_NULL || !point_len ||
-		    p->unique.ecc.x.size != point_len ||
-		    p->unique.ecc.y.size != point_len)
-			return -EINVAL;
-		memcpy(pub.x, p->unique.ecc.x.buffer, point_len);
-		memcpy(pub.y, p->unique.ecc.y.buffer, point_len);
-	} else if (p->type == TPM2_ALG_RSA) {
-		const TPMS_RSA_PARMS *rsa = &p->parameters.rsaDetail;
-
-		pub.sym_alg = rsa->symmetric.algorithm;
-		if (pub.sym_alg != TPM2_ALG_NULL) {
-			pub.sym_bits = rsa->symmetric.keyBits.aes;
-			pub.sym_mode = rsa->symmetric.mode.aes;
-		}
-		pub.scheme = rsa->scheme.scheme;
-		if (pub.scheme != TPM2_ALG_NULL)
-			pub.scheme_hash = rsa->scheme.details.anySig.hashAlg;
-		pub.rsa_bits = rsa->keyBits;
-		pub.rsa_exponent = rsa->exponent;
-		if (p->unique.rsa.size > sizeof(pub.n))
-			return -EINVAL;
-		pub.n_len = p->unique.rsa.size;
-		memcpy(pub.n, p->unique.rsa.buffer, pub.n_len);
-	} else {
-		return -EPROTONOSUPPORT;
+	if (p->type == TPM2_ALG_RSA) {
+		err = rsa_from_tss(p, &pub);
+		return err ? err : tpm_public_marshal(&pub, out, cap, len);
 	}
+	pub.sym_alg = ecc->symmetric.algorithm;
+	if (pub.sym_alg != TPM2_ALG_NULL) {
+		pub.sym_bits = ecc->symmetric.keyBits.aes;
+		pub.sym_mode = ecc->symmetric.mode.aes;
+	}
+	pub.scheme = ecc->scheme.scheme;
+	if (pub.scheme != TPM2_ALG_NULL)
+		pub.scheme_hash = ecc->scheme.details.anySig.hashAlg;
+	pub.curve = ecc->curveID;
+	point_len = tpm_ecc_point_len(ecc->curveID);
+	if (ecc->kdf.scheme != TPM2_ALG_NULL || !point_len ||
+	    p->unique.ecc.x.size != point_len ||
+	    p->unique.ecc.y.size != point_len)
+		return -EINVAL;
+	memcpy(pub.x, p->unique.ecc.x.buffer, point_len);
+	memcpy(pub.y, p->unique.ecc.y.buffer, point_len);
 	return tpm_public_marshal(&pub, out, cap, len);
 }
 
@@ -1180,16 +1185,29 @@ static int marshal_signature(const TPMT_SIGNATURE *sig, __u8 *out,
  * marshalled public area and its name, the latter checked against the
  * area so that what the evidence carries is what the TPM named.
  */
+/* The name of a public area named with SHA-256 or with SHA-384. */
+static int key_name(const __u8 *public, size_t len,
+		    __u8 name[TPM_EK_NAME_LEN], size_t *name_len)
+{
+	if (len >= 4 && get_be16(public + 2) == TPM_ALG_SHA384) {
+		*name_len = TPM_EK_NAME_LEN;
+		return tpm_object_name_sha384(public, len, name);
+	}
+	*name_len = TPM_NAME_LEN;
+	return tpm_object_name(public, len, name);
+}
+
 static int endorsement_primary(struct tpm *t,
 			       const TPM2B_PUBLIC *in_pub, const char *what,
 			       struct tpm_key *key)
 {
 	TPM2B_SENSITIVE_CREATE sensitive = {};
 	TPML_PCR_SELECTION creation_pcr = {};
+	__u8 computed[TPM_EK_NAME_LEN];
 	TPM2B_PUBLIC *out_pub = NULL;
 	TPM2B_NAME *name = NULL;
 	TPM2B_DATA outside = {};
-	__u8 computed[TPM_NAME_LEN];
+	size_t computed_len;
 	ESYS_TR handle;
 	TSS2_RC ret;
 	int err;
@@ -1216,12 +1234,12 @@ static int endorsement_primary(struct tpm *t,
 			      sizeof(key->public), &key->public_len);
 	Esys_Free(out_pub);
 	if (!err)
-		err = tpm_object_name(key->public, key->public_len,
-				      computed);
+		err = key_name(key->public, key->public_len, computed,
+			       &computed_len);
 	if (!err) {
 		ret = Esys_TR_GetName(t->esys, handle, &name);
-		if (ret != TSS2_RC_SUCCESS || name->size != sizeof(computed) ||
-		    memcmp(name->name, computed, sizeof(computed)) != 0) {
+		if (ret != TSS2_RC_SUCCESS || name->size != computed_len ||
+		    memcmp(name->name, computed, computed_len) != 0) {
 			pr_err("tpm: %s name does not match its marshalled "
 			       "public area", what);
 			err = -EPROTO;
@@ -1256,42 +1274,6 @@ int tpm_ak_create(struct tpm *t, struct tpm_key *ak)
 	return endorsement_primary(t, &in_pub, "attestation key", ak);
 }
 
-static int ek_create(struct tpm *t, bool rsa, TPMI_ECC_CURVE curve,
-		     const char *what, struct tpm_key *ek)
-{
-	TPM2B_PUBLIC in_pub = {};
-	TPMT_PUBLIC *pub = &in_pub.publicArea;
-
-	pub->type = rsa ? TPM2_ALG_RSA : TPM2_ALG_ECC;
-	pub->nameAlg = TPM2_ALG_SHA256;
-	pub->objectAttributes = TPM_EK_ATTRS;
-	pub->authPolicy.size = 32;
-	memcpy(pub->authPolicy.buffer, shirudo_tpm_ek_policy, 32);
-	if (rsa) {
-		TPMS_RSA_PARMS *p = &pub->parameters.rsaDetail;
-
-		p->symmetric.algorithm = TPM2_ALG_AES;
-		p->symmetric.keyBits.aes = 128;
-		p->symmetric.mode.aes = TPM2_ALG_CFB;
-		p->scheme.scheme = TPM2_ALG_NULL;
-		p->keyBits = 2048;
-		p->exponent = 0;
-		pub->unique.rsa.size = 256;
-	} else {
-		TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
-
-		p->symmetric.algorithm = TPM2_ALG_AES;
-		p->symmetric.keyBits.aes = 128;
-		p->symmetric.mode.aes = TPM2_ALG_CFB;
-		p->scheme.scheme = TPM2_ALG_NULL;
-		p->curveID = curve;
-		p->kdf.scheme = TPM2_ALG_NULL;
-		pub->unique.ecc.x.size = (__u16)tpm_ecc_point_len(curve);
-		pub->unique.ecc.y.size = pub->unique.ecc.x.size;
-	}
-	return endorsement_primary(t, &in_pub, what, ek);
-}
-
 /*
  * The ECC endorsement key template on P-384. Only TPM2_StartAuthSession
  * recovers a salt with it: TPM2_ECDH_ZGen refuses a restricted key, and
@@ -1299,13 +1281,75 @@ static int ek_create(struct tpm *t, bool rsa, TPMI_ECC_CURVE curve,
  */
 static int session_key_create(struct tpm *t, struct tpm_key *key)
 {
-	return ek_create(t, false, TPM2_ECC_NIST_P384, "session key", key);
+	TPM2B_PUBLIC in_pub = {};
+	TPMT_PUBLIC *pub = &in_pub.publicArea;
+	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
+
+	pub->type = TPM2_ALG_ECC;
+	pub->nameAlg = TPM2_ALG_SHA256;
+	pub->objectAttributes = TPM_EK_ATTRS;
+	pub->authPolicy.size = 32;
+	memcpy(pub->authPolicy.buffer, shirudo_tpm_ek_policy, 32);
+	p->symmetric.algorithm = TPM2_ALG_AES;
+	p->symmetric.keyBits.aes = 128;
+	p->symmetric.mode.aes = TPM2_ALG_CFB;
+	p->scheme.scheme = TPM2_ALG_NULL;
+	p->curveID = TPM2_ECC_NIST_P384;
+	p->kdf.scheme = TPM2_ALG_NULL;
+	pub->unique.ecc.x.size = TPM_P384_BYTES;
+	pub->unique.ecc.y.size = TPM_P384_BYTES;
+	return endorsement_primary(t, &in_pub, "session key", key);
 }
 
-int tpm_ek_create(struct tpm *t, bool rsa,
-		  struct tpm_key *ek)
+/* The profile's low-range RSA-2048 template, L-1. */
+static void ek_template_rsa(TPMT_PUBLIC *pub)
 {
-	return ek_create(t, rsa, TPM2_ECC_NIST_P256, "endorsement key", ek);
+	TPMS_RSA_PARMS *p = &pub->parameters.rsaDetail;
+
+	pub->type = TPM2_ALG_RSA;
+	pub->nameAlg = TPM2_ALG_SHA256;
+	pub->objectAttributes = TPM_EK_ATTRS;
+	pub->authPolicy.size = 32;
+	memcpy(pub->authPolicy.buffer, shirudo_tpm_ek_policy, 32);
+	p->symmetric.algorithm = TPM2_ALG_AES;
+	p->symmetric.keyBits.aes = 128;
+	p->symmetric.mode.aes = TPM2_ALG_CFB;
+	p->scheme.scheme = TPM2_ALG_NULL;
+	p->keyBits = 2048;
+	p->exponent = 0;
+	pub->unique.rsa.size = 256;
+}
+
+/*
+ * The TCG EK Credential Profile's high-range P-384 template, the one
+ * tpm2_createek -G ecc384 makes, or with rsa the low-range RSA-2048 one.
+ * Unlike the low-range templates, the high-range one leaves the unique
+ * field empty.
+ */
+int tpm_ek_create(struct tpm *t, bool rsa, struct tpm_key *ek)
+{
+	TPM2B_PUBLIC in_pub = {};
+	TPMT_PUBLIC *pub = &in_pub.publicArea;
+	TPMS_ECC_PARMS *p = &pub->parameters.eccDetail;
+	TPM2B_DIGEST *policy = &pub->authPolicy;
+
+	if (rsa) {
+		ek_template_rsa(pub);
+		return endorsement_primary(t, &in_pub, "endorsement key", ek);
+	}
+
+	pub->type = TPM2_ALG_ECC;
+	pub->nameAlg = TPM2_ALG_SHA384;
+	pub->objectAttributes = TPM_EK_HIGH_ATTRS;
+	policy->size = TPM_SHA384_LEN;
+	memcpy(policy->buffer, shirudo_tpm_ek_policy_sha384, policy->size);
+	p->symmetric.algorithm = TPM2_ALG_AES;
+	p->symmetric.keyBits.aes = 256;
+	p->symmetric.mode.aes = TPM2_ALG_CFB;
+	p->scheme.scheme = TPM2_ALG_NULL;
+	p->curveID = TPM2_ECC_NIST_P384;
+	p->kdf.scheme = TPM2_ALG_NULL;
+	return endorsement_primary(t, &in_pub, "endorsement key", ek);
 }
 
 void tpm_key_flush(struct tpm *t, struct tpm_key *key)
@@ -1392,6 +1436,28 @@ int tpm_nv_certify(struct tpm *t,
 	return err;
 }
 
+/* The RSA endorsement key's policy: the hierarchy's own authorization. */
+static int ek_policy_session(struct tpm *t, ESYS_TR *session)
+{
+	TSS2_RC ret;
+	int err;
+
+	err = tpm_policy_session_start(t, session);
+	if (err)
+		return err;
+	ret = Esys_PolicySecret(t->esys, ESYS_TR_RH_ENDORSEMENT, *session,
+				t->session, ESYS_TR_NONE, ESYS_TR_NONE,
+				NULL, NULL, NULL, 0, NULL, NULL);
+	if (ret != TSS2_RC_SUCCESS) {
+		pr_err("tpm: PolicySecret(endorsement): rc=0x%08x",
+		       (__u32)ret);
+		session_flush(t, *session);
+		*session = ESYS_TR_NONE;
+		return -EACCES;
+	}
+	return 0;
+}
+
 int tpm_activate_credential(struct tpm *t,
 			    const struct tpm_key *ak,
 			    const struct tpm_key *ek,
@@ -1399,9 +1465,9 @@ int tpm_activate_credential(struct tpm *t,
 			    const __u8 *secret, size_t secret_len,
 			    __u8 *out, size_t cap, size_t *out_len)
 {
+	ESYS_TR ek_auth = ESYS_TR_PASSWORD, session = ESYS_TR_NONE;
 	TPM2B_ENCRYPTED_SECRET sec = {};
 	TPM2B_DIGEST *cert_info = NULL;
-	ESYS_TR session = ESYS_TR_NONE;
 	TPM2B_ID_OBJECT id = {};
 	TSS2_RC ret;
 	int err;
@@ -1412,22 +1478,21 @@ int tpm_activate_credential(struct tpm *t,
 	memcpy(id.credential, blob, blob_len);
 	sec.size = (__u16)secret_len;
 	memcpy(sec.secret, secret, secret_len);
-	err = tpm_policy_session_start(t, &session);
-	if (err)
-		return err;
-	/* The endorsement key's policy: the hierarchy's own authorisation. */
-	ret = Esys_PolicySecret(t->esys, ESYS_TR_RH_ENDORSEMENT, session,
-				t->session, ESYS_TR_NONE, ESYS_TR_NONE,
-				NULL, NULL, NULL, 0, NULL, NULL);
-	if (ret != TSS2_RC_SUCCESS) {
-		pr_err("tpm: PolicySecret(endorsement): rc=0x%08x",
-		       (__u32)ret);
-		session_flush(t, session);
-		return -EACCES;
+	/*
+	 * The P-384 endorsement key has userWithAuth and an empty
+	 * authorization, so the user role takes the empty password. The
+	 * RSA one has no userWithAuth and takes its policy instead. The
+	 * HMAC session on the attestation key authenticates the reply.
+	 */
+	if (ek->public_len >= 2 && get_be16(ek->public) == TPM2_ALG_RSA) {
+		err = ek_policy_session(t, &session);
+		if (err)
+			return err;
+		ek_auth = session;
 	}
 	ret = Esys_ActivateCredential(t->esys, ak->handle, ek->handle,
-				      t->session, session, ESYS_TR_NONE,
-				      &id, &sec, &cert_info);
+				      t->session, ek_auth, ESYS_TR_NONE, &id,
+				      &sec, &cert_info);
 	session_flush(t, session);
 	if (ret != TSS2_RC_SUCCESS) {
 		pr_err("tpm: ActivateCredential: rc=0x%08x", (__u32)ret);
@@ -1494,13 +1559,13 @@ static int nv_read_all(struct tpm *t, __u32 index, __u8 *out,
 	return 0;
 }
 
-int tpm_ek_certificate(struct tpm *t, __u8 *out,
-		       size_t cap, size_t *len, bool *rsa)
+int tpm_ek_certificate(struct tpm *t, __u8 *out, size_t cap, size_t *len,
+		       bool *rsa)
 {
 	int err;
 
 	*rsa = false;
-	err = nv_read_all(t, EK_CERT_NV_ECC, out, cap, len);
+	err = nv_read_all(t, EK_CERT_NV_P384, out, cap, len);
 	if (err == -ENOENT) {
 		err = nv_read_all(t, EK_CERT_NV_RSA, out, cap, len);
 		*rsa = err == 0;

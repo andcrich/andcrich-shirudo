@@ -231,16 +231,17 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	if (strcmp(argv[1], "kdfe") == 0 && argc == 6) {
-		__u8 z[32], u[64], v[64], res[32];
-		size_t z_len, u_len, v_len;
+		__u8 z[TPM_P384_BYTES], u[TPM_P384_BYTES], v[TPM_P384_BYTES];
+		__u8 res[TPM_SHA384_LEN];
+		size_t n, u_len, v_len;
 
-		if (gethex(argv[2], z, sizeof(z), &z_len) || z_len != 32 ||
+		if (gethex(argv[2], z, sizeof(z), &n) || n != sizeof(z) ||
 		    gethex(argv[4], u, sizeof(u), &u_len) ||
 		    gethex(argv[5], v, sizeof(v), &v_len))
 			return 2;
 		if (tpm_kdfe(z, argv[3], u, u_len, v, v_len, res))
 			return 1;
-		puthex(res, 32);
+		puthex(res, sizeof(res));
 		return 0;
 	}
 	if (strcmp(argv[1], "ek-policy") == 0) {

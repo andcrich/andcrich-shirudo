@@ -198,7 +198,7 @@ print(hashlib.sha384(bytes(48) + bytes.fromhex(\"00000171\") + a + c).hexdigest(
 ")" ]
 '
 
-test_expect_success 'KDFa derives with SHA-384 as the TPM does' '
+test_expect_success 'KDFa and KDFe derive with SHA-384 as the TPM does' '
 	key=$(py "print(\"11\" * 48)") &&
 	name=000b$(py "print(\"22\" * 32)") &&
 	[ "$(./$H kdfa-sha384 $key STORAGE $name 32)" = "$(py "import hmac, hashlib; print(hmac.new(bytes.fromhex(\"$key\"), (1).to_bytes(4, \"big\") + b\"STORAGE\\0\" + bytes.fromhex(\"$name\") + (256).to_bytes(4, \"big\"), hashlib.sha384).hexdigest()[:64])")" ] &&
@@ -207,7 +207,9 @@ import hmac, hashlib
 k = bytes.fromhex(\"$key\")
 b = b\"\".join(hmac.new(k, i.to_bytes(4, \"big\") + b\"INTEGRITY\\0\" + (512).to_bytes(4, \"big\"), hashlib.sha384).digest() for i in (1, 2))
 print(b[:64].hex())
-")" ]
+")" ] &&
+	z=$(py "print(\"66\" * 48)") && u=$(py "print(\"77\" * 48)") && v=$(py "print(\"88\" * 48)") &&
+	[ "$(./$H kdfe $z IDENTITY $u $v)" = "$(py "import hashlib; print(hashlib.sha384((1).to_bytes(4, \"big\") + bytes.fromhex(\"$z\") + b\"IDENTITY\\0\" + bytes.fromhex(\"$u$v\")).hexdigest())")" ]
 '
 
 test_expect_success 'the SHA-384 credential blob is the TPM2B_ID_OBJECT of Part 1, 24.4' '
@@ -234,15 +236,14 @@ print(((48).to_bytes(2, \"big\") + mac + e).hex())
 	fi
 '
 
-test_expect_success 'KDFa and KDFe derive as the TPM does' '
+test_expect_success 'KDFa derives with SHA-256 as the TPM does for the RSA endorsement key' '
 	key=$(py "print(\"11\" * 32)") &&
 	name=000b$(py "print(\"22\" * 32)") &&
 	[ "$(./$H kdfa $key STORAGE $name 16)" = "$(py "import hmac, hashlib; print(hmac.new(bytes.fromhex(\"$key\"), (1).to_bytes(4, \"big\") + b\"STORAGE\\0\" + bytes.fromhex(\"$name\") + (128).to_bytes(4, \"big\"), hashlib.sha256).hexdigest()[:32])")" ] &&
-	[ "$(./$H kdfa $key INTEGRITY - 32)" = "$(py "import hmac, hashlib; print(hmac.new(bytes.fromhex(\"$key\"), (1).to_bytes(4, \"big\") + b\"INTEGRITY\\0\" + (256).to_bytes(4, \"big\"), hashlib.sha256).hexdigest())")" ] &&
-	[ "$(./$H kdfe $key IDENTITY $name $name)" = "$(py "import hashlib; print(hashlib.sha256((1).to_bytes(4, \"big\") + bytes.fromhex(\"$key\") + b\"IDENTITY\\0\" + bytes.fromhex(\"$name\") * 2).hexdigest())")" ]
+	[ "$(./$H kdfa $key INTEGRITY - 32)" = "$(py "import hmac, hashlib; print(hmac.new(bytes.fromhex(\"$key\"), (1).to_bytes(4, \"big\") + b\"INTEGRITY\\0\" + (256).to_bytes(4, \"big\"), hashlib.sha256).hexdigest())")" ]
 '
 
-test_expect_success 'the credential blob is the TPM2B_ID_OBJECT of Part 1, 24.4' '
+test_expect_success 'the SHA-256 credential blob for the RSA endorsement key is the TPM2B_ID_OBJECT of Part 1, 24.4' '
 	seed=$(py "print(\"33\" * 32)") &&
 	name=000b$(py "print(\"44\" * 32)") &&
 	cred=$(py "print(\"55\" * 32)") &&

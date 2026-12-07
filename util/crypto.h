@@ -137,12 +137,15 @@ int rsa_oaep_encrypt(const __u8 *n, size_t n_len, __u32 e,
 		     __u8 *out, size_t cap, size_t *out_len) __must_check;
 
 /*
- * One ephemeral P-256 ECDH against the point (x, y): the ephemeral
- * public point and the shared secret's x coordinate.
+ * One ephemeral P-384 ECDH against the point (x, y): the ephemeral
+ * public point and the shared secret's x coordinate. -EINVAL for a
+ * point off the curve.
  */
-int ecdh_p256_ephemeral(const __u8 x[32], const __u8 y[32],
-			__u8 eph_x[32], __u8 eph_y[32],
-			__u8 z[32]) __must_check;
+int ecdh_p384_ephemeral(const __u8 x[CRYPTO_P384_LEN],
+			const __u8 y[CRYPTO_P384_LEN],
+			__u8 eph_x[CRYPTO_P384_LEN],
+			__u8 eph_y[CRYPTO_P384_LEN],
+			__u8 z[CRYPTO_P384_LEN]) __must_check;
 
 int base64_decode(const char *in, size_t in_len, __u8 *out,
 		  size_t cap, size_t *out_len) __must_check;
@@ -158,10 +161,14 @@ struct cert_pubkey {
 	__u8		n[512];
 	size_t		n_len;
 	__u32		e;
-	__u8		x[32];
-	__u8		y[32];
+	__u8		x[CRYPTO_P384_LEN];
+	__u8		y[CRYPTO_P384_LEN];
 };
 
+/*
+ * The certificate's RSA or P-384 public key; -EPROTONOSUPPORT for any
+ * other.
+ */
 int cert_pubkey(const struct cert *cert,
 		struct cert_pubkey *out) __must_check;
 

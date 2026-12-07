@@ -327,7 +327,8 @@ TPM
    * - ECC NIST P-384 primary keys with ECDSA and SHA-256 in the
        endorsement hierarchy
      - The attestation key that ``shirudo attest`` signs evidence with.
-   * - An endorsement key in the RSA-2048 or ECC P-256 template
+   * - An endorsement key in the TCG high-range P-384 template, or the
+       RSA-2048 one
      - Credential activation for ``shirudo attest --challenge``.
    * - NV index ``0x01818E00`` free
      - shirudo defines its register there. The index clears at TPM reset.

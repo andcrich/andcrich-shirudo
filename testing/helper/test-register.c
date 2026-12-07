@@ -335,16 +335,16 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/*
-	 * The endorsement key of a type, as a target without a certificate
-	 * presents it.
+	 * The P-384 endorsement key, as a target without a certificate
+	 * presents it, or with "rsa" the RSA one.
 	 */
-	if (strcmp(argv[1], "ek-public") == 0 && argc == 3) {
+	if (strcmp(argv[1], "ek-public") == 0 && argc <= 3) {
 		struct tpm_key ek = { .handle = 0 };
 		struct tpm *tpm = NULL;
 
 		if (tpm_open(&tpm))
 			return 1;
-		ret = tpm_ek_create(tpm, strcmp(argv[2], "rsa") == 0,
+		ret = tpm_ek_create(tpm, argc == 3 && !strcmp(argv[2], "rsa"),
 				    &ek);
 		if (!ret) {
 			printf("public=");
@@ -553,7 +553,7 @@ int main(int argc, char **argv)
 		json_kv_string(&e, "name", hex);
 		json_obj_close(&e);
 		json_obj_open_key(&e, "ek");
-		json_kv_string(&e, "type", "ecc");
+		json_kv_string(&e, "type", "ecc-p384");
 		hex_encode(ek_copy.public, ek_copy.public_len, hex);
 		json_kv_string(&e, "public", hex);
 		hex_encode(ek_copy.name, ek_copy.name_len, hex);

@@ -40,9 +40,7 @@ BUILD_BUG_ON_MSG(TPM_NAME_LEN != 2 + TPM_DIGEST_LEN,
 #define TPM_ALG_RSASSA		0x0014u
 #define TPM_ALG_NULL		0x0010u
 #define TPM_ALG_CFB		0x0043u
-#define TPM_ECC_NIST_P256	0x0003u
 #define TPM_ECC_NIST_P384	0x0004u
-#define TPM_P256_BYTES		32
 #define TPM_P384_BYTES		48
 #define TPM_ST_ATTEST_NV	0x8014u
 #define TPM_ST_ATTEST_QUOTE	0x8018u
@@ -128,10 +126,9 @@ int tpm_qualified_name(__u32 hierarchy,
 		       __u8 out[TPM_NAME_LEN]) __must_check;
 
 /*
- * The TCG default endorsement key templates: a restricted decryption
- * key under the endorsement hierarchy's policy, protecting with
- * AES-128-CFB (fixedTPM | fixedParent | sensitiveDataOrigin |
- * adminWithPolicy | restricted | decrypt).
+ * The TCG EK Credential Profile's low-range attributes and policy, which
+ * the session key takes: fixedTPM | fixedParent | sensitiveDataOrigin |
+ * adminWithPolicy | restricted | decrypt, PolicySecret(TPM_RH_ENDORSEMENT).
  */
 #define TPM_EK_ATTRS		0x000300B2u
 extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
@@ -145,8 +142,8 @@ extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
 extern const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN];
 
 /*
- * A TPMT_PUBLIC of the shapes shirudo makes or checks: a P-256, P-384
- * or RSA-2048 key named with SHA-256 or SHA-384, its policy absent or a
+ * A TPMT_PUBLIC of the shapes shirudo makes or checks: a P-384 or
+ * RSA-2048 key named with SHA-256 or SHA-384, its policy absent or a
  * digest of the name algorithm, its symmetric protector absent,
  * AES-128-CFB or AES-256-CFB, its scheme absent or ECDSA with SHA-256.
  */
@@ -173,11 +170,7 @@ struct tpm_public {
 /* The size of a coordinate on curve, or 0 for a curve shirudo refuses. */
 static inline size_t tpm_ecc_point_len(__u16 curve)
 {
-	if (curve == TPM_ECC_NIST_P256)
-		return TPM_P256_BYTES;
-	if (curve == TPM_ECC_NIST_P384)
-		return TPM_P384_BYTES;
-	return 0;
+	return curve == TPM_ECC_NIST_P384 ? TPM_P384_BYTES : 0;
 }
 
 int tpm_public_parse(const __u8 *buf, size_t len,
@@ -201,8 +194,8 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 /*
  * The key derivations of TPM 2.0 Part 1: KDFa (SP800-108 in counter
  * mode) with SHA-256 or SHA-384 and KDFe (SP800-56A one-step) with
- * SHA-256. Labels are given without their terminating NUL, which the
- * derivation adds.
+ * SHA-384 from the x coordinate z of a P-384 ECDH. Labels are given
+ * without their terminating NUL, which the derivation adds.
  */
 int tpm_kdfa(const __u8 *key, size_t key_len, const char *label,
 	     const __u8 *ctx_u, size_t u_len,
@@ -212,9 +205,10 @@ int tpm_kdfa_sha384(const __u8 *key, size_t key_len, const char *label,
 		    const __u8 *ctx_u, size_t u_len,
 		    const __u8 *ctx_v, size_t v_len,
 		    __u8 *out, size_t out_len) __must_check;
-int tpm_kdfe(const __u8 z[32], const char *label,
+int tpm_kdfe(const __u8 z[TPM_P384_BYTES], const char *label,
 	     const __u8 *party_u, size_t u_len,
-	     const __u8 *party_v, size_t v_len, __u8 out[32]) __must_check;
+	     const __u8 *party_v, size_t v_len,
+	     __u8 out[TPM_SHA384_LEN]) __must_check;
 
 /*
  * Credential protection (Part 1, 24.4): from a seed shared with the

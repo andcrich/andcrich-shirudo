@@ -37,8 +37,8 @@ to the target's endorsement key:
    ``--ak-name`` the attestation key must be that one, and with
    ``--ek-name`` the endorsement key.
 #. It checks that the endorsement key's name matches its public area and
-   that the key has the TCG default template under the endorsement
-   policy.
+   that the key has the TCG template of its type under the endorsement
+   policy: the high-range P-384 one, or the default RSA-2048 one.
 #. It decides whether to trust the endorsement key:
 
    - With ``--ek-ca``, the endorsement certificate in the evidence must
@@ -83,7 +83,7 @@ Options
      - ``<bundle>``, PEM file
      - Issuers the endorsement certificate must chain to.
    * - ``--ek-name``
-     - ``<name>``, 68 hex characters
+     - ``<name>``, 100 hex characters, 68 for an RSA endorsement key
      - An endorsement key name known out of band.
    * - ``--trust-presented-ek``
      - none

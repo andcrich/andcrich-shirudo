@@ -213,6 +213,17 @@ static const struct help attest_help = {
 	.n_sections = ARRAY_SIZE(attest_help_sections),
 };
 
+/* An endorsement key name: SHA-384 for a P-384 key, SHA-256 for RSA. */
+static int parse_ek_name(const char *hex, __u8 out[TPM_EK_NAME_LEN],
+			 size_t *len)
+{
+	*len = strlen(hex) / 2;
+	if ((*len != TPM_EK_NAME_LEN && *len != TPM_NAME_LEN) ||
+	    hex_decode(hex, out, *len))
+		return -EINVAL;
+	return 0;
+}
+
 static int parse_hex32(const char *what, const char *hex, __u8 out[32])
 {
 	if (hex_decode(hex, out, 32)) {
@@ -734,9 +745,9 @@ static int cmd_attest_verify(int argc, const char **argv)
 			x.have_credential = true;
 			break;
 		case VERIFY_EK_NAME:
-			if (hex_decode(p.value, x.ek_name, TPM_NAME_LEN)) {
-				opt_usage(&p, "--ek-name must be %d hex characters",
-					  2 * TPM_NAME_LEN);
+			if (parse_ek_name(p.value, x.ek_name, &x.ek_name_len)) {
+				opt_usage(&p, "--ek-name must be %d or %d hex characters",
+					  2 * TPM_EK_NAME_LEN, 2 * TPM_NAME_LEN);
 				goto out;
 			}
 			x.have_ek_name = true;
@@ -843,7 +854,7 @@ static int cmd_attest_challenge(int argc, const char **argv)
 {
 	struct attest_challenge_policy pol = {};
 	__u8 credential[TPM_CREDENTIAL_LEN];
-	__u8 ak_name[TPM_NAME_LEN], ek_name[TPM_NAME_LEN];
+	__u8 ak_name[TPM_NAME_LEN], ek_name[TPM_EK_NAME_LEN];
 	const char *evidence_path = NULL, *out_path = NULL;
 	char *evidence = NULL, *doc = NULL, *report;
 	char hex[2 * TPM_CREDENTIAL_LEN + 1];
@@ -872,9 +883,9 @@ static int cmd_attest_challenge(int argc, const char **argv)
 			pol.ak_name = ak_name;
 			break;
 		case CHALLENGE_EK_NAME:
-			if (hex_decode(p.value, ek_name, TPM_NAME_LEN)) {
-				opt_usage(&p, "--ek-name must be %d hex characters",
-					  2 * TPM_NAME_LEN);
+			if (parse_ek_name(p.value, ek_name, &pol.ek_name_len)) {
+				opt_usage(&p, "--ek-name must be %d or %d hex characters",
+					  2 * TPM_EK_NAME_LEN, 2 * TPM_NAME_LEN);
 				goto out;
 			}
 			pol.ek_name = ek_name;

@@ -136,8 +136,8 @@ operation. In a later update he writes that a source he calls reliable
 told him P-256 was broken. He does not know the details. He also notes
 that the post-quantum algorithms are newer and less studied, so they
 may be more vulnerable to cryptanalysis by AI models [#schneier]_.
-`Transport`_ and `What stays classical`_ list where shirudo uses X25519
-and P-256. R25 of the :doc:`/security/threat-model` describes the
+`Transport`_ lists where shirudo uses X25519 and P-256. R25 of the
+:doc:`/security/threat-model` describes the
 effect of a break of ML-DSA-87.
 
 What shirudo signs
@@ -204,10 +204,11 @@ What stays classical
 --------------------
 
 - The TPM keys. The attestation key is ECDSA P-384 with SHA-256, the
-  endorsement key shirudo accepts is RSA-2048 or ECC P-256, credential
-  activation uses RSA-OAEP or ECDH P-256 with AES-128-CFB and
-  HMAC-SHA256, and the NV writer key, created at each boot, is
-  RSA-3072. TPM evidence and the register's write authorization rest on
+  endorsement key shirudo accepts is P-384 or RSA-2048, credential
+  activation uses ECDH on P-384 with AES-256-CFB and HMAC-SHA-384 or
+  RSA-OAEP with AES-128-CFB and HMAC-SHA256, and the NV writer
+  key, created at each boot, is RSA-3072. TPM evidence and the
+  register's write authorization rest on
   classical assumptions.
 - TLS server authentication. Registries and collectors present WebPKI
   certificates, usually RSA or ECDSA.

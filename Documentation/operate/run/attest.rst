@@ -307,22 +307,24 @@ one QEMU's or libvirt's swtpm will use.
       builder$ tpm2_readpublic -c ak.ctx -o ak.pub
       builder$ tpm2_flushcontext -t
 
-4. Create the endorsement key from the TCG default template, and save its
-   public area:
+4. Create the endorsement key from the TCG high-range P-384 template,
+   and save its public area:
 
    .. code-block:: console
 
-      builder$ tpm2_createek -c - -G ecc -u ek.pub
+      builder$ tpm2_createek -c - -G ecc384 -u ek.pub
 
-   The evidence carries the ECC endorsement key unless the TPM's only
-   endorsement certificate is RSA; use ``-G rsa`` for such a TPM.
+   The evidence carries the P-384 endorsement key unless the TPM's only
+   endorsement certificate is RSA; use ``-G rsa`` for such a TPM, and
+   ``000b`` and the SHA-256 for its name below.
 
-5. Compute the two names, ``000b`` and the SHA-256 of each public area:
+5. Compute the two names, the SHA-256 of the attestation key's public
+   area and the SHA-384 of the endorsement key's:
 
    .. code-block:: console
 
       builder$ echo 000b$(tail -c +3 ak.pub | sha256sum | cut -c1-64)
-      builder$ echo 000b$(tail -c +3 ek.pub | sha256sum | cut -c1-64)
+      builder$ echo 000c$(tail -c +3 ek.pub | sha384sum | cut -c1-96)
 
    The first line is ``<ak-name>``, the second ``<ek-name>``.
 
@@ -480,7 +482,7 @@ verified with ``--ak-name`` and ``--expect-chain`` only:
      OK    attestation key: name matches its public area
      OK    attestation key: the pinned key
      OK    endorsement key: name matches its public area
-     OK    endorsement key: TCG default template under the endorsement policy
+     OK    endorsement key: TCG high-range P-384 template under the endorsement policy
      OK    quote: ECDSA signature by the attestation key
      OK    quote: signed by the key as an endorsement primary
      OK    quote: carries the expected challenge

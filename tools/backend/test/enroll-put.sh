@@ -22,7 +22,7 @@ trap 'rm -rf "$work"' EXIT
 a=000b$(printf '%064d' 0 | tr 0 a)
 b=000b$(printf '%064d' 0 | tr 0 b)
 c=000b$(printf '%064d' 0 | tr 0 c)
-e=000b$(printf '%064d' 0 | tr 0 e)
+e=000c$(printf '%096d' 0 | tr 0 e)
 
 # run <what> <command>...: run a command, then name its status.
 run()
