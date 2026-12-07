@@ -35,14 +35,13 @@ struct trusted_cert {
 /*
  * The set is sorted by DER digest and holds each public key once. A
  * trusted certificate is a member only with a vouch beside it that
- * verifies under the primary or under a member admitted before it;
+ * verifies under the primary or an ML-DSA-87 member admitted before it;
  * one without is counted in n_unvouched and is not a member, nor is
  * one whose fingerprint the revoked directory names. n_revoked counts
- * that directory's certificates. A set holds ML-DSA-87 keys alone: each
- * loader below refuses the whole set, with -EKEYREJECTED after the
- * message of keys_require_mldsa87(), when cert.der or a certificate
- * under trusted/ holds another key. They return that error for nothing
- * else: the pre-flight check cert_algorithm tells the refusal by it.
+ * that directory's certificates. The primary uses ML-DSA-87. Vouched
+ * artifact signers can also use HSS/LMS with SHA-256 or SHAKE256/256.
+ * An unsupported certificate returns -EKEYREJECTED, which pre-flight
+ * reports as cert_algorithm.
  */
 struct trusted_set {
 	struct trusted_cert	certs[KEYS_MAX];
@@ -92,13 +91,14 @@ int keys_read_der(const char *path, __u8 **out,
 int keys_read_der_fd(int fd, __u8 **out, size_t *out_sz);
 
 /*
- * 0 for a certificate that holds an ML-DSA-87 key, the only kind shirudo
- * trusts. -EKEYREJECTED for any other, and the error of cert_read_der()
- * for bytes that are no certificate, each after a message that names
- * what. The second takes a certificate read from another encoding.
+ * 0 for an ML-DSA-87 certificate. -EKEYREJECTED for any other, and the
+ * error of cert_read_der() for bytes that are no certificate, each
+ * after a message that names what.
  */
 int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what);
 int keys_cert_require_mldsa87(const struct cert *cert, const char *what);
+int keys_require_artifact_signer(const __u8 *der, size_t der_sz,
+				 const char *what);
 
 int keys_digest_der(const __u8 *der, size_t der_sz,
 		    __u8 sha256[32], __u8 fingerprint[32]);
@@ -122,7 +122,7 @@ bool keys_is_revoked(const char *revoked_dir,
 int keys_vouch_payload(const __u8 *der, size_t der_sz,
 		       __u8 **out, size_t *out_sz);
 
-/* Verify a detached signature under a member; signer may be NULL. */
+/* Verify an ML-DSA-87 signature under a member. signer may be NULL. */
 int keys_verify_signature(const struct trusted_set *set,
 			  const __u8 *payload, size_t payload_sz,
 			  const __u8 *sig, size_t sig_sz,

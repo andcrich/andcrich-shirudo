@@ -117,7 +117,8 @@ int keys_cert_require_mldsa87(const struct cert *cert, const char *what)
 	return -EKEYREJECTED;
 }
 
-int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what)
+static int keys_require_signer(const __u8 *der, size_t der_sz,
+			       const char *what, bool artifact)
 {
 	struct cert cert = {};
 	int ret;
@@ -127,9 +128,30 @@ int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what)
 		pr_err("keys: %s is not a certificate", what);
 		return ret;
 	}
-	ret = keys_cert_require_mldsa87(&cert, what);
+	if (!artifact) {
+		ret = keys_cert_require_mldsa87(&cert, what);
+	} else if (!cert_is_artifact_signer(&cert)) {
+		char algorithm[64] = {};
+		bool named;
+
+		named = !cert_key_algorithm(&cert, algorithm, sizeof(algorithm));
+		pr_err("keys: %s is %s; artifact signing needs ML-DSA-87 or supported HSS/LMS with SHA-256 or SHAKE256/256",
+		       what, named ? algorithm : "of an unknown algorithm");
+		ret = -EKEYREJECTED;
+	}
 	cert_free(&cert);
 	return ret;
+}
+
+int keys_require_mldsa87(const __u8 *der, size_t der_sz, const char *what)
+{
+	return keys_require_signer(der, der_sz, what, false);
+}
+
+int keys_require_artifact_signer(const __u8 *der, size_t der_sz,
+				 const char *what)
+{
+	return keys_require_signer(der, der_sz, what, true);
 }
 
 int keys_digest_der(const __u8 *der, size_t der_sz,
@@ -224,18 +246,16 @@ int keys_cert_read(const struct trusted_cert *c,
 	return ret ? ret : cert_read_der(der, len, cert);
 }
 
-/*
- * The digests of a certificate a set is about to take. init enrolls
- * every member in .bpf, where the kernel verifies a loader with whatever
- * algorithm the signer's key has, so a set takes ML-DSA-87 alone.
- */
-static int member_digest_der(const char *path, const __u8 *der, size_t der_sz,
-			     __u8 sha256[32], __u8 fingerprint[32])
+static int candidate_digest(struct keys_candidate *candidate)
 {
 	int ret;
 
-	ret = keys_digest_der(der, der_sz, sha256, fingerprint);
-	return ret ? ret : keys_require_mldsa87(der, der_sz, path);
+	ret = keys_digest_der(candidate->der, candidate->der_sz,
+			      candidate->sha256, candidate->fingerprint);
+	if (ret)
+		return ret;
+	return keys_require_artifact_signer(candidate->der, candidate->der_sz,
+					    candidate->path);
 }
 
 /* The certificate at path, its digests, and its bytes kept for the set. */
@@ -249,7 +269,9 @@ static int keys_take_file(const char *path, __u8 sha256[32],
 	ret = keys_read_der(path, &der, &der_sz);
 	if (ret)
 		return ret;
-	ret = member_digest_der(path, der, der_sz, sha256, fingerprint);
+	ret = keys_digest_der(der, der_sz, sha256, fingerprint);
+	if (!ret)
+		ret = keys_require_mldsa87(der, der_sz, path);
 	if (!ret)
 		ret = der_keep(sha256, der, der_sz);
 	xfree(der, der_sz);
@@ -550,8 +572,7 @@ static int scan_trusted(const char *keys_dir, const char *revoked_dir,
 		ret = keys_read_der(c->path, &c->der, &c->der_sz);
 		if (ret)
 			break;
-		ret = member_digest_der(c->path, c->der, c->der_sz, c->sha256,
-					c->fingerprint);
+		ret = candidate_digest(c);
 		if (ret) {
 			xfree(c->der, c->der_sz);
 			c->der = NULL;
@@ -608,8 +629,7 @@ static int scan_trusted_at(int keys_fd, const char *display,
 				       &c->der_sz);
 		if (ret)
 			break;
-		ret = member_digest_der(c->path, c->der, c->der_sz, c->sha256,
-					c->fingerprint);
+		ret = candidate_digest(c);
 		if (ret) {
 			xfree(c->der, c->der_sz);
 			c->der = NULL;

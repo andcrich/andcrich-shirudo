@@ -222,7 +222,10 @@ int main(int argc, char **argv)
 		return build_keys_vouch(argc - 2, args + 2);
 	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
 	    strcmp(args[2], "check") == 0)
-		return build_keys_check(argc - 2, args + 2);
+		return build_keys_check(argc - 2, args + 2, false);
+	if (argc >= 3 && strcmp(args[1], "keys") == 0 &&
+	    strcmp(args[2], "check-artifact") == 0)
+		return build_keys_check(argc - 2, args + 2, true);
 
 	OPT_INIT(&p, "build", build_opts, &build_help, argc, args, 1);
 	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {

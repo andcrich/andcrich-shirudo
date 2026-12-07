@@ -643,7 +643,7 @@ static int keys_add(int argc, const char **argv)
 		pr_err("keys add: %s is not a certificate", cert);
 		goto out;
 	}
-	ret = keys_require_mldsa87(der, der_sz, cert);
+	ret = keys_require_artifact_signer(der, der_sz, cert);
 	if (ret)
 		goto out;
 	hex_encode(fp, 32, fp_hex);

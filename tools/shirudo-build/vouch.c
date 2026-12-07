@@ -173,7 +173,7 @@ int build_keys_vouch(int argc, const char **argv)
 		pr_err("keys vouch: %s is not a certificate", input);
 		goto out;
 	}
-	ret = keys_require_mldsa87(der, der_sz, input);
+	ret = keys_require_artifact_signer(der, der_sz, input);
 	if (ret)
 		goto out;
 	ret = keys_read_der(cert, &own, &own_sz);
@@ -226,11 +226,7 @@ out:
 	return ret ? 1 : 0;
 }
 
-/*
- * What the image generators call for the certificates they put in an
- * image: a target refuses any that is not ML-DSA-87, and then at boot.
- */
-int build_keys_check(int argc, const char **argv)
+int build_keys_check(int argc, const char **argv, bool artifact)
 {
 	bool refused = false;
 	size_t der_sz, n = 0;
@@ -238,7 +234,8 @@ int build_keys_check(int argc, const char **argv)
 	int opt, ret;
 	__u8 *der;
 
-	opt_init(&p, "keys check", NULL, 0, NULL, argc, argv, 1);
+	opt_init(&p, artifact ? "keys check-artifact" : "keys check", NULL, 0,
+		 NULL, argc, argv, 1);
 	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {
 		switch (opt) {
 		case OPT_ARG:
@@ -250,7 +247,9 @@ int build_keys_check(int argc, const char **argv)
 				refused = true;
 				break;
 			}
-			if (keys_require_mldsa87(der, der_sz, p.value))
+			ret = artifact ? keys_require_artifact_signer(der, der_sz, p.value) :
+					 keys_require_mldsa87(der, der_sz, p.value);
+			if (ret)
 				refused = true;
 			xfree(der, der_sz);
 			break;
