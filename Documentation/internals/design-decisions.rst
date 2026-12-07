@@ -94,13 +94,12 @@ The cost is a dependence on a recent kernel ABI (see below), and a
 detach that still runs in userspace because ``bpf_sys_bpf()`` offers no
 detach.
 
-ML-DSA-87 only
---------------
+ML-DSA-87 control signatures
+----------------------------
 
-shirudo signs with ML-DSA-87 (FIPS 204, the largest parameter set) and
-nothing else. ``shirudo genkey`` has no algorithm option, and the
-signer, ``shirudo keys vouch`` and ``shirudo image verify`` refuse other
-keys.
+shirudo signs with ML-DSA-87 (FIPS 204, the largest parameter set).
+``shirudo genkey`` creates that key, which signs vouches, config roots,
+indexes and tree publications.
 
 One algorithm means no negotiation and no downgrade. A key that anchors
 a fleet's trust has to outlive hardware generations, so it gets the
@@ -110,10 +109,11 @@ the target needs no code of its own for it.
 
 The costs: OpenSSL 3.5 or later on both sides, ``CONFIG_CRYPTO_MLDSA``
 in the target kernel, and signatures of several kilobytes. TPM evidence
-stays classical, because TPMs sign with ECDSA and RSA. The kernel does
-not know the rule: it verifies with whatever key its keyrings hold, so
-the target keeps it by enrolling ML-DSA-87 certificates alone and by
-verifying its own signatures only under one.
+stays classical, because TPMs sign with ECDSA and RSA. An ML-DSA-87
+vouch can authorize an HSS/LMS key using SHA-256 or SHAKE256/256 for BPF
+artifacts. The target enrolls it in ``.bpf`` at boot with support in the
+kernel and libcrypto. ML-DSA-87-only deployments use the same path on
+builds without LMS support.
 
 A per-boot NV register
 ----------------------

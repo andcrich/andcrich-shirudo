@@ -90,13 +90,16 @@ which does not know the rule:
      - Accepts
    * - Kernel, loader signatures
      - Any algorithm the kernel's X.509 and PKCS#7 code supports for a
-       certificate in ``.bpf``. ``init`` enrolls only ML-DSA-87
-       certificates there: it refuses a trusted set in which the runtime
-       image's certificate or a vouched signer holds any other key
-       (threat model T8).
+       certificate in ``.bpf``. The runtime image's primary certificate
+       uses ML-DSA-87. An ML-DSA-87 vouch can admit an HSS/LMS signer
+       using SHA-256 or SHAKE256/256 when both the kernel and libcrypto
+       support it (threat model T8).
+   * - BPF package installation
+     - Packages naming an LMS certificate require that exact certificate
+       in the active config's trust set and in ``.bpf``. The kernel
+       verifies each signed loader.
    * - shirudo, indexes, tree publications, vouches and Java upatches
-     - ML-DSA-87 alone. A certificate with any other key verifies
-       nothing, whatever signed the content.
+     - ML-DSA-87.
    * - Target, config roots
      - ML-DSA-87 under one of the runtime bootstrap's config certificates.
        The target checks this exact set before the kernel's dm-verity
@@ -104,6 +107,10 @@ which does not know the rule:
        supports (threat model A7).
    * - TLS peers and endorsement key certificates
      - Whatever their certificate authorities use (residual risk R9).
+
+The built-in signing commands use ML-DSA-87. LMS-signed BPF artifacts
+need an external signer. Deployments that use ML-DSA-87 for every
+artifact can use a kernel and libcrypto without LMS support.
 
 Certificate validity
 --------------------

@@ -267,9 +267,10 @@ it follows from its signed config image.
 
 For a package by name, ``shirudo bpm repo update`` fetches the index and
 verifies its signature. ``shirudo bpm install <source>/<name>`` checks the
-package's manifest and archive against the digests in the index, refuses
-a package whose ``cert.der`` has another public key than the target's
-``/var/lib/shirudo/keys/cert.der``, and loads every
+package's manifest and archive against the digests in the index. Its
+``cert.der`` must match the target's primary public key or be the exact
+LMS certificate vouched for in the active config and enrolled in ``.bpf``.
+The target then loads every
 ``upatches/*.upatch`` of the package, each one measured. The
 ``shirudo-bpm-repo-update.timer`` runs ``bpm repo update`` and then
 ``bpm upgrade`` at boot and a minute after each run, so a pushed version

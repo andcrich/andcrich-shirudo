@@ -1320,26 +1320,20 @@ T8 Quantum-capable adversaries against the trust anchor
 
 Embedded fleets keep trusting a certificate for years. A signature that
 a future adversary could forge would let it install BPF on every device
-that still trusts the old certificate. shirudo signs with ML-DSA-87
-(FIPS 204) only. ``shirudo genkey`` makes nothing else, every operator
-signature refuses a key that is not ML-DSA-87, and ``shirudo keys
-vouch``, ``shirudo keys add``, ``shirudo bpm config register add``,
-``shirudo bpm key add`` and the image generators refuse another kind of
-certificate. Digests are SHA-256 and SHA-512. :doc:`cryptography` lists
-every algorithm and where it is used.
+that still trusts the old certificate. shirudo generates keys and signs
+with ML-DSA-87 (FIPS 204). The runtime primary, config verification keys,
+and registry keys use ML-DSA-87. Repository indexes, tree publications,
+vouches, config roots and Java upatches verify under ML-DSA-87.
 
-On the target, every signature shirudo checks itself verifies only
-under an ML-DSA-87 certificate, whatever key the certificate it is given
-holds: a repository index, a tree publication, a vouch, a config root
-and a Java upatch. The kernel verifies a loader with whatever algorithm
-a key in ``.bpf`` has, so there the rule is kept by what the keyring
-holds. A trusted set takes only ML-DSA-87 certificates, the runtime
-image's certificate and every vouched signer, the smaller ML-DSA
-parameter sets refused like RSA: ``init`` refuses a set with any other
-certificate before it enrolls one, and ``shirudo image update`` a config
-that vouches for one. The pre-flight check ``cert_algorithm`` fails for
-one in the initrd's ``/etc/shirudo/keys``, a copy of the operator's
-certificates that ``init`` does not enroll.
+The kernel verifies a loader under a key in ``.bpf``. The sealed ring
+holds the runtime primary and the BPF signers admitted by an ML-DSA-87
+vouch in the active config. Vouched BPF signers can use ML-DSA-87 or
+HSS/LMS with SHA-256 or SHAKE256/256. An LMS package must name the exact
+authorized certificate and that certificate must still be enrolled. An
+LMS signer requires HSS/LMS support in libcrypto and the kernel.
+``init`` refuses an unsupported signer. The pre-flight check
+``cert_algorithm`` reports an unsupported certificate in the trusted
+set. :doc:`cryptography` lists the algorithms and their uses.
 
 .. rst-class:: facts
 

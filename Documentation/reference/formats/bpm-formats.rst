@@ -58,7 +58,9 @@ protection.
      - Protection
      - Checked by
    * - ``.upatch`` file
-     - CMS signature, ML-DSA-87, over ``loader_insns || data``.
+     - CMS signature over ``loader_insns || data``. BPF loaders support
+       ML-DSA-87 or HSS/LMS with SHA-256 or SHAKE256/256, subject to
+       kernel support.
      - The kernel, at every load and unload.
    * - Repository index document
      - Detached CMS signature over the exact document bytes.
@@ -73,8 +75,9 @@ protection.
      - Not signed and not pinned. The reference names a tag.
      - Only the per-``.upatch`` signatures and the ``cert.der`` check below.
    * - ``cert.der`` in a package
-     - Its public key must equal the public key of the target's
-       ``/var/lib/shirudo/keys/cert.der``.
+     - Its public key must match the target's primary key, or it must be
+       the exact LMS certificate vouched for in the active config and
+       enrolled in ``.bpf``.
      - ``bpm install`` and ``bpm upgrade``, before any upatch loads.
    * - ``Beefile``, ``README.md``, ``build-environment.json``, files
      - Not signed. Covered by the archive digest when the index pins it.
@@ -83,10 +86,10 @@ protection.
      - Not signed.
      - Not read by shirudo.
 
-The detached signatures, of an index here and of a tree publication
-(:doc:`upatch-tree`), use the same CMS profile as the ``.upatch``
-signature: DER ``SignedData``, no encapsulated content, no certificates,
-ML-DSA-87, signer named by subject key identifier. The verifier checks it
+The detached signatures of an index and of a tree publication
+(:doc:`upatch-tree`) use DER ``SignedData`` with ML-DSA-87, no encapsulated
+content or certificates, and the signer named by subject key identifier.
+The verifier checks them
 without a validity-time check: against the repository certificate for
 an index, or any active, enrolled BPF signer for a tree publication.
 

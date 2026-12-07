@@ -52,8 +52,10 @@ loader's data blob carries everything those calls need, the payload
 programs' instructions included. The builder appends signed sections to
 the data (the upatch name, the attach metadata, the unload target, the
 decoders and the policy labels) and signs ``loader_insns || data`` with
-ML-DSA-87 as a detached CMS signature. The ``.upatch`` container carries the loader instructions,
-the data, the signature, and in its header the name and
+ML-DSA-87 as a detached CMS signature. The kernel can also verify a
+detached HSS/LMS signature with SHA-256 or SHAKE256/256 from an external
+signer enrolled in ``.bpf``. The ``.upatch`` container carries the loader
+instructions, the data, the signature, and in its header the name and
 ``payload_sha256``, which is SHA-256 of ``loader_insns || data``.
 :doc:`/reference/formats/upatch-format` has the byte layout.
 

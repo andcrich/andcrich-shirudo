@@ -201,6 +201,12 @@ signed config image.
    * - ``t2005-keys-signer``
      - Signer identification for a revocation purge, prediction of a
        revoke event
+   * - ``t2006-lms-keys``
+     - The ML-DSA-87 primary can vouch for supported HSS/LMS certificates
+       using SHA-256 or SHAKE256/256. Missing and mismatched vouches are
+       refused. The exact certificate verifies an artifact and drops
+       out after revocation. A build without HSS/LMS keeps the ML-DSA-87
+       primary and refuses either LMS certificate.
    * - ``t2101-keys``
      - Two enrolled certificates, both keyrings as ``keys`` lists them,
        a upatch signed by the second loads

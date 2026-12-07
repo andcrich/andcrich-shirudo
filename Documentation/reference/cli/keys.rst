@@ -64,11 +64,12 @@ directory, so that ``init`` enrolls it at the next boot:
    target, add vouched signers to the signed config image, select it
    with ``shirudo image stage`` and reboot when appropriate (see
    :doc:`/operate/maintain/keys`).
-#. It requires an ML-DSA-87 certificate and a trusted set under the keys
-   directory, and refuses a certificate listed under ``<dir>/revoked``.
-#. The vouch must verify under a certificate already in the set. With the
-   default keys directory, that certificate must also be in the ``.bpf``
-   keyring this boot.
+#. It requires a trusted set under the keys directory and an ML-DSA-87
+   certificate or a supported HSS/LMS certificate using SHA-256 or
+   SHAKE256/256. A certificate listed under ``<dir>/revoked`` is refused.
+#. The vouch must verify under an ML-DSA-87 certificate already in the
+   set. With the default keys directory, that certificate must also be
+   in the ``.bpf`` keyring this boot.
 #. A certificate already in the set is reported and left alone. The set
    holds at most 16 certificates.
 #. It installs the certificate and its vouch under ``<dir>/trusted``,
@@ -85,8 +86,9 @@ keys vouch
 for another certificate with this operator's key:
 
 #. It resolves the key and certificate like :doc:`build`.
-#. It refuses a certificate that is not ML-DSA-87 and the operator's own
-   certificate.
+#. It accepts another ML-DSA-87 certificate or a supported HSS/LMS
+   certificate using SHA-256 or SHAKE256/256. The operator's own
+   certificate is refused.
 #. It writes the vouch to ``-o``, else ``<certificate>.vouch``, and prints
    the vouched certificate's fingerprint.
 
@@ -172,8 +174,9 @@ Exit status
        cannot be read, the signing key is not the certificate's, or a
        keyring ``init`` froze is gone. ``add``: refused or failed,
        including on a host with an active config image. ``vouch``: the
-       key is unusable, the certificate cannot be read, is not ML-DSA-87
-       or is the signing key's own, or signing or writing failed.
+       key is unusable, the certificate cannot be read, its algorithm is
+       unsupported, it is the signing key's own, or signing or writing
+       failed.
        ``revoke``: always.
    * - 2
      - A usage error: an unknown option or subcommand, an option given

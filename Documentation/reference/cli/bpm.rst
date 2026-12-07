@@ -551,8 +551,9 @@ For each package ``install`` and ``upgrade``:
    the index.
 #. Extract the package to
    ``/var/lib/shirudo/bpm/packages/<name>/<version>``.
-#. Require the package's ``cert.der`` to hold the same public key as
-   ``/var/lib/shirudo/keys/cert.der``.
+#. Require the package's ``cert.der`` to match the public key in
+   ``/var/lib/shirudo/keys/cert.der`` or the exact LMS certificate vouched
+   for in the active config and enrolled in ``.bpf``.
 #. Load each ``upatches/*.upatch`` in name order, as ``upatch load
    --no-precheck`` does, each load measured.
 #. Record the package in ``/var/lib/shirudo/bpm/state.json``.
