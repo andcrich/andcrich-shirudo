@@ -56,13 +56,14 @@ static inline bool test_signer_new(struct test_signer *s,
 	*s = (struct test_signer){};
 	s->key = test_key(algorithm);
 	s->x509 = X509_new();
-	if (!s->key || !s->x509)
+	name = X509_NAME_new();
+	if (!s->key || !s->x509 || !name)
 		goto fail;
-	name = X509_get_subject_name(s->x509);
 	if (!X509_set_version(s->x509, X509_VERSION_3) ||
 	    !ASN1_INTEGER_set(X509_get_serialNumber(s->x509), 1) ||
 	    !X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, cn, -1, -1,
 					0) ||
+	    !X509_set_subject_name(s->x509, name) ||
 	    !X509_set_issuer_name(s->x509, name) ||
 	    !X509_gmtime_adj(X509_getm_notBefore(s->x509), 0) ||
 	    !X509_gmtime_adj(X509_getm_notAfter(s->x509), 86400) ||
@@ -73,8 +74,10 @@ static inline bool test_signer_new(struct test_signer *s,
 	if (len <= 0)
 		goto fail;
 	s->der_len = (size_t)len;
+	X509_NAME_free(name);
 	return true;
 fail:
+	X509_NAME_free(name);
 	test_signer_free(s);
 	return false;
 }
