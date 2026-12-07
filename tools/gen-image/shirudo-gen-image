@@ -63,13 +63,22 @@ source_certificates()
 		done
 		;;
 	config)
-		for file in "$source_dir"/keys/trusted/*.der \
-			"$source_dir"/keys/trusted/.*.der \
-			"$source_dir"/etc/shirudo/bpm/keys/*; do
+		for file in "$source_dir"/etc/shirudo/bpm/keys/*; do
 			[ ! -f "$file" ] || printf '%s\0' "$file"
 		done
 		;;
 	esac
+}
+
+artifact_certificates()
+{
+	local file
+
+	[ "$kind" = config ] || return 0
+	for file in "$source_dir"/keys/trusted/*.der \
+		"$source_dir"/keys/trusted/.*.der; do
+		[ ! -f "$file" ] || printf '%s\0' "$file"
+	done
 }
 
 check_source()
@@ -88,6 +97,10 @@ check_source()
 	fi
 	mapfile -d '' certificates < <(source_certificates)
 	check_certificates "$builder" "${certificates[@]}"
+	mapfile -d '' certificates < <(artifact_certificates)
+	[ "${#certificates[@]}" -eq 0 ] ||
+		"$builder" keys check-artifact "${certificates[@]}" ||
+		die 'unsupported certificate under keys/trusted'
 }
 
 build_filesystem()
