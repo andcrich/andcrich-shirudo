@@ -126,6 +126,17 @@ test_expect_success 'a P-384 ECDSA public area parses and names itself' '
 	[ "$(./$H object-name $pub)" = "$want" ]
 '
 
+test_expect_success 'a public area named with SHA-384 and protected with AES-256 parses' '
+	p=$(py "print(\"ab\"*48)") && x=$(py "print(\"33\"*48)") && y=$(py "print(\"44\"*48)") &&
+	pub="0023000c000300f20030$p""00060100004300100004""0010""0030$x""0030$y" &&
+	out=$(./$H public $pub) &&
+	echo "$out" | grep -qx "rc=0" &&
+	echo "$out" | grep -q "^type=0x0023 name_alg=0x000c attrs=0x000300f2 policy_len=48 sym=0x0006/256/0x0043 " &&
+	echo "$out" | grep -qx "marshal_rc=0 same=1" &&
+	p=$(py "print(\"ab\"*32)") &&
+	./$H public "0023000c000300f20020$p""00060100004300100004""0010""0030$x""0030$y" | grep -qx "rc=-22"
+'
+
 test_expect_success 'an attestation key of another curve or hash is refused' '
 	x=$(py "print(\"33\"*32)") && y=$(py "print(\"44\"*32)") &&
 	./$H ecc-public "0023000b00050032000000100018000b00030010""0020$x""0020$y" | grep -qx "rc=-93" &&

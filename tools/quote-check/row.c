@@ -89,7 +89,7 @@ static int body_sha256_field(const struct field *field,
 static bool ak_is_p384_ecdsa(const struct tpm_public *ak)
 {
 	return ak->type == TPM_ALG_ECC && ak->curve == TPM_ECC_NIST_P384 &&
-	       ak->scheme == TPM_ALG_ECDSA &&
+	       ak->name_alg == TPM_ALG_SHA256 && ak->scheme == TPM_ALG_ECDSA &&
 	       ak->scheme_hash == TPM_ALG_SHA256;
 }
 

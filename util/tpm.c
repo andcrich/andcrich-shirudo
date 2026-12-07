@@ -1110,6 +1110,7 @@ static int public_from_tss(const TPMT_PUBLIC *p, __u8 *out, size_t cap,
 	if (p->nameAlg != TPM2_ALG_SHA256 || p->authPolicy.size > 32)
 		return -EINVAL;
 	pub.type = p->type;
+	pub.name_alg = p->nameAlg;
 	pub.attrs = p->objectAttributes;
 	pub.policy_len = p->authPolicy.size;
 	memcpy(pub.policy, p->authPolicy.buffer, pub.policy_len);

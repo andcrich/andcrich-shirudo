@@ -109,6 +109,7 @@ static void quote_init(struct quote *q)
 {
 	memset(q, 0, sizeof(*q));
 	q->ak.type = TPM_ALG_ECC;
+	q->ak.name_alg = TPM_ALG_SHA256;
 	q->ak.attrs = TPM_AK_ATTRS;
 	q->ak.sym_alg = TPM_ALG_NULL;
 	q->ak.scheme = TPM_ALG_ECDSA;
@@ -393,6 +394,12 @@ static void key_that_is_not_p384_ecdsa_is_malformed(void)
 	quote_init(&q);
 	q.ak.scheme = TPM_ALG_NULL;
 	quote_sign(&q);
+	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
+
+	/* The same key naming itself with SHA-384. */
+	quote_init(&q);
+	quote_sign(&q);
+	put_be16(q.ak_public + 2, TPM_ALG_SHA384);
 	EXPECT_EQ(quote_verdict(&q), QUOTE_MALFORMED);
 
 	quote_init(&q);

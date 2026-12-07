@@ -145,15 +145,17 @@ extern const __u8 shirudo_tpm_ek_policy[TPM_DIGEST_LEN];
 extern const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN];
 
 /*
- * A TPMT_PUBLIC of the shapes shirudo makes or checks: a SHA-256-named
- * P-256, P-384 or RSA-2048 key, its symmetric protector absent or
- * AES-128-CFB, its scheme absent or ECDSA with SHA-256.
+ * A TPMT_PUBLIC of the shapes shirudo makes or checks: a P-256, P-384
+ * or RSA-2048 key named with SHA-256 or SHA-384, its policy absent or a
+ * digest of the name algorithm, its symmetric protector absent,
+ * AES-128-CFB or AES-256-CFB, its scheme absent or ECDSA with SHA-256.
  */
 struct tpm_public {
 	__u16		type;
+	__u16		name_alg;
 	__u32		attrs;
-	size_t		policy_len;	/* 0 or 32 */
-	__u8		policy[TPM_DIGEST_LEN];
+	size_t		policy_len;	/* 0 or the name algorithm's */
+	__u8		policy[TPM_SHA384_LEN];
 	__u16		sym_alg;
 	__u16		sym_bits;
 	__u16		sym_mode;

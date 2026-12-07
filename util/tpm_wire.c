@@ -342,19 +342,36 @@ const __u8 shirudo_tpm_ek_policy_sha384[TPM_SHA384_LEN] = {
 	0xf3, 0xf8, 0x0e, 0x12,
 };
 
+static size_t name_alg_digest_len(__u16 name_alg)
+{
+	if (name_alg == TPM_ALG_SHA256)
+		return TPM_DIGEST_LEN;
+	return name_alg == TPM_ALG_SHA384 ? TPM_SHA384_LEN : 0;
+}
+
+static bool sym_valid(const struct tpm_public *p)
+{
+	return p->sym_alg == TPM_ALG_NULL ||
+	       (p->sym_alg == TPM_ALG_AES && p->sym_mode == TPM_ALG_CFB &&
+		(p->sym_bits == 128 || p->sym_bits == 256));
+}
+
 int tpm_public_parse(const __u8 *buf, size_t len,
 		     struct tpm_public *out)
 {
 	struct reader r = { buf, len };
+	size_t point_len, digest_len;
 	const __u8 *policy, *n;
-	__u16 name_alg, kdf;
-	size_t point_len;
+	__u16 kdf;
 
 	memset(out, 0, sizeof(*out));
-	if (get16(&r, &out->type) || get16(&r, &name_alg) ||
-	    name_alg != TPM_ALG_SHA256 || get32(&r, &out->attrs) ||
-	    get2b(&r, &policy, &out->policy_len, 32) ||
-	    (out->policy_len && out->policy_len != 32))
+	if (get16(&r, &out->type) || get16(&r, &out->name_alg) ||
+	    get32(&r, &out->attrs) ||
+	    get2b(&r, &policy, &out->policy_len, sizeof(out->policy)))
+		return -EINVAL;
+	digest_len = name_alg_digest_len(out->name_alg);
+	if (!digest_len ||
+	    (out->policy_len && out->policy_len != digest_len))
 		return -EINVAL;
 	memcpy(out->policy, policy, out->policy_len);
 	if (get16(&r, &out->sym_alg))
@@ -386,9 +403,7 @@ int tpm_public_parse(const __u8 *buf, size_t len,
 	}
 	if (r.left != 0)
 		return -EINVAL;
-	if ((out->sym_alg != TPM_ALG_NULL &&
-	     (out->sym_alg != TPM_ALG_AES || out->sym_bits != 128 ||
-	      out->sym_mode != TPM_ALG_CFB)) ||
+	if (!sym_valid(out) ||
 	    (out->scheme != TPM_ALG_NULL &&
 	     (out->scheme != TPM_ALG_ECDSA ||
 	      out->scheme_hash != TPM_ALG_SHA256)) ||
@@ -405,7 +420,7 @@ int tpm_public_marshal(const struct tpm_public *pub,
 	size_t need = 2 + 2 + 4 + 2 + pub->policy_len + 2 + 2, off = 0;
 	size_t point_len = 0;
 
-	if (pub->policy_len != 0 && pub->policy_len != 32)
+	if (pub->policy_len > sizeof(pub->policy))
 		return -EINVAL;
 	if (pub->sym_alg != TPM_ALG_NULL)
 		need += 4;
@@ -423,7 +438,7 @@ int tpm_public_marshal(const struct tpm_public *pub,
 		return -E2BIG;
 	put_be16(out + off, pub->type);
 	off += 2;
-	put_be16(out + off, TPM_ALG_SHA256);
+	put_be16(out + off, pub->name_alg);
 	off += 2;
 	put_be32(out + off, pub->attrs);
 	off += 4;
@@ -468,7 +483,7 @@ int tpm_ecc_public_parse(const __u8 *buf, size_t len,
 	if (ret)
 		return ret;
 	if (pub.type != TPM_ALG_ECC || pub.curve != TPM_ECC_NIST_P384 ||
-	    pub.sym_alg != TPM_ALG_NULL ||
+	    pub.name_alg != TPM_ALG_SHA256 || pub.sym_alg != TPM_ALG_NULL ||
 	    pub.scheme != TPM_ALG_ECDSA)
 		return -EPROTONOSUPPORT;
 	out->attrs = pub.attrs;

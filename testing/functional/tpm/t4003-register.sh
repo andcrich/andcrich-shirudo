@@ -310,7 +310,7 @@ test_expect_success 'an RSA endorsement key protects and activates the challenge
 	out=$(./$R ek-public rsa) &&
 	echo "$out" | grep -qx "rc=0" &&
 	./helper/test-tpm-wire public "$(echo "$out" | field public)" |
-		grep -q "^type=0x0001 attrs=0x000300b2 policy_len=32 sym=0x0006/128/0x0043" &&
+		grep -q "^type=0x0001 name_alg=0x000b attrs=0x000300b2 policy_len=32 sym=0x0006/128/0x0043" &&
 	printf "{\"ak\":{\"name\":\"%s\"},\"ek\":{\"type\":\"rsa\",\"public\":\"%s\",\"name\":\"%s\"}}\n" \
 		"$(cat "$WORK/ak")" "$(echo "$out" | field public)" \
 		"$(echo "$out" | field name)" >"$WORK/rsa.json" &&
