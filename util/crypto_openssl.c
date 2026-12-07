@@ -27,6 +27,7 @@
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
 
+#include <shirudo/byteorder.h>
 #include <shirudo/misc.h>
 #include <shirudo/overflow.h>
 #include <shirudo/string.h>
@@ -318,6 +319,48 @@ bool cert_is_mldsa87(const struct cert *cert)
 	return pub && EVP_PKEY_is_a(pub, "ML-DSA-87") == 1;
 }
 
+#define HSS_LMS_M32_KEY_LEN	60
+#define HSS_LMS_TYPE_OFFSET	4
+#define LMS_SHA256_M32_H5	0x05
+#define LMS_SHA256_M32_H25	0x09
+#define LMS_SHAKE_M32_H5		0x0f
+#define LMS_SHAKE_M32_H25	0x13
+
+bool cert_is_lms_artifact_signer(const struct cert *cert)
+{
+	EVP_SIGNATURE *verify;
+	const __u8 *key;
+	EVP_PKEY *pub;
+	__u32 type;
+	int len;
+
+	if (!cert || !cert->impl)
+		return false;
+	pub = X509_get0_pubkey(cert->impl);
+	if (!pub || !EVP_PKEY_is_a(pub, "LMS"))
+		return false;
+	if (!X509_PUBKEY_get0_param(NULL, &key, &len, NULL,
+				    X509_get_X509_PUBKEY(cert->impl)) ||
+	    len != HSS_LMS_M32_KEY_LEN)
+		return false;
+	type = get_be32(key + HSS_LMS_TYPE_OFFSET);
+	if ((type < LMS_SHA256_M32_H5 || type > LMS_SHA256_M32_H25) &&
+	    (type < LMS_SHAKE_M32_H5 || type > LMS_SHAKE_M32_H25))
+		return false;
+	verify = EVP_SIGNATURE_fetch(NULL, "HSS-LMS", NULL);
+	if (!verify) {
+		ERR_clear_error();
+		return false;
+	}
+	EVP_SIGNATURE_free(verify);
+	return true;
+}
+
+bool cert_is_artifact_signer(const struct cert *cert)
+{
+	return cert_is_mldsa87(cert) || cert_is_lms_artifact_signer(cert);
+}
+
 int cert_subject(const struct cert *cert, char *out, size_t out_sz)
 {
 	char *text;
@@ -363,6 +406,15 @@ int cert_not_before(const struct cert *cert, char out[11])
 	return asn1_date(X509_get0_notBefore(cert->impl), out);
 }
 
+static bool cms_key_id_present(const ASN1_OCTET_STRING *key)
+{
+#if OPENSSL_VERSION_NUMBER >= 0x40100000L
+	return ASN1_STRING_get_length(key) > 0;
+#else
+	return ASN1_STRING_length(key) > 0;
+#endif
+}
+
 static bool cms_has_signers(CMS_ContentInfo *cms)
 {
 	const struct stack_st_CMS_SignerInfo *signers = CMS_get0_SignerInfos(cms);
@@ -376,7 +428,7 @@ static bool cms_has_signers(CMS_ContentInfo *cms)
 		X509_NAME *issuer = NULL;
 
 		if (!CMS_SignerInfo_get0_signer_id(si, &key, &issuer, &serial) ||
-		    (key ? ASN1_STRING_length(key) <= 0 : !issuer || !serial))
+		    (key ? !cms_key_id_present(key) : !issuer || !serial))
 			return false;
 	}
 	return count > 0;
@@ -397,34 +449,32 @@ static CMS_ContentInfo *read_cms(const __u8 *signature, size_t len)
 	return cms;
 }
 
-/*
- * An ML-DSA-87 signature, with signedAttrs and SHA-512 on OpenSSL 3.x
- * or bare on OpenSSL 4; ML-DSA needs libcrypto >= 3.5. OpenSSL would
- * verify under whatever key the certificate holds, and every signature
- * shirudo checks itself comes through here, so this is where another
- * algorithm is refused: no caller can take one by leaving a check out.
- */
-int verify_detached(const __u8 *payload, size_t payload_len,
-		    const __u8 *signature, size_t signature_len,
-		    const struct cert *cert)
+static int verify_cms(const __u8 *payload, size_t payload_len,
+		      const __u8 *signature, size_t signature_len,
+		      const struct cert *cert, bool artifact)
 {
 	STACK_OF(X509) *signers = NULL;
 	BIO *data = NULL, *out = NULL;
 	CMS_ContentInfo *cms = NULL;
 	X509_STORE *store = NULL;
+	__u32 flags = X509_V_FLAG_NO_CHECK_TIME;
 	int ret = -EINVAL;
 
 	if (!payload || !signature || !cert || !cert->impl ||
 	    payload_len > INT_MAX || signature_len > INT_MAX)
 		return -EINVAL;
-	if (!cert_is_mldsa87(cert))
-		return -EKEYREJECTED;
+	if (!cert_is_mldsa87(cert)) {
+		if (!artifact || !cert_is_lms_artifact_signer(cert))
+			return -EKEYREJECTED;
+		/* A vouch authorizes the exact certificate, including a leaf. */
+		flags |= X509_V_FLAG_PARTIAL_CHAIN;
+	}
 	data = BIO_new_mem_buf(payload, (int)payload_len);
 	out = BIO_new(BIO_s_null());
 	store = X509_STORE_new();
 	if (!data || !out || !store ||
 	    X509_STORE_add_cert(store, cert->impl) != 1 ||
-	    X509_STORE_set_flags(store, X509_V_FLAG_NO_CHECK_TIME) != 1)
+	    X509_STORE_set_flags(store, flags) != 1)
 		goto done;
 	signers = sk_X509_new_null();
 	if (!signers || !sk_X509_push(signers, cert->impl))
@@ -442,6 +492,22 @@ done:
 	BIO_free(out);
 	BIO_free(data);
 	return ret;
+}
+
+int verify_detached(const __u8 *payload, size_t payload_len,
+		    const __u8 *signature, size_t signature_len,
+		    const struct cert *cert)
+{
+	return verify_cms(payload, payload_len, signature, signature_len,
+			  cert, false);
+}
+
+int verify_artifact_detached(const __u8 *payload, size_t payload_len,
+			     const __u8 *signature, size_t signature_len,
+			     const struct cert *cert)
+{
+	return verify_cms(payload, payload_len, signature, signature_len,
+			  cert, true);
 }
 
 int cms_check_signers(const __u8 *signature, size_t len)

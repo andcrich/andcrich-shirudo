@@ -63,6 +63,29 @@ static noinline_for_stack int verify_signature(const char *directory,
 	return ret ? 1 : 0;
 }
 
+static int verify_artifact(const char *certificate, const char *payload_path,
+			   const char *signature_path)
+{
+	size_t payload_sz = 0, signature_sz = 0;
+	__u8 *payload = NULL, *signature = NULL;
+	struct cert cert = {};
+	int ret;
+
+	ret = cert_read_file(certificate, &cert);
+	if (!ret)
+		ret = read_file(payload_path, 1024 * 1024, &payload, &payload_sz);
+	if (!ret)
+		ret = read_file(signature_path, 65536, &signature, &signature_sz);
+	if (!ret)
+		ret = verify_artifact_detached(payload, payload_sz, signature,
+					       signature_sz, &cert);
+	cert_free(&cert);
+	xfree(payload, payload_sz + 1);
+	xfree(signature, signature_sz + 1);
+	printf("rc=%d\n", ret);
+	return ret ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	struct trusted_set set;
@@ -78,6 +101,8 @@ int main(int argc, char **argv)
 	}
 	if (!strcmp(argv[1], "verify-signature"))
 		return argc == 5 ? verify_signature(argv[2], argv[3], argv[4]) : 2;
+	if (!strcmp(argv[1], "verify-artifact"))
+		return argc == 5 ? verify_artifact(argv[2], argv[3], argv[4]) : 2;
 	if (strcmp(argv[1], "signer") == 0) {
 		struct cert cert = {};
 		struct upatch u;

@@ -60,6 +60,8 @@ int cert_pubkey_digest(const struct cert *cert,
 int cert_key_algorithm(const struct cert *cert,
 		       char *out, size_t out_sz) __must_check;
 bool cert_is_mldsa87(const struct cert *cert) __must_check;
+bool cert_is_lms_artifact_signer(const struct cert *cert) __must_check;
+bool cert_is_artifact_signer(const struct cert *cert) __must_check;
 /* The subject on one line, "O=Example, CN=fleet", control bytes escaped. */
 int cert_subject(const struct cert *cert, char *out, size_t out_sz)
 	__must_check;
@@ -74,6 +76,10 @@ int cert_not_before(const struct cert *cert, char out[11]) __must_check;
 int verify_detached(const __u8 *payload, size_t payload_len,
 		    const __u8 *signature, size_t signature_len,
 		    const struct cert *cert) __must_check;
+/* Verify under an authorized artifact signing certificate. */
+int verify_artifact_detached(const __u8 *payload, size_t payload_len,
+			     const __u8 *signature, size_t signature_len,
+			     const struct cert *cert) __must_check;
 /* A complete CMS envelope with a nonempty set of signers. */
 int cms_check_signers(const __u8 *signature, size_t len) __must_check;
 /*

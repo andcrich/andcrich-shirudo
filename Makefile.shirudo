@@ -914,7 +914,7 @@ testing/helper/test-tpm-wire: testing/helper/test-tpm-wire.c util/tpm_wire.o uti
                         util/crypto_openssl.o util/io.o util/seal.o util/malloc.o util/log.o \
                         util/string.o
 	@printf '  CC      $@\n'
-	$(Q)$(CC) $(CFLAGS) -o $@ $^ -lcrypto -lssl
+	$(Q)$(CC) $(CFLAGS) -o $@ $^ $(LIBCRYPTO_LIBS) $(LIBSSL_LIBS)
 
 testing/helper/test-register: testing/helper/test-register.c util/attest.o util/keyring.o \
                         util/upatch.o $(TPM_CLIENT_SRCS) $(REGISTER_OBJS)
@@ -1061,7 +1061,7 @@ testing/helper/test-config-image: testing/helper/test-config-image.c \
 		util/io.o util/seal.o util/hex.o util/log.o \
 		util/string.o
 	@printf '  CC      $@\n'
-	$(Q)$(CC) $(CFLAGS) -o $@ $^ -lcrypto -lssl
+	$(Q)$(CC) $(CFLAGS) -o $@ $^ $(LIBCRYPTO_LIBS) $(LIBSSL_LIBS)
 
 testing/helper/test-config-update: testing/helper/test-config-update.c \
 		util/config_update.o util/config_measure.o util/config_image.o \
