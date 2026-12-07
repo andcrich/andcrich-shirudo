@@ -244,7 +244,7 @@ def main():
                     "update failed for a reason other than boot-only enrollment")
         if mode == "other-signer":
             # Its key decides, before the question of its enrollment.
-            require("is RSA; shirudo accepts only ML-DSA-87" in error and
+            require("is RSA; artifact signing needs ML-DSA-87" in error and
                     "BPF signer was not enrolled at boot" not in error,
                     "update failed for a reason other than the signer's key")
         after = snapshot(mode + "-after")

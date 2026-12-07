@@ -142,12 +142,16 @@ vouched_set() {
 
 # Both loaders refuse the keys directory <dir> and name its <certificate>.
 refused_for() {
+	case "$2" in
+	trusted/*) rule="artifact signing needs ML-DSA-87" ;;
+	*) rule="shirudo accepts only ML-DSA-87" ;;
+	esac
 	! ./$H load "$W/$1" >"$W/$1.out" 2>"$W/$1.err" &&
 	grep -qx "rc=-129" "$W/$1.out" &&
-	grep -q "$2 is $3; shirudo accepts only ML-DSA-87" "$W/$1.err" &&
+	grep -q "$2 is $3; $rule" "$W/$1.err" &&
 	! ./$H image "$W/$1" >"$W/$1.out" 2>"$W/$1.err" &&
 	grep -qx "rc=-129" "$W/$1.out" &&
-	grep -q "$2 is $3; shirudo accepts only ML-DSA-87" "$W/$1.err"
+	grep -q "$2 is $3; $rule" "$W/$1.err"
 }
 
 test_expect_success 'a vouch that openssl signed admits an ML-DSA-87 certificate' '
@@ -161,7 +165,7 @@ test_expect_success 'a set whose primary is not ML-DSA-87 is refused' '
 	refused_for primary-rsa cert.der RSA
 '
 
-test_expect_success 'a set with a vouched certificate that is not ML-DSA-87 is refused' '
+test_expect_success 'a set with an unsupported vouched key is refused' '
 	vouched_set vouched-rsa rsa &&
 	refused_for vouched-rsa trusted/rsa.der RSA &&
 	other_cert mldsa65 ML-DSA-65 && vouched_set vouched-mldsa65 mldsa65 &&

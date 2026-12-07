@@ -17,7 +17,7 @@ trap 'rm -rf "$W"' EXIT
 journalctl -b -u shirudo-initrd.service --no-pager -o cat >"$W/journal" 2>&1
 
 test_expect_success 'the initrd init refuses the trust set for its RSA signer' '
-	grep -Eq "keys/trusted/[0-9a-f]{64}\.der is RSA; shirudo accepts only ML-DSA-87" \
+	grep -Eq "keys/trusted/[0-9a-f]{64}\.der is RSA; artifact signing needs ML-DSA-87" \
 		"$W/journal" &&
 	grep -q "image trust set: load certificates: " "$W/journal" &&
 	! grep -q "enrolled and sealed" "$W/journal"

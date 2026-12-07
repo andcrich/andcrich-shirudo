@@ -143,7 +143,7 @@ test_expect_success 'add names the certificate that keeps a set from loading' '
 		-outform DER -out "$W/refused/trusted/rsa.der" -days 1 \
 		-subj "/CN=t2004" >/dev/null 2>&1 &&
 	! $S keys add "$W/b/cert.der" --vouch "$W/b/cert.der.vouch" --keys-dir "$W/refused" >/dev/null 2>"$W/add.err" &&
-	grep -q "trusted/rsa.der is RSA; shirudo accepts only ML-DSA-87" "$W/add.err" &&
+	grep -q "trusted/rsa.der is RSA; artifact signing needs ML-DSA-87" "$W/add.err" &&
 	grep -q "keys add: load the trusted set under .*/refused: Key was rejected" "$W/add.err" &&
 	! grep -q "install the primary certificate first" "$W/add.err" &&
 	! [ -e "$W/refused/trusted/$fp_b.der" ]

@@ -279,7 +279,7 @@ if command -v mkfs.ext4 >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; t
 		! test -e "$W/zero.img"
 	'
 
-	test_expect_success 'the generators refuse a certificate that is not ML-DSA-87' '
+	test_expect_success 'the generators refuse unsupported signing certificates' '
 		openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/rsa.pem" \
 			-outform DER -out "$W/rsa.der" -days 1 -subj "/CN=t5001" \
 			>/dev/null 2>&1 &&
@@ -291,7 +291,11 @@ if command -v mkfs.ext4 >/dev/null 2>&1 && command -v debugfs >/dev/null 2>&1; t
 			! ../tools/gen-image/shirudo-gen-image --source "$W/other-source" \
 				--output "$W/other-config" --keys-dir "$W/keys" \
 				--builder "$B" 2>"$W/other.err" &&
-			grep -q "$place is RSA; shirudo accepts only ML-DSA-87" "$W/other.err" &&
+			case "$place" in
+			keys/trusted/*) rule="artifact signing needs ML-DSA-87" ;;
+			*) rule="shirudo accepts only ML-DSA-87" ;;
+			esac &&
+			grep -q "$place is RSA; $rule" "$W/other.err" &&
 			! test -e "$W/other-config.img" || return 1
 		done &&
 		rm -rf "$W/other-source" && mkdir -p "$W/other-source/keys/revoked" &&
