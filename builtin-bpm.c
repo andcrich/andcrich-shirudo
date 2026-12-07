@@ -52,6 +52,7 @@
 #include "util/java_agent.h"
 #include "util/image_config.h"
 #include "util/image_keys.h"
+#include "util/keyring.h"
 #include "util/keys.h"
 #include "util/json.h"
 #include "util/log.h"
@@ -1085,8 +1086,48 @@ static int find_entry(const struct bpm_index_entry *e, int n, const char *name,
 	return 0;
 }
 
-/* 0 when the certificate the extracted version ships is the active one. */
-static int install_cert_matches_active(const struct bpm_install *in)
+static int install_lms_cert_trusted(const __u8 *der, size_t len)
+{
+	const struct trusted_cert *member;
+	struct trusted_set *set;
+	struct cert cert = {};
+	__u8 digest[32], fp[32];
+	key_serial_t keyring;
+	bool supported;
+	int ret;
+
+	ret = cert_read_der(der, len, &cert);
+	if (ret)
+		return ret;
+	supported = cert_is_lms_artifact_signer(&cert);
+	cert_free(&cert);
+	if (!supported)
+		return -EKEYREJECTED;
+	ret = keys_digest_der(der, len, digest, fp);
+	if (ret)
+		return ret;
+	set = xcalloc(1, sizeof(*set));
+	if (!set)
+		return -ENOMEM;
+	ret = keys_load(RUNTIME_DIR "/keys", KEYS_REVOKED_DIR, true, set);
+	if (!ret) {
+		member = keys_member(set, fp);
+		if (!member || memcmp(member->sha256, digest, sizeof(digest)))
+			ret = -EKEYREJECTED;
+	}
+	xfree(set, sizeof(*set));
+	if (ret)
+		return ret;
+	keyring = keyring_bpf_serial();
+	if (keyring < 0)
+		return keyring;
+	ret = keyring_holds_cert(keyring, der, len);
+	if (ret < 0)
+		return ret;
+	return ret ? 0 : -EKEYREJECTED;
+}
+
+static int install_cert_trusted(const struct bpm_install *in)
 {
 	size_t len = 0;
 	__u8 *der;
@@ -1100,6 +1141,8 @@ static int install_cert_matches_active(const struct bpm_install *in)
 	if (ret)
 		return ret;
 	ret = cert_matches_active(der, len);
+	if (ret)
+		ret = install_lms_cert_trusted(der, len);
 	xfree(der, len + 1);
 	return ret;
 }
@@ -1135,7 +1178,7 @@ static int install_layer(struct bpm_oci_client *c, const char *url,
 		ret = -EKEYREJECTED;
 	if (!ret)
 		ret = bpm_install_extract(&in);
-	if (!ret && install_cert_matches_active(&in))
+	if (!ret && install_cert_trusted(&in))
 		ret = -EKEYREJECTED;
 	if (!ret)
 		ret = bpm_install_publish(&in);

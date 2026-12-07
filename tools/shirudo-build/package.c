@@ -29,6 +29,7 @@
 
 #include "bpf/lib/serializer.h"
 #include "bpm_package.h"
+#include "crypto.h"
 #include "elf_target.h"
 #include "io.h"
 #include "jar.h"
@@ -147,6 +148,7 @@ static int verify_payload(const struct upatch *u,
 			  const char *cert_path)
 {
 	__u8 digest[SHA256_LEN], *payload;
+	struct cert cert = {};
 	size_t payload_len;
 	__u32 digest_len;
 	int ret;
@@ -160,9 +162,12 @@ static int verify_payload(const struct upatch *u,
 	memcpy(payload, upatch_loader(u), u->hdr.loader_insns_len);
 	memcpy(payload + u->hdr.loader_insns_len, upatch_data(u),
 	       u->hdr.data_len);
-	ret = bpm_verify_cms(payload, payload_len,
-			     upatch_signature(u), u->hdr.signature_len,
-			     cert_path);
+	ret = cert_read_file(cert_path, &cert);
+	if (!ret)
+		ret = verify_artifact_detached(payload, payload_len,
+					       upatch_signature(u),
+					       u->hdr.signature_len, &cert);
+	cert_free(&cert);
 	if (!ret && (EVP_Digest(payload, payload_len, digest,
 				&digest_len, EVP_sha256(), NULL) != 1 ||
 		     digest_len != sizeof(digest) ||
