@@ -117,11 +117,12 @@ table lists every key.
      - Extensions of the measurement register. The init record carries
        its public key as ``nv_writer_public``.
 
-The BPF signing keys and the config signing key are ML-DSA-87 keys from
-``shirudo genkey``. The config signing key may be one of the BPF signing
-keys or a separate key. Keep the private signing keys on the operator
-host. A target needs none, and ``shirudo status --show-full`` on a
-target reports ``keys/signing_key.pem absent``.
+The BPF signing keys and the config signing key are ML-DSA-87 keys.
+Use ``shirudo genkey`` for file-backed keys. See :doc:`hsm-signing` for
+signing upatches with an HSM. The config signing key may be one of the
+BPF signing keys or a separate key. Keep private signing keys under
+operator control. A target needs none, and ``shirudo status --show-full``
+on a target reports ``keys/signing_key.pem absent``.
 
 Create the keys
 ---------------

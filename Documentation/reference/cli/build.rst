@@ -51,8 +51,8 @@ Building a upatch
    certificate from ``--key`` and ``--cert``, else ``signing_key.pem`` and
    ``cert.der`` in the keys
    directory, which is ``--keys-dir``, else ``$SHIRUDO_KEYS_DIR``, else
-   ``/var/lib/shirudo/keys``. The key must be a regular file with mode
-   0600 and the certificate readable.
+   ``/var/lib/shirudo/keys``. The certificate must be readable.
+   See :doc:`/operate/maintain/hsm-signing` for provider-backed keys.
 #. It selects the output: ``-o``, else the input path with a trailing
    ``.c``, ``.o`` or ``.jar`` replaced by ``.upatch``, beside the input
    (``fix.bpf.c`` becomes ``fix.bpf.upatch``, ``agent.jar``
@@ -215,7 +215,8 @@ Options
    * - ``--key``
      - ``<signing-key>``
      - from the keys directory
-     - Private key, PEM, mode 0600. Overrides ``--keys-dir``.
+     - Mode-0600 PEM private key file or PKCS #11 private-key URI.
+       Overrides ``--keys-dir``.
    * - ``--cert``
      - ``<certificate>``
      - from the keys directory

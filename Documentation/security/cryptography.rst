@@ -63,12 +63,11 @@ All five use one format, produced by one function on the operator:
   ``SignedData`` with no certificates; the signer is named by its
   subject key identifier. shirudo's own checks take the signer only from
   the certificate they are given, never from one the container carries
-- With OpenSSL 3.x: signed attributes with a SHA-512 message digest and
-  no signing time, because OpenSSL 3.x cannot sign ML-DSA without
-  signed attributes and the kernel accepts only SHA-512 for ML-DSA in
-  that form
-- With OpenSSL 4: no signed attributes; ML-DSA signs the content
-  directly
+- Signing with a PKCS #11 key or a file-backed key on OpenSSL 3.x uses
+  signed attributes with a SHA-512 message digest and no signing time.
+  OpenSSL 3.x requires signed attributes for ML-DSA. The kernel requires
+  SHA-512 for ML-DSA with signed attributes
+- OpenSSL 4 signs the content directly when the private key is in a file
 
 ``shirudo genkey`` creates the ML-DSA-87 key and a self-signed X.509
 certificate. ``shirudo keys vouch``, ``shirudo keys add``, ``shirudo bpm

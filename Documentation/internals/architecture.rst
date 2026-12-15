@@ -36,10 +36,10 @@ Operator and target
 -------------------
 
 One ``shirudo`` executable serves both roles. The role follows from what
-is present on the machine, not from a build option. The operator holds
-``signing_key.pem`` in its keys directory; a target holds the sealed
-kernel keyrings, the private bpffs and the TPM register that ``shirudo
-init`` set up this boot.
+is present on the machine, not from a build option. The operator signs
+with a file-backed key or an OpenSSL provider. A target holds the
+sealed kernel keyrings, the private bpffs and the TPM register that
+``shirudo init`` set up this boot.
 
 The operator commands, ``shirudo build``, ``shirudo bpm build``,
 ``shirudo bpm push``, ``shirudo bpm tree create``, ``shirudo bpm tree

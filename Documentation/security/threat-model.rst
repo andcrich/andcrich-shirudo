@@ -309,7 +309,8 @@ without the protection.
 
        A12
      - The operator host is trusted: the signing key, clang/LLVM,
-       libbpf, ``veritysetup`` and ``mkfs.ext4``.
+       libbpf, ``veritysetup`` and ``mkfs.ext4``, plus any configured
+       OpenSSL signing provider, its token module and the HSM.
      - They produce every signature and every image.
      - No.
    * - .. _tm-a13:
@@ -369,9 +370,10 @@ Assets
      - Where it lives
      - What protects it
    * - Signing private key
-     - The operator host, ``signing_key.pem`` beside ``cert.der``
-     - Operator custody (:ref:`A12 <tm-a12>`). The signing code refuses
-       a key file whose mode is not ``0600``. It never reaches a target.
+     - ``signing_key.pem`` beside ``cert.der`` on the operator host, or
+       a key in the operator's HSM
+     - Operator custody (:ref:`A12 <tm-a12>`). The signing code requires
+       mode ``0600`` for a key file. Targets receive the public certificate.
    * - Enrolled BPF certificates
      - ``.bpf`` keyring
      - Sealed by ``init`` with a reject-all restriction;
@@ -522,10 +524,9 @@ A task with authority keeps it across exec of another file on the same
 image (:ref:`T3 <tm-t3>`). Direct exec of the image's ELF loader grants
 none.
 
-The operator TCB is the operator host, the signing key, clang/LLVM,
-libbpf, ``veritysetup`` and ``mkfs.ext4`` (:ref:`A12 <tm-a12>`). The
-verifier is a separate party: it trusts the TPM's signatures and the
-values it pinned, and no value the target reports about itself.
+:ref:`A12 <tm-a12>` lists the operator TCB. The verifier is a separate
+party. It bases its verdict on the TPM's signatures and the values it
+pinned.
 
 Outside both are the OCI registries, the network, the collectors, their
 TLS certificates, and whatever remote access an administrator uses. A

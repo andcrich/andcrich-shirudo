@@ -13,5 +13,6 @@ decommission a target.
    :titlesonly:
 
    keys
+   hsm-signing
    upgrade
    backup-recovery

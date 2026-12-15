@@ -20,19 +20,23 @@
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <openssl/bio.h>
 #include <openssl/cms.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>
 #include <openssl/pem.h>
+#include <openssl/store.h>
 #include <openssl/x509.h>
 
 #include <shirudo/overflow.h>
+#include <shirudo/string.h>
 
 #include "log.h"
 #include "malloc.h"
@@ -106,12 +110,56 @@ err:
 	return ret;
 }
 
-static EVP_PKEY *read_private_key(const char *pkey_path)
+static EVP_PKEY *read_provider_key(const char *uri, OSSL_LIB_CTX *libctx)
+{
+	OSSL_STORE_CTX *store = OSSL_STORE_open_ex(uri, libctx, NULL, NULL, NULL,
+						   NULL, NULL, NULL);
+	EVP_PKEY *key = NULL;
+	bool complete = false;
+
+	if (!store)
+		goto out;
+	if (!OSSL_STORE_expect(store, OSSL_STORE_INFO_PKEY))
+		goto out;
+	while (!OSSL_STORE_eof(store)) {
+		OSSL_STORE_INFO *info = OSSL_STORE_load(store);
+
+		if (!info)
+			break;
+		if (OSSL_STORE_INFO_get_type(info) == OSSL_STORE_INFO_PKEY) {
+			if (key) {
+				OSSL_STORE_INFO_free(info);
+				goto out;
+			}
+			key = OSSL_STORE_INFO_get1_PKEY(info);
+		}
+		OSSL_STORE_INFO_free(info);
+	}
+	complete = key && OSSL_STORE_eof(store) && !OSSL_STORE_error(store);
+out:
+	OSSL_STORE_close(store);
+	if (!complete) {
+		EVP_PKEY_free(key);
+		key = NULL;
+		pr_err("could not load a unique PKCS #11 private key through OpenSSL");
+		ERR_clear_error();
+	}
+	return key;
+}
+
+static EVP_PKEY *read_private_key(const char *pkey_path, OSSL_LIB_CTX *libctx)
 {
 	EVP_PKEY *private_key = NULL;
 	BIO *b;
 	int fd;
 
+	if (str_has_prefix(pkey_path, "pkcs11:")) {
+		if (!libctx) {
+			pr_err("set SHIRUDO_SIGN_OPENSSL_CONF to load a PKCS #11 provider");
+			return NULL;
+		}
+		return read_provider_key(pkey_path, libctx);
+	}
 	fd = open_signing_key("sign", pkey_path);
 	if (fd < 0)
 		return NULL;
@@ -176,13 +224,14 @@ int cms_sign(struct sign_io *io,
 	     const char *pkey_path, const char *cert_path)
 {
 	unsigned int signer_flags = CMS_NOCERTS | CMS_BINARY | CMS_NOSMIMECAP |
-				    CMS_NO_SIGNING_TIME | CMS_USE_KEYID |
-				    CMS_NOATTR;
+				    CMS_NO_SIGNING_TIME | CMS_USE_KEYID;
 	unsigned int hash_len = SHA256_LEN;
-	const EVP_MD *cms_digest = EVP_sha256();
+	const EVP_MD *cms_digest = EVP_sha512();
+	const char *provider_conf = secure_getenv("SHIRUDO_SIGN_OPENSSL_CONF");
 	BIO *bd_in = NULL, *bd_out = NULL;
 	EVP_PKEY *private_key = NULL;
 	CMS_ContentInfo *cms = NULL;
+	OSSL_LIB_CTX *libctx = NULL;
 	long actual_sig_len = 0;
 	void *content = NULL;
 	X509 *x509 = NULL;
@@ -214,14 +263,24 @@ int cms_sign(struct sign_io *io,
 		goto cleanup;
 	}
 
-	private_key = read_private_key(pkey_path);
+	/* Keep host OpenSSL configuration out of the default library context. */
+	if (provider_conf && *provider_conf && str_has_prefix(pkey_path, "pkcs11:")) {
+		libctx = OSSL_LIB_CTX_new();
+		if (!libctx || !OSSL_LIB_CTX_load_config(libctx, provider_conf)) {
+			pr_err("could not load signing provider configuration %s", provider_conf);
+			err = -EINVAL;
+			goto cleanup;
+		}
+	}
+	private_key = read_private_key(pkey_path, libctx);
 	if (!private_key) {
 		err = -EINVAL;
 		goto cleanup;
 	}
 	if (!pkey_is_mldsa87(private_key)) {
 		pr_err("%s: %s key; shirudo signs with ML-DSA-87 only "
-		       "(re-key with shirudo genkey)", pkey_path,
+		       "(re-key with shirudo genkey)",
+		       str_has_prefix(pkey_path, "pkcs11:") ? "PKCS #11 key" : pkey_path,
 		       EVP_PKEY_get0_type_name(private_key) ?: "unknown");
 		err = -EINVAL;
 		goto cleanup;
@@ -233,33 +292,25 @@ int cms_sign(struct sign_io *io,
 		goto cleanup;
 	}
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L && OPENSSL_VERSION_NUMBER < 0x40000000L
-	/*
-	 * OpenSSL 3.x cannot combine ML-DSA with CMS_NOATTR, so fall back
-	 * to signedAttrs, where the kernel accepts only SHA-512 for ML-DSA
-	 * (crypto/asymmetric_keys/public_key.c). Same workaround as
-	 * bpftool and module signing; OpenSSL 4 signs the content directly.
-	 */
-	if (pkey_is_mldsa87(private_key)) {
-		signer_flags &= ~CMS_NOATTR;
-		cms_digest = EVP_sha512();
+#if OPENSSL_VERSION_NUMBER >= 0x40000000L
+	/* Direct CMS signing needs the provider's streaming signature API. */
+	if (!libctx) {
+		signer_flags |= CMS_NOATTR;
+		cms_digest = EVP_sha256();
 	}
 #endif
 
-	cms = CMS_sign(NULL, NULL, NULL, NULL,
-		       CMS_NOCERTS | CMS_PARTIAL | CMS_BINARY | CMS_DETACHED |
-		       CMS_STREAM);
+	cms = CMS_sign_ex(NULL, NULL, NULL, NULL, CMS_NOCERTS | CMS_PARTIAL |
+			  CMS_BINARY | CMS_DETACHED | CMS_STREAM, libctx, NULL);
 	if (!cms) {
 		err = -EINVAL;
 		goto cleanup;
 	}
 
-	if (!CMS_add1_signer(cms, x509, private_key, cms_digest,
-			     signer_flags)) {
+	if (!CMS_add1_signer(cms, x509, private_key, cms_digest, signer_flags)) {
 		err = -EINVAL;
 		goto cleanup;
 	}
-
 	if (CMS_final(cms, bd_in, NULL, CMS_NOCERTS | CMS_BINARY) != 1) {
 		err = -EIO;
 		goto cleanup;
@@ -304,6 +355,7 @@ cleanup:
 	CMS_ContentInfo_free(cms);
 	X509_free(x509);
 	EVP_PKEY_free(private_key);
+	OSSL_LIB_CTX_free(libctx);
 	BIO_free(bd_in);
 	xfree(content, content_sz);
 	DISPLAY_OSSL_ERR(err < 0);

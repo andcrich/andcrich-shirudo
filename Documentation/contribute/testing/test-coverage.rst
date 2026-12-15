@@ -221,6 +221,10 @@ signed config image.
    * - ``t2005-keys-signer``
      - Signer identification for a revocation purge, prediction of a
        revoke event
+   * - ``t2006-pkcs11-sign``
+     - Opt-in PKCS #11 signing, key selection and certificate matching.
+       Requires the OpenSSL PKCS #11 provider and an ML-DSA SoftHSM module
+       set in ``SHIRUDO_TEST_SOFTHSM_MODULE``.
    * - ``t2101-keys``
      - Two enrolled certificates, both keyrings as ``keys`` lists them
        in text and JSON, a upatch signed by the second loads

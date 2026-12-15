@@ -240,6 +240,11 @@ logging, including during bootstrap.
      - OpenSSL
      - Not read. shirudo initializes OpenSSL without its configuration
        file.
+   * - ``SHIRUDO_SIGN_OPENSSL_CONF``
+     - Operator signing in ``shirudo-build``
+     - Path to a trusted OpenSSL configuration for signing with a
+       PKCS #11 private-key URI. See
+       :doc:`../operate/maintain/hsm-signing`.
 
 Generator and installer scripts
 -------------------------------
