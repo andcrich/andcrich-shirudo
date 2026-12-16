@@ -5,15 +5,11 @@
  * What tree_parse() of util/bpm_tree.c keeps of a publication from a
  * registry, as its parser hands it over: a kconfig or label key only once,
  * with a value and below its limit, and an operation only whole, with a
- * positive seq, no empty selector list and room in the publication. And
- * the publications tree_publication_check() then accepts: a parent that is
- * none or a "sha256:" digest, up to two trees it accepts nodes from, each
- * a tree ID, another tree's and named once, or a count out of range, a
- * base at 0 without the segment keys, past 0 with an operation, a
- * "sha256:" digest and a root of 64 hex digits each, a snapshot named
- * only past 0, by a "sha256:" digest and with TREE_MAX_LIVE_OPS operations
- * at most, and operations that run from the base to the head. A tree ID is one byte here, and
- * bpm_package_name_ok() a stub: bpm-names proves which names it takes.
+ * positive seq, no empty selector list and room in the publication.
+ * tree_publication_check() uses modeled decoder results for the parent,
+ * segment and snapshot digests and the history root. The hex and
+ * hex-digest proofs check decoding. A tree ID is one byte here.
+ * bpm_package_name_ok() is a stub. bpm-names checks the name grammar.
  */
 
 /* util/malloc.c and util/string.c behind a file that includes their headers. */
@@ -21,12 +17,13 @@
 #define STRING_INTERNAL
 
 #include "proof.h"
-#include "../../../util/hex.c"
 #include "../../../util/bpm_tree.c"
 #include "../../../util/malloc.c"
 #include "../../../util/string.c"
 
 #define TEXT_MAX	3
+#define MODEL_TAGGED_DIGEST	'd'
+#define MODEL_HEX_ROOT		'r'
 
 static void map_pair(void)
 {
@@ -120,19 +117,28 @@ static void take_operation(void)
 			 "the next operation read into a cleared one");
 }
 
-static bool hex_digits(const char *s)
+/*
+ * The reader distinguishes an absent field from a rejected one and
+ * uses the decoder's return code. Any bytes can come back on success.
+ * Use distinct markers so the proof checks which decoder it calls.
+ */
+static int model_decode(const char *text, char valid, __u8 out[32])
 {
-	for (int i = 0; i < 64; i++)
-		if (!((s[i] >= '0' && s[i] <= '9') ||
-		      (s[i] >= 'a' && s[i] <= 'f') ||
-		      (s[i] >= 'A' && s[i] <= 'F')))
-			return false;
-	return !s[64];
+	if (text[0] != valid)
+		return -EINVAL;
+	memcpy(out, any_bytes(32), 32);
+	return 0;
 }
 
-static bool sha256_named(const char *s)
+int hex_decode(const char *hex, __u8 *out, size_t n)
 {
-	return str_skip_prefix(&s, "sha256:") && hex_digits(s);
+	__CPROVER_assert(n == 32, "the tree reader decodes a SHA-256 root");
+	return model_decode(hex, MODEL_HEX_ROOT, out);
+}
+
+int sha256_digest_decode(const char *digest, __u8 out[32])
+{
+	return model_decode(digest, MODEL_TAGGED_DIGEST, out);
 }
 
 bool bpm_package_name_ok(const char *s)
@@ -188,15 +194,16 @@ static void check(void)
 		'\0';
 	ret = tree_publication_check(&pub);
 	snapshot = pub.snapshot_manifest_digest[0] ?
-		   base && sha256_named(pub.snapshot_manifest_digest) &&
+		   base &&
+		   pub.snapshot_manifest_digest[0] == MODEL_TAGGED_DIGEST &&
 		   pub.snapshot_operations >= 0 &&
 		   pub.snapshot_operations <= TREE_MAX_LIVE_OPS :
 		   !pub.snapshot_operations;
 	parent = !pub.parent_manifest_digest[0] ||
-		 sha256_named(pub.parent_manifest_digest);
+		 pub.parent_manifest_digest[0] == MODEL_TAGGED_DIGEST;
 	keys = pub.segment_manifest_digest[0] || pub.history_root[0];
-	named = sha256_named(pub.segment_manifest_digest) &&
-		hex_digits(pub.history_root);
+	named = pub.segment_manifest_digest[0] == MODEL_TAGGED_DIGEST &&
+		pub.history_root[0] == MODEL_HEX_ROOT;
 	runs = LEN ? first == base + 1 && head == first : head == base;
 	__CPROVER_assert(ret == 0 || ret == -EINVAL, "0 or -EINVAL");
 	__CPROVER_assert(!ret == (parent && runs && accepts_distinct(&pub) &&
@@ -204,8 +211,9 @@ static void check(void)
 			 "a parent that is none or a digest, accepted trees "
 			 "that are tree IDs of other trees, each once, the "
 			 "first segment without the segment keys, a later one "
-			 "with an operation and both keys well formed, a "
-			 "snapshot only past the first and well formed, and "
+			 "with an operation and both keys accepted, a snapshot "
+			 "only past the first with an accepted digest and a "
+			 "valid operation count, and "
 			 "operations from the base to the head");
 }
 

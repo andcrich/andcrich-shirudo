@@ -38,6 +38,9 @@ Other CBMC harnesses check agreement between components:
   builder to the archive reader. ``bpm-index-writer``,
   ``bpm-index-append`` and ``bpm-tree-manifest`` connect the publisher to
   the target's index and manifest readers.
+- ``bpm-tree-reader`` checks how publication validation uses the
+  acceptance or refusal of a digest decoder. ``hex`` and ``hex-digest``
+  check the decoding rules separately.
 - ``config-evidence-collect`` checks which journal events are exported.
   ``config-evidence-roundtrip`` checks that the exported fields read back
   through a modeled JSON interface, and ``config-evidence-verify`` checks
@@ -585,18 +588,21 @@ Package tree
        ``tree_publication_check()``
      - Every pair and operation, into an empty or a full publication;
        every base and head with 0 or 1 operation at any seq, a
-       parent, segment keys and a snapshot of every content the parser
-       leaves, and up to two accepted trees of one byte each, or a count
+       parent, segment keys and snapshot digest modeled as absent,
+       rejected, or accepted by their decoder, any snapshot operation
+       count, and up to two accepted trees of one byte each or a count
        out of range
-     - A key taken once, with a value, below its limit; an operation
-       taken exactly when whole and with room; a publication accepted
-       exactly with a parent that is none or a ``sha256:`` digest,
-       accepted trees that are tree IDs of other trees, each once, a
-       base of 0 without the segment keys or a later one with an
-       operation, a ``sha256:`` digest and a root of 64 hex digits, a
-       snapshot named only past base 0, by a ``sha256:`` digest and
-       with ``TREE_MAX_LIVE_OPS`` operations at most, and operations
-       that run from the base to the head
+     - A key taken once, with a value, below its limit. An operation
+       taken exactly when whole and with room. A publication is accepted
+       exactly when the parent is absent or its modeled decoder accepts
+       it, the accepted tree IDs name distinct other trees and their
+       count is in range, and operations run from the base to the head.
+       A base of 0 requires absent segment keys. A later base requires
+       an operation and acceptance by the modeled segment digest and
+       history root decoders. An absent snapshot has a zero operation
+       count. A present snapshot requires a later base, acceptance by
+       the modeled digest decoder, and an operation count from 0 to
+       ``TREE_MAX_LIVE_OPS``.
    * - ``bpm-tree-merge``
      - ``tree_merge_check()``, ``tree_merge_take_operation()``
      - Up to two sources, or a count out of range, with tree IDs of one

@@ -1367,8 +1367,8 @@ environment of the bpm units selects parts of the transport (U3).
    ``bpm-tree-sync-pending``, ``bpm-tree-recovery-model``,
    ``bpm-tree-leave-model``, ``bpm-tree-leave-point``,
    ``bpm-tree-state-pending``, ``bpm-tree-state-replay``,
-   ``bpm-tree-reader``, ``tree-service-replies``, ``json-string``,
-   ``json-limits``
+   ``bpm-tree-reader``, ``hex-digest``, ``tree-service-replies``,
+   ``json-string``, ``json-limits``
 :Residual: R8, R9, R28, R29, R30, U3, U15
 
 T8 Quantum and cryptanalytic attacks on the trust anchor
