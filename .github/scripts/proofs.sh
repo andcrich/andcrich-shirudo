@@ -77,17 +77,17 @@ install_cbmc() {
 }
 
 # CBMC preprocesses a harness with the host's gcc, which takes the
-# headers of the C library, OpenSSL, libcurl, tpm2-tss and zlib from the
-# system.
-# The runner image lacks libcurl's; the others are named too, so that the
-# job does not rely on what the image happens to ship.
+# headers of the C library, OpenSSL, libcurl, libelf, tpm2-tss and zlib
+# from the system.
+# The runner image lacks libcurl's and libelf's; the others are named too,
+# so that the job does not rely on what the image happens to ship.
 install_headers() {
 	sudo=
 	[ "$(id -u)" -eq 0 ] || sudo=sudo
 	$sudo apt-get update
 	$sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \
 		--no-install-recommends libc6-dev libcurl4-openssl-dev \
-		libssl-dev libtss2-dev linux-libc-dev zlib1g-dev
+		libelf-dev libssl-dev libtss2-dev linux-libc-dev zlib1g-dev
 }
 
 install_lean() {
