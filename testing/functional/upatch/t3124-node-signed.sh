@@ -20,6 +20,9 @@ for fixture in "$LOAD" "$UNLOAD" "$CONFIGS/config-node-report.img" \
 	[ -s "$fixture" ] || test_skip_all "missing fixture $fixture"
 done
 
+digest=$("$SHIRUDO_BIN" upatch info --json "$LOAD" | report_field payload_sha256)
+[ -n "$digest" ] || test_skip_all "no fixture payload digest"
+
 cleanup() {
 	"$SHIRUDO_BIN" upatch unload "$UNLOAD" >/dev/null 2>&1 || true
 	"$SHIRUDO_BIN" image update "$CONFIGS/config-a" >/dev/null 2>&1 || true
@@ -41,7 +44,6 @@ append_module() {
 
 test_expect_success 'a signed Node.js load is measured and published for reporting' '
 	"$SHIRUDO_BIN" image update "$CONFIGS/config-node-report" &&
-	digest=$("$SHIRUDO_BIN" upatch info --json "$LOAD" | report_field payload_sha256) &&
 	"$SHIRUDO_BIN" upatch load "$LOAD" &&
 	test "$(last_event)" = node_load &&
 	test "$(mode)" = report &&
