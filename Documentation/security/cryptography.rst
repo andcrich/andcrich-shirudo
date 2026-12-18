@@ -148,6 +148,7 @@ Digests
      - SHA-256
      - A domain tag (``shirudo-init``, ``shirudo-upatch``,
        ``shirudo-unload``, ``shirudo-java``, ``shirudo-java-unload``,
+       ``shirudo-node``, ``shirudo-node-unload``,
        ``shirudo-key-revoke``, ``shirudo-tree``, ``shirudo-tree-leave``)
        followed by the event's fields
    * - Register value

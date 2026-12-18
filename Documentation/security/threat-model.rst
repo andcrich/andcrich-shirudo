@@ -1982,7 +1982,7 @@ that it happened. The entries below explain them.
        with the verdict ``degraded``, which the keepalive carries. None in
        the evidence.
    * - R24
-     - :ref:`A Java agent reaches only the JVMs its options reach <tm-r24>`
+     - :ref:`Userspace upatches depend on the workload launch environment <tm-r24>`
      - The ``java-watch`` upatch lists the running JVMs with the agent jars
        each opened; without it, ``jcmd <pid> VM.command_line``.
    * - R25
@@ -2547,7 +2547,7 @@ R23 Policy labels follow the inode
 
 .. _tm-r24:
 
-R24 A Java agent reaches only the JVMs its options reach
+R24 Userspace upatches depend on the workload launch environment
    The options that name the agents are
    ``/run/environment.d/shirudo.conf``, which is not sealed, and which
    systemd's user managers read. Root can change or remove it, set
@@ -2565,7 +2565,14 @@ R24 A Java agent reaches only the JVMs its options reach
    ``libjvm.so``, so a renamed copy runs unlisted, and lists a JVM that
    started before it loaded without its agents, which that JVM opened
    before it could see them. Without it, a JVM's ``-javaagent``
-   arguments, ``jcmd <pid> VM.command_line``.
+   arguments are visible through ``jcmd <pid> VM.command_line``.
+
+   A Node.js upatch runs in a process that preloads the startup script
+   and can read the sealed startup directory. The workload launcher
+   chooses the preload. A process can clear the option or undo hooks
+   after startup. Attestation covers installation of the signed module.
+   Workload logs report activation and each module reports matching
+   operations. See :doc:`/upatches/write/node-agents`.
 
 .. _tm-r25:
 

@@ -28,7 +28,15 @@
 #define ENROLL_PROVIDER_MAX	8
 #define TENANT_TOKEN_FILE_MAX	4096
 
+enum node_patch_mode {
+	NODE_PATCH_REPORT,
+	NODE_PATCH_ENFORCE,
+};
+
 struct config {
+	bool		node_valid;
+	bool		node_startup;
+	enum node_patch_mode node_mode;
 	__u64		eventlog_max_bytes;	/* 0 = unlimited */
 	/*
 	 * Owner-hierarchy auth used to define the NV index on TPMs whose

@@ -7,6 +7,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include <shirudo/types.h>
+
 /*
  * The set of upatches the eventlog records as loaded, each with the
  * payload of its load: an init record's set, with every later load
@@ -46,7 +48,7 @@ void measured_upatch_of(struct measured_upatch *e, const struct upatch *u);
 
 /*
  * The payload type an init record's member names in its "type": BPF
- * where it names none, Java for "java"; -EINVAL for any other.
+ * where it names none, Java for "java", Node.js for "node".
  */
 int measured_member_type(const char *text, __u32 *type);
 
@@ -78,12 +80,12 @@ int measured_unmeasured_archives(const struct measured_set *s,
 				 void *ctx);
 
 /*
- * cb for each member with its payload digest in hex, in the set's order;
+ * cb for each member with its payload digest in hex and type, in set order;
  * a non-zero return of cb ends the walk with that value.
  */
 int measured_each(const struct measured_set *s,
 		  int (*cb)(const char *name, const char *payload_hex,
-			    void *ctx),
+			    __u32 type, void *ctx),
 		  void *ctx);
 
 #endif /* SHIRUDO_MEASURED_H */

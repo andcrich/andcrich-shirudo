@@ -64,6 +64,11 @@ both in signed sections (see :doc:`build`). ``unload``:
    removed after the event was measured, the report says
    ``detach_failed``. Repeat the unload.
 
+A Node.js unload directive verifies the archived payload type and
+digest, measures ``node_unload`` and removes the module from the startup
+view. Existing Node.js processes keep the hooks they installed.
+See :doc:`/upatches/write/node-agents`.
+
 The directive of a Java upatch (see :doc:`/upatches/write/java-agents`)
 has no loader. ``unload`` checks its signature over the signed data
 against the certificates of the ``.bpf`` keyring (``java_verify``

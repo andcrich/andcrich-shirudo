@@ -81,6 +81,8 @@ bool eventlog_upatch_record_parse(const char *record, __u32 *type,
 		{ "upatch_unload",	UPATCH_TYPE_SIGNED_BPF,	false },
 		{ "java_load",		UPATCH_TYPE_JAVA,	true },
 		{ "java_unload",	UPATCH_TYPE_JAVA,	false },
+		{ "node_load",		UPATCH_TYPE_NODE,	true },
+		{ "node_unload",	UPATCH_TYPE_NODE,	false },
 	};
 	size_t i;
 
@@ -101,21 +103,23 @@ const char *chain_upatch_tag(__u32 type, bool load)
 		return load ? "shirudo-upatch" : "shirudo-unload";
 	case UPATCH_TYPE_JAVA:
 		return load ? "shirudo-java" : "shirudo-java-unload";
+	case UPATCH_TYPE_NODE:
+		return load ? "shirudo-node" : "shirudo-node-unload";
 	default:
 		return NULL;
 	}
 }
 
-/* 0 to 3 for the four upatch tags, 0x80 for any other. */
+/* 0 to 5 for the six upatch tags, 0x80 for any other. */
 static __u8 tag_index(const char *tag)
 {
-	static const char tags[4][20] = {
+	static const char tags[6][20] = {
 		"shirudo-upatch", "shirudo-unload", "shirudo-java",
-		"shirudo-java-unload",
+		"shirudo-java-unload", "shirudo-node", "shirudo-node-unload",
 	};
 	__u8 i;
 
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < ARRAY_SIZE(tags); i++) {
 		if (!strcmp(tags[i], tag))
 			return i;
 	}
@@ -156,7 +160,9 @@ int chain_key_event(const char *tag, const __u8 cert[32], __u8 event[32])
 	return 0;
 }
 
-enum kind { K_INIT, K_LOAD, K_JAVA_UNLOAD, K_TREE, K_LEAVE, K_OTHER };
+enum kind {
+	K_INIT, K_LOAD, K_JAVA_UNLOAD, K_NODE_UNLOAD, K_TREE, K_LEAVE, K_OTHER,
+};
 
 /* step's state, each digest its byte. */
 struct model {
@@ -179,14 +185,15 @@ static void fill(char *s, size_t len, char c)
 static void any_record(struct parse *p, enum kind k, bool word, char digest,
 		       char field, bool fields_ok, bool name_ok, __s64 reset)
 {
-	static const char types[7][16] = {
-		"init", "upatch_load", "java_unload", "tree_op", "tree_leave",
+	static const char types[][16] = {
+		"init", "upatch_load", "java_unload", "node_unload",
+		"tree_op", "tree_leave",
 		"zz", "Init",
 	};
 	size_t i;
 
 	for (i = 0; i < sizeof(p->type); i++)
-		p->type[i] = types[word ? k : 6][i];
+		p->type[i] = types[word ? k : K_OTHER + 1][i];
 	if (digest)
 		fill(p->digest_hex, 64, digest);
 	if (k == K_INIT) {
@@ -199,7 +206,7 @@ static void any_record(struct parse *p, enum kind k, bool word, char digest,
 		fill(p->anchor_digest_hex, 64, 'a');
 		fill(p->chain_hex, 64, 'a');
 		fill(p->writer_public_hex, 2, 'a');
-	} else if (k == K_LOAD || k == K_JAVA_UNLOAD) {
+	} else if (k == K_LOAD || k == K_JAVA_UNLOAD || k == K_NODE_UNLOAD) {
 		if (name_ok)
 			strscpy_literal(p->upatch_name, "n");
 		else
@@ -245,13 +252,15 @@ static bool model_step(struct model *m, enum kind k, bool word, char digest,
 		m->n = 1;
 		return true;
 	}
-	if ((k == K_LOAD || k == K_JAVA_UNLOAD) && !name_ok)
+	if ((k == K_LOAD || k == K_JAVA_UNLOAD || k == K_NODE_UNLOAD) && !name_ok)
 		return false;
 	/* A leave whose tree ID the report may not print derives nothing. */
 	if (k == K_LOAD || k == K_TREE || (k == K_LEAVE && name_ok))
 		event = (__u8)field;
 	else if (k == K_JAVA_UNLOAD)
 		event = (__u8)(field ^ 3);
+	else if (k == K_NODE_UNLOAD)
+		event = (__u8)(field ^ 5);
 	m->d[m->n] = (__u8)digest;
 	m->derived[m->n] = k != K_OTHER && event == (__u8)digest;
 	m->n++;

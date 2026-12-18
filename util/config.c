@@ -185,6 +185,7 @@ static void config_defaults(struct config *cfg)
 {
 	*cfg = (struct config){};
 	cfg->map_export_valid = true;
+	cfg->node_valid = true;
 	cfg->tls_classical_hosts_valid = true;
 	cfg->enroll_valid = true;
 	cfg->tenant_valid = true;
@@ -272,6 +273,18 @@ static int config_parse(struct config *cfg, FILE *f,
 					"bad value '%s' (ignored)", val);
 			else
 				cfg->eventlog_max_bytes = v;
+		} else if (!strcmp(key, "node.startup")) {
+			if (!parse_bool(val, &cfg->node_startup))
+				setting_bad(&cfg->node_valid, key, val,
+					    "expected true or false");
+		} else if (!strcmp(key, "node.mode")) {
+			if (!strcmp(val, "report"))
+				cfg->node_mode = NODE_PATCH_REPORT;
+			else if (!strcmp(val, "enforce"))
+				cfg->node_mode = NODE_PATCH_ENFORCE;
+			else
+				setting_bad(&cfg->node_valid, key, val,
+					    "expected report or enforce");
 		} else if (strcmp(key, "tpm.owner_auth") == 0) {
 			set_owner_auth(cfg, val);
 		} else if (strcmp(key, "tpm.tcti") == 0) {

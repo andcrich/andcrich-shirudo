@@ -36,6 +36,9 @@
  * manager's environment.d hands each JVM it starts live as long as the
  * jars they name, so that options never outlive the jars across a boot.
  */
+#define NODE_DIR		"/run/shirudo-node"
+#define NODE_STARTUP_PATH	NODE_DIR "/startup.cjs"
+#define NODE_MANIFEST_PATH	NODE_DIR "/modules.json"
 #define JAVA_DIR		"/run/shirudo-java"
 #define JAVA_ENV_DIR		"/run/environment.d"
 #define JAVA_ENV_PATH		JAVA_ENV_DIR "/shirudo.conf"

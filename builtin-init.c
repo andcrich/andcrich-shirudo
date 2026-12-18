@@ -43,6 +43,7 @@
 #include "util/initrd.h"
 #include "util/io.h"
 #include "util/java_agent.h"
+#include "util/node_agent.h"
 #include "util/image_config.h"
 #include "util/image_guards.h"
 #include "util/image_runtime.h"
@@ -1205,6 +1206,13 @@ static int boot_restore_locked(bool recorded, int root_fd,
 				names[i]->d_name);
 			goto next;
 		}
+		if (set[cnt].type == UPATCH_TYPE_NODE) {
+			if (upatch_restore(path, root_fd, NULL))
+				ret = -EINVAL;
+			else
+				cnt++;
+			goto next;
+		}
 		if (set[cnt].type == UPATCH_TYPE_JAVA) {
 			ret = java_restore(set[cnt].name, path, recorded,
 					   root_fd);
@@ -1381,6 +1389,8 @@ static int append_init_event(const struct measured_upatch *set,
 			       set[i].payload_hex);
 		if (set[i].type == UPATCH_TYPE_JAVA)
 			json_kv_string(&e, "type", "java");
+		else if (set[i].type == UPATCH_TYPE_NODE)
+			json_kv_string(&e, "type", "node");
 		json_obj_close(&e);
 	}
 	json_arr_close(&e);
@@ -1681,6 +1691,10 @@ static int run_init(void)
 	if (ret)
 		return init_phase_error(ret, "Java agent directory setup");
 
+	ret = node_agent_dir_prepare();
+	if (ret)
+		return init_phase_error(ret, "Node.js startup directory setup");
+
 	ret = init_keyring();
 	if (ret)
 		return init_phase_error(ret, "BPF keyring initialization");
@@ -1752,6 +1766,17 @@ static int run_init(void)
 	ret = image_boot_complete();
 	if (ret)
 		return init_phase_error(ret, "completing authenticated boot");
+
+	if (!initrd_mode) {
+		int lock = eventlog_lock();
+
+		if (lock < 0)
+			return init_phase_error(lock, "locking the Node.js startup update");
+		ret = node_agents_reconcile_boot();
+		eventlog_unlock(lock);
+		if (ret)
+			return init_phase_error(ret, "publishing Node.js upatches for startup");
+	}
 
 	pr_info("init: complete (LSM active, writable state sealed)");
 	return 0;

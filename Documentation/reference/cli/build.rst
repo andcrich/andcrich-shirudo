@@ -152,7 +152,7 @@ Building a Node.js upatch
 Sign a self-contained CommonJS module from a ``.cjs`` file. The helper
 refuses an empty file or one containing a NUL byte. The module and its
 signature must fit the 16 MiB artifact limit. The signed data carries
-the name, payload type and module. Target activation is unavailable.
+the name, payload type and module. See :doc:`/upatches/write/node-agents`.
 
 Signing an unload directive
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

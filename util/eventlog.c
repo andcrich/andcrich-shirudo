@@ -30,6 +30,7 @@
 #include "json.h"
 #include "log.h"
 #include "malloc.h"
+#include "measured.h"
 #include "paths.h"
 #include "seal.h"
 
@@ -633,6 +634,8 @@ static const struct {
 	{ "upatch_unload",	"unload",	UPATCH_TYPE_SIGNED_BPF,	false },
 	{ "java_load",		"java-load",	UPATCH_TYPE_JAVA,	true },
 	{ "java_unload",	"java-unload",	UPATCH_TYPE_JAVA,	false },
+	{ "node_load",		"node-load",	UPATCH_TYPE_NODE,	true },
+	{ "node_unload",	"node-unload",	UPATCH_TYPE_NODE,	false },
 };
 
 bool eventlog_upatch_kind_parse(const char *kind, size_t len, __u32 *type,
@@ -681,10 +684,11 @@ bool eventlog_upatch_record_parse(const char *record, __u32 *type,
 
 struct upatches_ctx {
 	int	(*cb)(enum eventlog_upatch_event event, const char *name,
-		      const char *payload_hex, void *ctx);
+		      const char *payload_hex, __u32 type, void *ctx);
 	void	*ctx;
 	char	name[UPATCH_NAME_MAX + 1];
 	char	payload_hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
+	char	member_type[8];
 	int	ret;
 };
 
@@ -695,7 +699,8 @@ struct upatches_set {
 };
 
 /* Pin and archive membership use the same bytes as measurement replay. */
-static int upatches_member(struct upatches_ctx *u, enum eventlog_upatch_event event)
+static int upatches_member(struct upatches_ctx *u,
+			   enum eventlog_upatch_event event, __u32 type)
 {
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];
 
@@ -703,7 +708,7 @@ static int upatches_member(struct upatches_ctx *u, enum eventlog_upatch_event ev
 	    hex_decode(u->payload_hex, payload, sizeof(payload)))
 		return -EINVAL;
 	hex_encode(payload, sizeof(payload), u->payload_hex);
-	return u->cb(event, u->name, u->payload_hex, u->ctx);
+	return u->cb(event, u->name, u->payload_hex, type, u->ctx);
 }
 
 /* The buffers are the upatch member's too: an entry names both itself. */
@@ -712,11 +717,16 @@ static int upatches_set_entry(void *arg)
 	struct upatches_set *s = arg;
 	struct upatches_ctx *u = s->u;
 
+	__u32 type;
+
 	if (!s->entry[0].seen || !s->entry[1].seen)
 		return -EINVAL;
-	u->ret = upatches_member(u, EVENTLOG_UPATCH_LOAD);
+	u->ret = measured_member_type(u->member_type, &type);
+	if (!u->ret)
+		u->ret = upatches_member(u, EVENTLOG_UPATCH_LOAD, type);
 	u->name[0] = '\0';
 	u->payload_hex[0] = '\0';
+	u->member_type[0] = '\0';
 	return u->ret;
 }
 
@@ -729,6 +739,8 @@ static int upatches_line(const char *line, size_t len, bool is_init,
 		  NULL, 0 },
 		{ "payload_sha256", JSON_T_STRING, u->payload_hex,
 		  sizeof(u->payload_hex), 0, NULL, 0 },
+		{ "type", JSON_T_STRING, u->member_type,
+		  sizeof(u->member_type), 0, NULL, 0 },
 	};
 	struct upatches_set entries = { u, entry };
 	struct json_array set = { upatches_set_entry, &entries };
@@ -747,9 +759,10 @@ static int upatches_line(const char *line, size_t len, bool is_init,
 
 	u->name[0] = '\0';
 	u->payload_hex[0] = '\0';
+	u->member_type[0] = '\0';
 	type[0] = '\0';
 	if (is_init) {
-		ret = u->cb(EVENTLOG_UPATCH_INIT, NULL, NULL, u->ctx);
+		ret = u->cb(EVENTLOG_UPATCH_INIT, NULL, NULL, 0, u->ctx);
 		if (ret)
 			return ret;
 	}
@@ -761,12 +774,13 @@ static int upatches_line(const char *line, size_t len, bool is_init,
 		return 0;
 	if (!f[2].seen)
 		return -EINVAL;
-	return upatches_member(u, load ? EVENTLOG_UPATCH_LOAD : EVENTLOG_UPATCH_UNLOAD);
+	return upatches_member(u, load ? EVENTLOG_UPATCH_LOAD :
+					 EVENTLOG_UPATCH_UNLOAD, payload_type);
 }
 
 int eventlog_boot_upatches(int (*cb)(enum eventlog_upatch_event event,
 				     const char *name,
-				     const char *payload_hex, void *ctx),
+				     const char *payload_hex, __u32 type, void *ctx),
 			   void *ctx)
 {
 	struct upatches_ctx u = { .cb = cb, .ctx = ctx };
@@ -775,7 +789,7 @@ int eventlog_boot_upatches(int (*cb)(enum eventlog_upatch_event event,
 }
 
 int eventlog_upatches(int (*cb)(enum eventlog_upatch_event event,
-				const char *name, const char *payload_hex,
+				const char *name, const char *payload_hex, __u32 type,
 				void *ctx),
 		      void *ctx)
 {
@@ -792,7 +806,7 @@ int eventlog_read(char **out, size_t *len)
 int eventlog_upatches_record(const char *line, size_t len, bool is_init,
 			     int (*cb)(enum eventlog_upatch_event event,
 				       const char *name,
-				       const char *payload_hex, void *ctx),
+				       const char *payload_hex, __u32 type, void *ctx),
 			     void *ctx)
 {
 	struct upatches_ctx u = { .cb = cb, .ctx = ctx };

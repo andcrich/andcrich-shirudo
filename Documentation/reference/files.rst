@@ -308,6 +308,16 @@ carries ``/run`` from the initrd into the root file system.
        replace a jar whose archive is not a Java load with a placeholder
        jar whose agent changes no class, which stays until the next
        boot.
+   * - ``/run/shirudo-node/startup.cjs``
+     - ``init`` and upatch commands
+     - seal, ``0644`` in a ``0755`` directory
+     - Preload that reads the Node.js startup manifest.
+       See :doc:`/upatches/write/node-agents`.
+   * - ``/run/shirudo-node/modules.json`` and ``<payload-sha256>.cjs``
+     - ``init`` and upatch commands
+     - seal, ``0644``
+     - The startup mode, selected payloads, and their verified CommonJS
+       modules. The manifest is replaced atomically.
    * - ``/run/environment.d/shirudo.conf``
      - ``upatch load``, ``upatch unload``, ``init``
      - none, ``0644``

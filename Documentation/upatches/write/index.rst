@@ -19,4 +19,5 @@ covers how a Java agent ships as a upatch.
    decoders
    pitfalls
    java-agents
+   node-agents
    memory-consistency/index

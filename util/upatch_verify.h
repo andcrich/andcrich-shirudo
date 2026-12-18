@@ -36,6 +36,8 @@ int upatch_payload_digest(const struct upatch *u,
  * when the check could not run.
  */
 int upatch_agent_verify(const struct upatch *u);
+int node_archive_payload(const char *name,
+			 __u8 payload[UPATCH_PAYLOAD_HASH_LEN]);
 int java_upatch_verify(const struct upatch *u) __must_check;
 
 /*

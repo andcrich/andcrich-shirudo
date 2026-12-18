@@ -38,16 +38,16 @@ void harness(void)
 
 		__CPROVER_assume(kind < 3 && n < NAMES && q < PAYLOADS);
 		if (kind == 0) {
-			ret = measured_event(EVENTLOG_UPATCH_INIT, NULL, NULL, &s);
+			ret = measured_event(EVENTLOG_UPATCH_INIT, NULL, NULL, 0, &s);
 			for (k = 0; k < NAMES; k++)
 				model[k] = -1;
 		} else if (kind == 1) {
 			ret = measured_event(EVENTLOG_UPATCH_LOAD, names[n],
-					     payloads[q], &s);
+					     payloads[q], UPATCH_TYPE_NODE, &s);
 			model[n] = (int)q;
 		} else {
 			ret = measured_event(EVENTLOG_UPATCH_UNLOAD, names[n],
-					     payloads[q], &s);
+					     payloads[q], UPATCH_TYPE_NODE, &s);
 			model[n] = -1;
 		}
 		__CPROVER_assert(ret == 0, "every record folds");

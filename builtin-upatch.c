@@ -49,6 +49,7 @@
 #include "util/help.h"
 #include "util/io.h"
 #include "util/java_agent.h"
+#include "util/node_agent.h"
 #include "util/json.h"
 #include "util/kernel_abi.h"
 #include "util/identity.h"
@@ -697,7 +698,13 @@ static int list_archived(const char *file, struct list_row *row)
 	hex_encode(u.hdr.payload_sha256, 32, row->payload);
 	row->type = upatch_is_unload(&u) ? "unload" : "load";
 	row->kind = upatch_type_str(&u);
-	list_row_loaded(row, u.hdr.type == UPATCH_TYPE_JAVA);
+	if (u.hdr.type == UPATCH_TYPE_NODE) {
+		__u8 payload[UPATCH_PAYLOAD_HASH_LEN];
+
+		row->loaded = !node_archive_payload(row->name, payload);
+	} else {
+		list_row_loaded(row, u.hdr.type == UPATCH_TYPE_JAVA);
+	}
 	upatch_close(&u);
 	return 0;
 }
@@ -3183,6 +3190,22 @@ static int java_apply(const struct upatch *u, const char *label,
 	return 0;
 }
 
+static int node_verify(const struct upatch *u, const char *label,
+		       struct op_report *rep)
+{
+	int ret = upatch_agent_verify(u);
+
+	if (!ret)
+		return 0;
+	pr_err("upatch: %s: Node.js signature or payload verification failed: %s",
+	       label, strerror(-ret));
+	rep_fail(rep, "node_verify", ret == -EKEYREJECTED ?
+		 "signature_rejected" : ret == -EBADMSG ?
+		 "parser_rejected" : "unknown", -ret,
+		 "Node.js upatch verification failed");
+	return 1;
+}
+
 /* Shared by `upatch load` and boot restore: one signature-verified path. */
 /*
  * Load and run the signed loader of u, which the caller read once and
@@ -3212,12 +3235,8 @@ static int upatch_apply(struct upatch *u, const char *label, bool verify_only,
 
 	if (u->hdr.type == UPATCH_TYPE_JAVA)
 		return java_apply(u, label, verify_only, rep);
-	if (u->hdr.type == UPATCH_TYPE_NODE) {
-		pr_err("upatch: %s: Node.js activation is unavailable", label);
-		rep_fail(rep, "pre_flight", "unknown", EOPNOTSUPP,
-			 "Node.js activation is unavailable");
-		return 1;
-	}
+	if (u->hdr.type == UPATCH_TYPE_NODE)
+		return node_verify(u, label, rep);
 	sl.vlog = xmalloc(VERIFIER_LOG_MAX);
 	if (!sl.vlog) {
 		rep_fail(rep, "parse", "unknown", ENOMEM, "out of memory");
@@ -3705,6 +3724,19 @@ static int read_upatch(const char *src, int fd, __u8 **buf, size_t *len,
  * init bring back in line. It refuses nothing: a jar it keeps by mistake
  * belongs to no archive, and one it cannot account for it keeps.
  */
+static int node_startup_sync(const char *op, struct op_report *rep)
+{
+	int ret = node_agents_reconcile_boot();
+
+	if (ret) {
+		pr_err("upatch %s: cannot update the Node.js startup view: %s",
+		       op, strerror(-ret));
+		rep_fail(rep, "node_startup", "unknown", -ret,
+			 "cannot update the Node.js startup view");
+	}
+	return ret;
+}
+
 static void java_options_sync(const char *op)
 {
 	int ret = java_agents_sync();
@@ -3723,8 +3755,12 @@ static int undo_load(const char *name, __u32 type)
 	char persisted[PATH_MAX];
 	int ret;
 
-	ret = type == UPATCH_TYPE_JAVA ? java_agent_retire(name) :
-					 remove_pin_dir(name);
+	if (type == UPATCH_TYPE_JAVA)
+		ret = java_agent_retire(name);
+	else if (type == UPATCH_TYPE_NODE)
+		ret = 0;
+	else
+		ret = remove_pin_dir(name);
 	if (!ret && strsprintf(persisted, sizeof(persisted), "%s/%s.upatch",
 			       UPATCHES_DIR, name) >= 0 &&
 	    unlink(persisted) != 0 && errno != ENOENT)
@@ -3825,9 +3861,11 @@ static int undo_unmeasured(struct op_report *rep, const char *op,
 		ret = measured_unmeasured_archives(set, undo_unmeasured_archive,
 						   &failed);
 	full = load && !measured_room(set, load);
-	measured_set_free(set);
 	if (ret >= 0)
 		ret = failed;
+	if (!ret)
+		ret = node_agents_reconcile(set);
+	measured_set_free(set);
 	if (!ret && full) {
 		pr_err("upatch %s: %d upatches are loaded, the most a target holds; refused, nothing loaded or extended",
 		       op, MEASURED_MAX);
@@ -3949,7 +3987,7 @@ static int upatch_load(const struct op_args *args, int fd)
 	}
 	if (!err || err == -ESTALE) {
 		pr_err("upatch load: %s is already loaded%s; unload it with its signed directive first",
-		       name, err ? ", without the jar it archived" : "");
+		       name, err ? ", with an incomplete installation" : "");
 		rep_fail(&rep, "pin", "already_loaded", EEXIST,
 			 "upatch already loaded");
 		goto done;
@@ -3999,6 +4037,9 @@ static int upatch_load(const struct op_args *args, int fd)
 	}
 	if (u.hdr.type == UPATCH_TYPE_JAVA)
 		java_options_sync("load");
+	if (u.hdr.type == UPATCH_TYPE_NODE &&
+	    node_startup_sync("load", &rep))
+		goto done;
 	unrestored_forget("load", name);
 	rep.ok = true;
 	rep.phase = "done";
@@ -4036,38 +4077,40 @@ static int cmd_upatch_load(int argc, const char **argv)
  * directive names, then the event, then the jar and the archive go and
  * the options follow. 0 on success, 1 refused or failed.
  */
-static int java_unload_locked(const char *name,
-			      const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],
-			      const char *persisted, struct op_report *rep)
+static int agent_unload_locked(const char *name, __u32 type,
+			       const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],
+			       const char *persisted, struct op_report *rep)
 {
 	struct upatch archived;
-	__u32 type;
+	bool java = type == UPATCH_TYPE_JAVA;
+	__u32 archived_type;
 	int err;
 
 	err = upatch_archive_verify(name, payload, &archived);
 	if (err == -ESTALE && access(persisted, F_OK)) {
 		pr_info("upatch unload: %s already unloaded (no archive)", name);
-		java_options_sync("unload");
+		if (java)
+			java_options_sync("unload");
 		rep->ok = true;
 		rep->category = "already_unloaded";
 		strscpy_literal(rep->message, "already unloaded");
 		return 0;
 	}
 	if (!err) {
-		type = archived.hdr.type;
+		archived_type = archived.hdr.type;
 		upatch_close(&archived);
-		if (type != UPATCH_TYPE_JAVA)
+		if (archived_type != type)
 			err = -ESTALE;
 	}
 	if (err) {
-		pr_err("upatch unload: refused (category: payload_mismatch): %s is not the Java upatch the directive expects",
-		       persisted);
+		pr_err("upatch unload: refused (category: payload_mismatch): %s does not hold the %s payload the directive expects",
+		       persisted, java ? "Java" : "Node.js");
 		rep_fail(rep, "pin", "payload_mismatch",
 			 err == -ESTALE ? EPERM : -err,
 			 "archived payload does not match directive");
 		return 1;
 	}
-	err = upatch_chain_event_locked(UPATCH_TYPE_JAVA, false, "unload",
+	err = upatch_chain_event_locked(type, false, "unload",
 					name, payload, NULL, rep->chain_after,
 					NULL);
 	if (err) {
@@ -4075,7 +4118,9 @@ static int java_unload_locked(const char *name,
 			 err, "chain extend failed; nothing removed");
 		return 1;
 	}
-	err = java_agent_retire(name);
+	if (!java && node_startup_sync("unload", rep))
+		return 1;
+	err = java ? java_agent_retire(name) : 0;
 	if (!err && unlink(persisted) && errno != ENOENT)
 		err = -errno;
 	if (err) {
@@ -4085,7 +4130,8 @@ static int java_unload_locked(const char *name,
 			 "removal failed after the event was measured");
 		return 1;
 	}
-	java_options_sync("unload");
+	if (java)
+		java_options_sync("unload");
 	pr_info("upatch unload: %s removed", name);
 	rep->ok = true;
 	rep->phase = "done";
@@ -4121,12 +4167,6 @@ static int upatch_unload(const struct op_args *args, int fd)
 		pr_err("upatch unload: read %s: %s", file, strerror(-err));
 		rep_fail(&rep, "parse", "parser_rejected", -err,
 			 "cannot read .upatch");
-		goto done;
-	}
-	if (u.hdr.type == UPATCH_TYPE_NODE) {
-		pr_err("upatch unload: %s: Node.js activation is unavailable", file);
-		rep_fail(&rep, "pre_flight", "unknown", EOPNOTSUPP,
-			 "Node.js activation is unavailable");
 		goto done;
 	}
 	if (!upatch_is_unload(&u)) {
@@ -4189,8 +4229,8 @@ static int upatch_unload(const struct op_args *args, int fd)
 		pr_err("upatch unload: signature verification failed; refusing");
 		goto done;
 	}
-	if (u.hdr.type == UPATCH_TYPE_JAVA) {
-		ret = java_unload_locked(name, payload, persisted, &rep);
+	if (u.hdr.type == UPATCH_TYPE_JAVA || u.hdr.type == UPATCH_TYPE_NODE) {
+		ret = agent_unload_locked(name, u.hdr.type, payload, persisted, &rep);
 		goto done;
 	}
 
@@ -4242,7 +4282,7 @@ static int upatch_unload(const struct op_args *args, int fd)
 
 		err = upatch_archive_verify(name, payload, &archived);
 		if (!err) {
-			/* Only its own signed directive unloads a Java upatch. */
+			/* A BPF directive cannot unload a userspace upatch. */
 			if (archived.hdr.type != UPATCH_TYPE_SIGNED_BPF)
 				err = -ESTALE;
 			upatch_close(&archived);
@@ -4340,9 +4380,16 @@ static int purge_is_loaded(const char *name, __u32 type)
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];
 	int ret;
 
-	if (type != UPATCH_TYPE_JAVA)
+	switch (type) {
+	case UPATCH_TYPE_JAVA:
+		ret = java_agent_payload(name, payload);
+		break;
+	case UPATCH_TYPE_NODE:
+		ret = node_archive_payload(name, payload);
+		break;
+	default:
 		return upatch_pinned(name);
-	ret = java_agent_payload(name, payload);
+	}
 	if (ret == -ESTALE || ret == -ENOENT)
 		return 0;
 	return ret ? ret : 1;
@@ -4459,8 +4506,12 @@ static int purge_remove_locked(const char *op, const char *name, __u32 type,
 						payload, reason, NULL, NULL);
 		if (ret)
 			return ret;
-		ret = type == UPATCH_TYPE_JAVA ? java_agent_retire(name) :
-						 remove_pin_dir(name);
+		if (type == UPATCH_TYPE_JAVA)
+			ret = java_agent_retire(name);
+		else if (type == UPATCH_TYPE_NODE)
+			ret = node_startup_sync(op, NULL);
+		else
+			ret = remove_pin_dir(name);
 		if (ret) {
 			pr_err("upatch %s: measured, but failed to remove %s: %s",
 			       op, name, strerror(-ret));
@@ -5921,6 +5972,18 @@ static int reconcile_upatch(const struct xdp_work *w,
  * Every upatch is checked before any is attached: a changed archive stops
  * the pass, so nothing keeps acting on a host in that state.
  */
+static int reconcile_node_startup(struct op_report *rep)
+{
+	int lock, ret;
+
+	lock = eventlog_lock();
+	if (lock < 0)
+		return reconcile_records_failed(lock, rep);
+	ret = node_startup_sync("reconcile", rep);
+	eventlog_unlock(lock);
+	return ret;
+}
+
 static int cmd_upatch_reconcile(int argc, const char **argv)
 {
 	struct op_report rep = { .op = "upatch_reconcile", .phase = "done" };
@@ -5947,7 +6010,7 @@ static int cmd_upatch_reconcile(int argc, const char **argv)
 			return EXIT_USAGE;
 		}
 	}
-	if (reconcile_preflight(&rep) ||
+	if (reconcile_preflight(&rep) || reconcile_node_startup(&rep) ||
 	    reconcile_collect(&work, &nr_work, &rep))
 		goto done;
 	if (nr_work) {
@@ -5988,7 +6051,7 @@ static const struct help_item upatch_subcmds[] = {
 	{ "info",   "describe a .upatch file, on any host" },
 	{ "get",    "describe a loaded upatch (target)" },
 	{ "map",    "show or export the maps of loaded upatches (target)" },
-	{ "reconcile", "attach loaded XDP upatches to new devices (target)" },
+	{ "reconcile", "refresh XDP links and Node.js startup upatches (target)" },
 };
 
 static const struct help_section upatch_help_sections[] = {
@@ -5997,7 +6060,7 @@ static const struct help_section upatch_help_sections[] = {
 
 static const struct help upatch_help = {
 	.usage      = "shirudo upatch <subcommand> [<args>...]",
-	.summary    = "Load, unload and inspect signed BPF upatches. info reads "
+	.summary    = "Load, unload and inspect signed upatches. info reads "
 		      "a .upatch file\non any host; the other subcommands act "
 		      "on this target's kernel and state.",
 	.sections   = upatch_help_sections,

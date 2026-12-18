@@ -33,7 +33,9 @@ row for each archived artifact and each pinned upatch without one:
 - ``NAME``.
 - ``LOADED``: ``yes``, ``no`` or ``?``. A BPF upatch is loaded while it
   has a pin directory, as ``status`` lists it, whatever programs it
-  attaches: a upatch of serializers and maps alone is loaded too. A Java
+  attaches: a upatch of serializers and maps alone is loaded too. A
+  Node.js artifact is installed when its signed payload is archived.
+  A Java
   upatch is loaded while its installed jar is the archived one.
 - ``ARCHIVED``: ``yes``, or ``no`` for a upatch loaded without an
   archive copy, which is gone at the next boot.

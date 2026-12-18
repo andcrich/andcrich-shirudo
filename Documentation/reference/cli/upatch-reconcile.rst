@@ -25,7 +25,11 @@ Usage
 Description
 -----------
 
-``reconcile`` runs one pass and exits. For every upatch with an XDP
+``reconcile`` runs one pass and exits. It refreshes the Node.js startup
+manifest from the authenticated settings and the measured upatch set.
+See :doc:`/upatches/write/node-agents`.
+
+For every upatch with an XDP
 program pinned under ``/run/shirudo/bpffs/upatches/``, it hashes the
 sealed archive, compares the result with the pinned payload, and reads
 the signed device classes from that archive. It then asks each selected
@@ -45,8 +49,8 @@ device what it runs:
      - Leaves it. A program already on a device is never replaced.
 
 It also removes the pin of a link whose device is gone. A pass that
-finds no device to attach to and no pin to remove does not take the
-register lock. A selected device that keeps refusing the attach makes
+finds no device to attach to and no pin to remove takes the lock only
+for the startup manifest refresh. A selected device that keeps refusing the attach makes
 every pass take the lock. Each pass then checks the archive again,
 retries the attach and logs a warning, on each udev event for the device
 and every 60 seconds from the timer. ``status`` reports such a device

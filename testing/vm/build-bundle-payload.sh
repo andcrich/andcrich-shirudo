@@ -904,6 +904,24 @@ PY
 		--cert "$FIXTURE_WORK/foreign/cert.der"
 }
 
+# A CommonJS module and its signed load and unload, using the boot key.
+build_node_fixture()
+{
+	local builder="$REPO_ROOT/tools/shirudo-build/shirudo-build"
+	local out="$TMP_DIR/fixtures/shirudo-test-node"
+	local trusted="$FIXTURE_WORK/trusted"
+	local payload
+
+	printf "%s\n" "exports.apply = () => 'applied';" >"$out.cjs"
+	"$builder" "$out.cjs" -o "$out.upatch" \
+		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
+	payload="$("$REPO_ROOT/shirudo" upatch info "$out.upatch" --json |
+		python3 -c 'import json,sys; print(json.load(sys.stdin)["payload_sha256"])')"
+	"$builder" --unload shirudo-test-node --node --payload-sha256 "$payload" \
+		-o "$out.unload.upatch" \
+		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
+}
+
 # The java-watch upatch of upatches/java-watch and its unload, and a Java
 # upatch of an agent that does nothing, whose jar is also a JVM to watch.
 build_java_watch_fixture()
@@ -1207,6 +1225,7 @@ queue_fixture build_af_alg_block_fixture "$FIXTURE_WORK/trusted"
 queue_fixture build_alg_splice_block_fixture "$FIXTURE_WORK/trusted"
 queue_fixture build_copyfail_detector_fixture "$FIXTURE_WORK/trusted"
 queue_fixture build_java_fixture
+queue_fixture build_node_fixture
 queue_fixture build_java_watch_fixture
 wait_fixture_jobs
 

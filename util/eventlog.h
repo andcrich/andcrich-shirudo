@@ -104,7 +104,8 @@ enum eventlog_upatch_event {
 /*
  * The record type of a upatch load or unload of a payload of type:
  * "upatch_load" and "upatch_unload" for BPF, "java_load" and
- * "java_unload" for Java. NULL for a type with none.
+ * "java_unload" for Java, and "node_load" and "node_unload" for Node.js.
+ * NULL for a type with none.
  */
 const char *eventlog_upatch_record(__u32 type, bool load);
 /*
@@ -116,7 +117,7 @@ bool eventlog_upatch_record_parse(const char *record, __u32 *type,
 /*
  * As eventlog_upatch_record_parse(), for the len bytes at kind that
  * attest predict --event spells the record with: "load", "unload",
- * "java-load" or "java-unload".
+ * "java-load", "java-unload", "node-load" or "node-unload".
  */
 bool eventlog_upatch_kind_parse(const char *kind, size_t len, __u32 *type,
 				bool *load);
@@ -129,10 +130,10 @@ bool eventlog_upatch_kind_parse(const char *kind, size_t len, __u32 *type,
  */
 int eventlog_boot_upatches(int (*cb)(enum eventlog_upatch_event event,
 				     const char *name,
-				     const char *payload_hex, void *ctx),
+				     const char *payload_hex, __u32 type, void *ctx),
 			   void *ctx);
 int eventlog_upatches(int (*cb)(enum eventlog_upatch_event event,
-				const char *name, const char *payload_hex,
+				const char *name, const char *payload_hex, __u32 type,
 				void *ctx),
 		      void *ctx);
 
@@ -145,7 +146,7 @@ int eventlog_read(char **out, size_t *len);
 int eventlog_upatches_record(const char *line, size_t len, bool is_init,
 			     int (*cb)(enum eventlog_upatch_event event,
 				       const char *name,
-				       const char *payload_hex, void *ctx),
+				       const char *payload_hex, __u32 type, void *ctx),
 			     void *ctx);
 
 /*

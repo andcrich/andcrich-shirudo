@@ -373,7 +373,8 @@ Node.js payloads
 A Node.js upatch (``type`` 4) has no BPF loader. Its signed sections
 contain ``NAME`` and ``PTYP``, then ``NODE`` for a load or ``UNLD`` for
 an unload directive. The detached CMS signature covers the data alone.
-The target refuses activation of this payload type.
+The target verifies the signature in userspace and publishes the module
+for startup after measuring its load. See :doc:`/upatches/write/node-agents`.
 
 Java payloads
 ~~~~~~~~~~~~~

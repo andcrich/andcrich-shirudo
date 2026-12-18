@@ -202,7 +202,8 @@ shirudo build --unload <name> --keys-dir <keys> -o <name>.unload.upatch \
   `--payload-sha256`; in a Beefile it is `type = "java"`.
 - A Node.js CommonJS module signs with `shirudo build <agent>.cjs` and
   its directive takes `--node` beside `--payload-sha256`. Use
-  `type = "node"` in the Beefile. Target activation is unavailable.
+  `type = "node"` in the Beefile. See
+  `Documentation/upatches/write/node-agents.rst` for startup activation.
 - `shirudo build --bpf <prog>.bpf.c` compiles and embeds the ELF bytes
   in an unsigned `.upatch`. It also accepts a precompiled `.bpf.o`.
   Every command that reads a `.upatch` refuses these artifacts, and

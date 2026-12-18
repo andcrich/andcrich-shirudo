@@ -24,6 +24,7 @@
 struct measured_entry {
 	char	name[UPATCH_NAME_MAX + 1];
 	char	payload_hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
+	__u32	type;
 };
 
 struct measured_set {
@@ -32,7 +33,7 @@ struct measured_set {
 };
 
 static int measured_event(enum eventlog_upatch_event event, const char *name,
-			  const char *payload_hex, void *ctx)
+			  const char *payload_hex, __u32 type, void *ctx)
 {
 	struct measured_set *s = ctx;
 	size_t i;
@@ -60,6 +61,7 @@ static int measured_event(enum eventlog_upatch_event event, const char *name,
 	    strscpy(s->entries[i].payload_hex, payload_hex,
 		    sizeof(s->entries[i].payload_hex)) < 0)
 		return -EINVAL;
+	s->entries[i].type = type;
 	return 0;
 }
 
@@ -302,7 +304,8 @@ static int record_event(const char *line, size_t len, __u8 event[32],
  */
 static int verified_upatches(int (*cb)(enum eventlog_upatch_event event,
 				       const char *name,
-				       const char *payload_hex, void *ctx),
+				       const char *payload_hex, __u32 type,
+				       void *ctx),
 			     void *ctx)
 {
 	__u8 chain[32] = {}, event[32], digest[32];
@@ -396,6 +399,10 @@ int measured_member_type(const char *text, __u32 *type)
 	}
 	if (!strcmp(text, "java")) {
 		*type = UPATCH_TYPE_JAVA;
+		return 0;
+	}
+	if (!strcmp(text, "node")) {
+		*type = UPATCH_TYPE_NODE;
 		return 0;
 	}
 	return -EINVAL;
@@ -508,14 +515,15 @@ int measured_unmeasured_pins(const struct measured_set *s,
 
 int measured_each(const struct measured_set *s,
 		  int (*cb)(const char *name, const char *payload_hex,
-			    void *ctx),
+			    __u32 type, void *ctx),
 		  void *ctx)
 {
 	int ret = 0;
 	size_t i;
 
 	for (i = 0; i < s->n && !ret; i++)
-		ret = cb(s->entries[i].name, s->entries[i].payload_hex, ctx);
+		ret = cb(s->entries[i].name, s->entries[i].payload_hex,
+			 s->entries[i].type, ctx);
 	return ret;
 }
 

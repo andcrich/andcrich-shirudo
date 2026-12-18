@@ -331,12 +331,54 @@ int upatch_xdp_each_uncovered(const char *name, const struct prog_spec *specs,
 	return 0;
 }
 
+int node_archive_payload(const char *name,
+			 __u8 payload[UPATCH_PAYLOAD_HASH_LEN])
+{
+	char header_name[UPATCH_NAME_MAX + 1], path[PATH_MAX];
+	struct upatch u;
+	int fd, ret;
+
+	if (!upatch_name_valid(name))
+		return -EINVAL;
+	if (strsprintf(path, sizeof(path), "%s/%s.upatch", UPATCHES_DIR,
+		       name) < 0)
+		return -ENAMETOOLONG;
+	fd = seal_open_read(path);
+	if (fd < 0)
+		return fd == -EPERM ? -ENOENT : fd;
+	ret = upatch_open_fd(fd, &u);
+	close(fd);
+	if (ret)
+		return stale_unless_resources(ret) == -ESTALE ? -ENOENT : ret;
+	if (u.hdr.type != UPATCH_TYPE_NODE || upatch_is_unload(&u)) {
+		ret = -ENOENT;
+		goto out;
+	}
+	upatch_header_name(&u, header_name);
+	if (strcmp(header_name, name)) {
+		ret = -ESTALE;
+		goto out;
+	}
+	ret = upatch_payload_digest(&u, payload);
+	if (!ret && memneq_explicit(payload, u.hdr.payload_sha256,
+				    UPATCH_PAYLOAD_HASH_LEN))
+		ret = -ESTALE;
+out:
+	upatch_close(&u);
+	return ret;
+}
+
 int upatch_loaded_payload(const char *name,
 			  __u8 payload[UPATCH_PAYLOAD_HASH_LEN])
 {
+	int ret;
+
 	if (!upatch_pin_payload(name, payload))
 		return 0;
-	return java_agent_payload(name, payload);
+	ret = java_agent_payload(name, payload);
+	if (ret != -ENOENT)
+		return ret;
+	return node_archive_payload(name, payload);
 }
 
 int upatch_loaded_as(const char *name, __u32 type,
@@ -345,8 +387,17 @@ int upatch_loaded_as(const char *name, __u32 type,
 	__u8 loaded[UPATCH_PAYLOAD_HASH_LEN];
 	int ret;
 
-	ret = type == UPATCH_TYPE_JAVA ? java_agent_payload(name, loaded) :
-					 upatch_pin_payload(name, loaded);
+	switch (type) {
+	case UPATCH_TYPE_JAVA:
+		ret = java_agent_payload(name, loaded);
+		break;
+	case UPATCH_TYPE_NODE:
+		ret = node_archive_payload(name, loaded);
+		break;
+	default:
+		ret = upatch_pin_payload(name, loaded);
+		break;
+	}
 	if (ret == -ENOENT || ret == -ENODATA || ret == -ESTALE)
 		return 0;
 	if (ret)
@@ -376,7 +427,7 @@ struct unpinned_walk {
 };
 
 static int unpinned_one(const char *name, const char *payload_hex,
-			void *ctx)
+			__u32 type, void *ctx)
 {
 	char hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];

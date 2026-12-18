@@ -86,6 +86,10 @@ Description
    payload digest, and appends the event to the eventlog (``tpm_extend``
    phase).
 
+A Node.js upatch is verified against the enrolled keyring, archived and
+measured as ``node_load``. The target then refreshes the startup view.
+See :doc:`/upatches/write/node-agents`.
+
 A Java upatch (see :doc:`/upatches/write/java-agents`) takes these steps
 in place of loading, running and attaching a loader: ``load`` checks its
 signature over the signed data against the certificates of the

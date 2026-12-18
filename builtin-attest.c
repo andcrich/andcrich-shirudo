@@ -107,7 +107,7 @@ static const struct opt_spec verify_opts[] = {
 		"a certificate the target enrolls (repeatable)" },
 	[VERIFY_UPATCH] = { "--upatch", 0, OPT_REPEAT, "<file.upatch>",
 		"a upatch the target has loaded (repeatable)" },
-	[VERIFY_EXPECT] = { "--expect", 0, OPT_REPEAT, "[java:]<name>=<hex>",
+	[VERIFY_EXPECT] = { "--expect", 0, OPT_REPEAT, "[java:|node:]<name>=<hex>",
 		"an installed upatch by name and payload digest" },
 	[VERIFY_TREE_ROOT] = { "--tree-root", 0, 0, "<hex>",
 		"the upatch tree projection root at boot" },
@@ -194,12 +194,12 @@ static const struct opt_spec predict_opts[] = {
 		"a certificate the target enrolls (repeatable)" },
 	[PREDICT_UPATCH] = { "--upatch", 0, OPT_REPEAT, "<file.upatch>",
 		"a upatch the target has loaded (repeatable)" },
-	[PREDICT_EXPECT] = { "--expect", 0, OPT_REPEAT, "[java:]<name>=<hex>",
+	[PREDICT_EXPECT] = { "--expect", 0, OPT_REPEAT, "[java:|node:]<name>=<hex>",
 		"an installed upatch by name and payload digest" },
 	[PREDICT_TREE_ROOT] = { "--tree-root", 0, 0, "<hex>",
 		"the upatch tree projection root at boot" },
 	[PREDICT_EVENT] = { "--event", 0, OPT_REPEAT, "<kind>:<name>=<hex>",
-		"a load, unload, java-load, java-unload, tree:<seq>, "
+		"a load, unload, java-load, java-unload, node-load, node-unload, tree:<seq>, "
 		"tree-leave:<tree-id>@<seq> or revoke:<fingerprint> event "
 		"after boot" },
 	[PREDICT_BIND_PCR] = { "--bind-pcr", 0, OPT_REPEAT, "<n>=<hex>",
@@ -348,23 +348,25 @@ static int member_add_file(struct members *m, const char *path)
 	return ret;
 }
 
-/* name=<hex> for a BPF upatch, java:name=<hex> for a Java one. */
+/* A userspace upatch adds a java: or node: prefix to name=<hex>. */
 static int member_add_spec(struct members *m, const char *spec)
 {
 	char hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];
 	char name[UPATCH_NAME_MAX + 1];
 	const char *rest = spec;
-	bool java;
+	__u32 type = UPATCH_TYPE_SIGNED_BPF;
 	int ret;
 
-	java = str_skip_prefix(&rest, "java:");
+	if (str_skip_prefix(&rest, "java:"))
+		type = UPATCH_TYPE_JAVA;
+	else if (str_skip_prefix(&rest, "node:"))
+		type = UPATCH_TYPE_NODE;
 	ret = attest_parse_name_digest(rest, name, payload);
 	if (!ret) {
 		hex_encode(payload, sizeof(payload), hex);
 		ret = measured_set_add(m->set, &m->n, ATTEST_MEMBERS_MAX, name,
-				       hex, java ? UPATCH_TYPE_JAVA :
-				       UPATCH_TYPE_SIGNED_BPF);
+				       hex, type);
 	}
 	if (ret)
 		pr_err("%s: --expect '%s': %s", attest_cmd, spec,

@@ -262,11 +262,12 @@ static void tree_op_measured_this_boot(void)
 struct seen_upatches {
 	int	inits;
 	int	loads;
+	__u32	type;
 	char	last[64];
 };
 
 static int count_upatch(enum eventlog_upatch_event event, const char *name,
-			const char *payload_hex, void *ctx)
+			const char *payload_hex, __u32 type, void *ctx)
 {
 	struct seen_upatches *s = ctx;
 
@@ -275,6 +276,7 @@ static int count_upatch(enum eventlog_upatch_event event, const char *name,
 		return 0;
 	}
 	s->loads += event == EVENTLOG_UPATCH_LOAD;
+	s->type = type;
 	ASSERT_TRUE(strscpy(s->last, name, sizeof(s->last)) > 0);
 	return 0;
 }
@@ -406,6 +408,24 @@ static void set_entry_takes_only_its_own_fields(void)
 	EXPECT_STREQ(s.last, "fix");
 }
 
+static void node_type_reaches_startup_reconciliation(void)
+{
+	static const char init[] =
+		"{\"type\":\"init\",\"set\":[{\"name\":\"module\","
+		"\"payload_sha256\":\"" DIGEST_HEX "\",\"type\":\"node\"}]}";
+	struct seen_upatches s = {};
+	char load[1024];
+
+	ASSERT_EQ(eventlog_upatches_record(init, strlen(init), true,
+					   count_upatch, &s), 0);
+	EXPECT_UEQ(s.type, UPATCH_TYPE_NODE);
+	upatch_record(load, sizeof(load), "node_load", "module");
+	ASSERT_EQ(eventlog_upatches_record(load, strlen(load), false,
+					   count_upatch, &s), 0);
+	EXPECT_UEQ(s.type, UPATCH_TYPE_NODE);
+	EXPECT_EQ(s.loads, 2);
+}
+
 #define MIXED_DIGEST_HEX "Abababababababababababababababababababababababababababababababab"
 
 static void measured_set_uses_the_decoded_payload(void)
@@ -483,6 +503,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(set_counts_in_an_init_record_alone),
 	UNIT_CASE(upatch_records_name_type_and_direction),
 	UNIT_CASE(java_records_count_as_upatch_events),
+	UNIT_CASE(node_type_reaches_startup_reconciliation),
 	UNIT_CASE(set_entry_takes_only_its_own_fields),
 	{}
 };

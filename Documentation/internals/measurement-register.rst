@@ -309,6 +309,12 @@ the formulas, ``\0`` is the NUL that ends the tag.
      - ``SHA256("shirudo-java-unload\0" || payload_sha256 || name)``
      - ``upatch unload``, ``bpm`` removals, revocation purges and the
        leave of a upatch tree, of a Java upatch
+   * - ``node_load``
+     - ``SHA256("shirudo-node\0" || payload_sha256 || name)``
+     - ``upatch load`` and ``bpm`` installs of a Node.js upatch
+   * - ``node_unload``
+     - ``SHA256("shirudo-node-unload\0" || payload_sha256 || name)``
+     - ``upatch unload``, ``bpm`` removals, key revocation and tree leave
    * - ``tree_op``
      - ``SHA256("shirudo-tree\0" || seq || operation_digest)``, ``seq``
        as eight big-endian bytes
@@ -326,9 +332,9 @@ the formulas, ``\0`` is the NUL that ends the tag.
 the SHA-256 of the certificate's DER when the set has one member, else
 the SHA-256 over the members' DER digests in sorted order.
 ``set_digest`` is the SHA-256 of one line ``<payload_sha256 hex>
-<name>\n`` per restored upatch, sorted by name, a Java upatch's line
-prefixed with ``java ``. A payload digest is hex alone, so a Java member
-never lists like a BPF one. ``tree_root`` is the
+<name>\n`` per restored upatch, sorted by name. A Java line begins with
+``java `` and a Node.js line begins with ``node ``. A BPF line starts
+with the hexadecimal payload digest. ``tree_root`` is the
 upatch tree's projection root at boot, or 32 zero bytes without a tree.
 
 Boot restore is one event however many upatches it restores, and the

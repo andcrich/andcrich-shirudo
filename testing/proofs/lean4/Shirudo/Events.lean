@@ -14,7 +14,8 @@ hashes them. Every event is SHA-256 of a tag, its NUL and fixed fields:
   upatch's line prefixed with `"java "`, and the upatch tree's root;
 - `chain_upatch_event()`: `"shirudo-upatch"` for a load or
   `"shirudo-unload"` for an unload of a BPF upatch, `"shirudo-java"` or
-  `"shirudo-java-unload"` for a Java one, the payload digest and the name
+  `"shirudo-java-unload"` for Java, `"shirudo-node"` and
+  `"shirudo-node-unload"` for Node.js, the payload digest and the name
   cut at `strnlen(name, UPATCH_NAME_MAX)`;
 - `chain_key_event()`: `"shirudo-key-revoke"` and the certificate's
   digest;
@@ -49,8 +50,8 @@ is injective (`bytes_injective`): the first NUL ends the tag, no tag
 holds one and no two are equal, and every field after it has a fixed
 length but the name or the tree ID, which runs to the end. The
 listing is injective while no name holds a newline (`listing_injective`):
-no hex digit is the `j` of `"java "`, so a Java line cannot pass for a
-BPF one.
+the first byte distinguishes each userspace prefix from a hexadecimal
+digit and from the other prefix.
 Outside that domain both fail: a name of more than `UPATCH_NAME_MAX`
 bytes is cut (`upatch_cut`), and a name with a newline spells two
 members (`listing_newline`). `qsort()` leaves a set whose names are
@@ -115,6 +116,8 @@ def tagUpatch : List UInt8 := ascii "shirudo-upatch"
 def tagUnload : List UInt8 := ascii "shirudo-unload"
 def tagJava : List UInt8 := ascii "shirudo-java"
 def tagJavaUnload : List UInt8 := ascii "shirudo-java-unload"
+def tagNode : List UInt8 := ascii "shirudo-node"
+def tagNodeUnload : List UInt8 := ascii "shirudo-node-unload"
 def tagKeyRevoke : List UInt8 := ascii "shirudo-key-revoke"
 def tagTree : List UInt8 := ascii "shirudo-tree"
 def tagTreeLeave : List UInt8 := ascii "shirudo-tree-leave"
@@ -135,6 +138,8 @@ inductive Fields where
   | unload (name : List UInt8) (payload : Digest)
   | javaLoad (name : List UInt8) (payload : Digest)
   | javaUnload (name : List UInt8) (payload : Digest)
+  | nodeLoad (name : List UInt8) (payload : Digest)
+  | nodeUnload (name : List UInt8) (payload : Digest)
   | keyRevoke (cert : Digest)
   | tree (seq : Int) (operation : Digest)
   | leave (treeId : List UInt8) (seq : Int) (root : Digest)
@@ -188,6 +193,8 @@ def Fields.bytes : Fields → List UInt8
   | .unload n p => upatchBytes tagUnload n p
   | .javaLoad n p => upatchBytes tagJava n p
   | .javaUnload n p => upatchBytes tagJavaUnload n p
+  | .nodeLoad n p => upatchBytes tagNode n p
+  | .nodeUnload n p => upatchBytes tagNodeUnload n p
   | .keyRevoke c => keyBytes tagKeyRevoke c
   | .tree s o => treeBytes s o
   | .leave t s r => leaveBytes t s r
@@ -241,6 +248,8 @@ def Fields.Fits : Fields → Prop
   | .unload n _ => NameFits n
   | .javaLoad n _ => NameFits n
   | .javaUnload n _ => NameFits n
+  | .nodeLoad n _ => NameFits n
+  | .nodeUnload n _ => NameFits n
   | .tree s _ => S64 s
   | .leave t s _ => IdFits t ∧ S64 s
   | _ => True
@@ -352,6 +361,8 @@ def Fields.tag : Fields → List UInt8
   | .unload .. => tagUnload
   | .javaLoad .. => tagJava
   | .javaUnload .. => tagJavaUnload
+  | .nodeLoad .. => tagNode
+  | .nodeUnload .. => tagNodeUnload
   | .keyRevoke .. => tagKeyRevoke
   | .tree .. => tagTree
   | .leave .. => tagTreeLeave
@@ -363,6 +374,8 @@ def Fields.body : Fields → List UInt8
   | .unload n p => p.bytes ++ n.take (strnlen n nameMax)
   | .javaLoad n p => p.bytes ++ n.take (strnlen n nameMax)
   | .javaUnload n p => p.bytes ++ n.take (strnlen n nameMax)
+  | .nodeLoad n p => p.bytes ++ n.take (strnlen n nameMax)
+  | .nodeUnload n p => p.bytes ++ n.take (strnlen n nameMax)
   | .keyRevoke c => c.bytes
   | .tree s o => be64 (u64OfS64 s) ++ o.bytes
   | .leave t s r =>
@@ -407,6 +420,14 @@ theorem Fields.body_injective {f g : Fields} (hf : f.Fits) (hg : g.Fits)
     obtain ⟨hp, hn⟩ := split_digest h
     rw [strnlen_fits hf, strnlen_fits hg] at hn
     rw [hn, hp]
+  case nodeLoad.nodeLoad n p n' p' =>
+    obtain ⟨hp, hn⟩ := split_digest h
+    rw [strnlen_fits hf, strnlen_fits hg] at hn
+    rw [hn, hp]
+  case nodeUnload.nodeUnload n p n' p' =>
+    obtain ⟨hp, hn⟩ := split_digest h
+    rw [strnlen_fits hf, strnlen_fits hg] at hn
+    rw [hn, hp]
   case keyRevoke.keyRevoke c c' =>
     rw [Digest.ext_bytes h]
   case tree.tree s o s' o' =>
@@ -439,6 +460,8 @@ def Fields.Admitted : Fields → Prop
   | .unload n _ => NameAdmitted n
   | .javaLoad n _ => NameAdmitted n
   | .javaUnload n _ => NameAdmitted n
+  | .nodeLoad n _ => NameAdmitted n
+  | .nodeUnload n _ => NameAdmitted n
   | .tree s _ => S64 s
   | .leave t s _ => IdFits t ∧ S64 s
   | _ => True
@@ -449,6 +472,8 @@ theorem Fields.Admitted.fits {f : Fields} (h : f.Admitted) : f.Fits := by
   | unload n p => exact NameAdmitted.fits h
   | javaLoad n p => exact NameAdmitted.fits h
   | javaUnload n p => exact NameAdmitted.fits h
+  | nodeLoad n p => exact NameAdmitted.fits h
+  | nodeUnload n p => exact NameAdmitted.fits h
   | tree s o => exact h
   | leave t s r => exact h
   | init => trivial
@@ -478,12 +503,17 @@ theorem upatch_cut (tag n : List UInt8) (x : UInt8) (p : Digest)
 
 /-! ### The init event's set -/
 
-/-- A member of the restored set: `struct measured_upatch`, its payload
-already hex-encoded by `hex_encode()`, and whether it is a Java upatch. -/
+/-- The upatch type in a restored set. -/
+inductive MemberKind where
+  | bpf
+  | java
+  | node
+
+/-- A member of the restored set, as listed by `chain_init_event()`. -/
 structure Member where
   name : List UInt8
   payload : Digest
-  java : Bool
+  kind : MemberKind
 
 /-- `"0123456789abcdef"[n]` of `hex_encode()`. -/
 def hexDigit (n : Nat) : UInt8 := (ascii "0123456789abcdef").getD n 0
@@ -493,10 +523,12 @@ high nibble first. -/
 def hexEncode (bs : List UInt8) : List UInt8 :=
   bs.flatMap fun b => [hexDigit (b.toNat >>> 4), hexDigit (b.toNat &&& 15)]
 
-/-- `member_prefix()`: `"java "` for a Java member, nothing for a BPF
-one. -/
+/-- `member_prefix()` of util/chain.c. -/
 def memberPrefix (m : Member) : List UInt8 :=
-  if m.java then ascii "java " else []
+  match m.kind with
+  | .bpf => []
+  | .java => ascii "java "
+  | .node => ascii "node "
 
 /-- One line of the listing: `"%s%s %s\n"` of the prefix, the payload's
 hex and the name. -/
@@ -551,45 +583,51 @@ theorem hexEncode_injective :
 theorem hexEncode_digest (d : Digest) : (hexEncode d.bytes).length = 64 := by
   rw [hexEncode_length, d.length_eq]
 
-/-- No hex digit is the `j` that starts `"java "`. -/
-theorem hexDigit_ne_j (n : Nat) : hexDigit n ≠ 106 := by
+/-- Neither userspace prefix begins with a hexadecimal digit. -/
+theorem hexDigit_ne_prefix (n : Nat) : hexDigit n ≠ 106 ∧ hexDigit n ≠ 110 := by
   by_cases h : n < 16
-  · exact (by decide : ∀ a : Fin 16, hexDigit a.val ≠ 106) ⟨n, h⟩
+  · exact (by decide : ∀ a : Fin 16, hexDigit a.val ≠ 106 ∧ hexDigit a.val ≠ 110) ⟨n, h⟩
   · have hl : (ascii "0123456789abcdef").length ≤ n := by
       simp [ascii]; omega
     simp only [hexDigit, List.getD_eq_getElem?_getD, List.getElem?_eq_none hl,
       Option.getD_none]
     decide
 
-/-- A digest's hex starts with a hex digit. -/
 theorem hexEncode_head (d : Digest) :
-    ∃ x t, hexEncode d.bytes = x :: t ∧ x ≠ 106 := by
+    ∃ x t, hexEncode d.bytes = x :: t ∧ x ≠ 106 ∧ x ≠ 110 := by
   have hl := d.length_eq
   cases hb : d.bytes with
   | nil => rw [hb] at hl; simp at hl
   | cons b bs =>
     exact ⟨hexDigit (b.toNat >>> 4), hexDigit (b.toNat &&& 15) :: hexEncode bs,
-      by simp [hexEncode], hexDigit_ne_j _⟩
+      by simp [hexEncode], hexDigit_ne_prefix _⟩
 
-/-- Two lines that agree have the same prefix: a Java line starts with
-`j`, a BPF line with a hex digit. -/
+/-- Two lines that agree have the same type prefix and remaining bytes. -/
 theorem line_prefix {m n : Member} {r s : List UInt8}
     (h : memberPrefix m ++ (hexEncode m.payload.bytes ++ r) =
       memberPrefix n ++ (hexEncode n.payload.bytes ++ s)) :
-    m.java = n.java ∧ hexEncode m.payload.bytes ++ r =
+    m.kind = n.kind ∧ hexEncode m.payload.bytes ++ r =
       hexEncode n.payload.bytes ++ s := by
-  obtain ⟨x, t, hx, hxj⟩ := hexEncode_head m.payload
-  obtain ⟨y, u, hy, hyj⟩ := hexEncode_head n.payload
-  cases hm : m.java <;> cases hn : n.java <;>
-    simp only [memberPrefix, hm, hn, Bool.false_eq_true, ite_true, ite_false,
-      List.nil_append] at h
+  obtain ⟨x, t, hx, hxj, hxn⟩ := hexEncode_head m.payload
+  obtain ⟨y, u, hy, hyj, hyn⟩ := hexEncode_head n.payload
+  cases hm : m.kind <;> cases hn : n.kind <;>
+    simp only [memberPrefix, hm, hn, List.nil_append] at h
   · exact ⟨rfl, h⟩
   · rw [hx] at h
     simp [ascii] at h
     exact absurd h.1 hxj
+  · rw [hx] at h
+    simp [ascii] at h
+    exact absurd h.1 hxn
   · rw [hy] at h
     simp [ascii] at h
     exact absurd h.1.symm hyj
+  · exact ⟨rfl, List.append_cancel_left h⟩
+  · simp [ascii] at h
+  · rw [hy] at h
+    simp [ascii] at h
+    exact absurd h.1.symm hyn
+  · simp [ascii] at h
   · exact ⟨rfl, List.append_cancel_left h⟩
 
 /-- While no name holds a newline, the listing spells one set: each line
@@ -620,8 +658,8 @@ theorem listing_injective :
 /-- Outside the domain: a name holding a newline and the hex of another
 payload makes one member spell two. -/
 theorem listing_newline (p q : Digest) (a b : List UInt8) :
-    listing [⟨a ++ 10 :: hexEncode q.bytes ++ 32 :: b, p, false⟩] =
-      listing [⟨a, p, false⟩, ⟨b, q, false⟩] := by
+    listing [⟨a ++ 10 :: hexEncode q.bytes ++ 32 :: b, p, .bpf⟩] =
+      listing [⟨a, p, .bpf⟩, ⟨b, q, .bpf⟩] := by
   simp [listing, line, memberPrefix]
 
 /-! ### The order `qsort()` leaves -/
@@ -709,19 +747,18 @@ theorem sorts_unique {s t out out' : List Member}
 members of one name sort, and their listings differ unless the payloads
 are equal. -/
 theorem sorts_tie (n : List UInt8) (p q : Digest) :
-    Sorts [⟨n, p, false⟩, ⟨n, q, false⟩] [⟨n, p, false⟩, ⟨n, q, false⟩] ∧
-      Sorts [⟨n, p, false⟩, ⟨n, q, false⟩] [⟨n, q, false⟩, ⟨n, p, false⟩] ∧
-      (listing [⟨n, p, false⟩, ⟨n, q, false⟩] =
-        listing [⟨n, q, false⟩, ⟨n, p, false⟩] → p = q) := by
-  have heq : memberCmp ⟨n, p, false⟩ ⟨n, q, false⟩ = .eq :=
+    Sorts [⟨n, p, .bpf⟩, ⟨n, q, .bpf⟩] [⟨n, p, .bpf⟩, ⟨n, q, .bpf⟩] ∧
+      Sorts [⟨n, p, .bpf⟩, ⟨n, q, .bpf⟩] [⟨n, q, .bpf⟩, ⟨n, p, .bpf⟩] ∧
+      (listing [⟨n, p, .bpf⟩, ⟨n, q, .bpf⟩] =
+        listing [⟨n, q, .bpf⟩, ⟨n, p, .bpf⟩] → p = q) := by
+  have heq : memberCmp ⟨n, p, .bpf⟩ ⟨n, q, .bpf⟩ = .eq :=
     (strcmp_total.eq_iff _ _).mpr rfl
-  have heq' : memberCmp ⟨n, q, false⟩ ⟨n, p, false⟩ = .eq :=
+  have heq' : memberCmp ⟨n, q, .bpf⟩ ⟨n, p, .bpf⟩ = .eq :=
     (strcmp_total.eq_iff _ _).mpr rfl
   refine ⟨⟨List.Perm.refl _, by simp [heq]⟩,
     ⟨List.Perm.swap _ _ _, by simp [heq']⟩, fun h => ?_⟩
   simp only [listing, line, memberPrefix, List.flatMap_cons, List.flatMap_nil,
-    List.append_nil, List.append_assoc, Bool.false_eq_true, ite_false,
-    List.nil_append] at h
+    List.append_nil, List.append_assoc, List.nil_append] at h
   have := List.append_inj h (by rw [hexEncode_digest, hexEncode_digest])
   exact Digest.ext_bytes (hexEncode_injective _ _ this.1)
 
@@ -737,6 +774,8 @@ inductive Event where
   | unload (name : List UInt8) (payload : Digest)
   | javaLoad (name : List UInt8) (payload : Digest)
   | javaUnload (name : List UInt8) (payload : Digest)
+  | nodeLoad (name : List UInt8) (payload : Digest)
+  | nodeUnload (name : List UInt8) (payload : Digest)
   | keyRevoke (cert : Digest)
   | tree (seq : Int) (operation : Digest)
   | leave (treeId : List UInt8) (seq : Int) (root : Digest)
@@ -748,6 +787,8 @@ def Event.Admitted : Event → Prop
   | .unload n _ => NameAdmitted n
   | .javaLoad n _ => NameAdmitted n
   | .javaUnload n _ => NameAdmitted n
+  | .nodeLoad n _ => NameAdmitted n
+  | .nodeUnload n _ => NameAdmitted n
   | .keyRevoke _ => True
   | .tree s _ => S64 s
   | .leave t s _ => IdFits t ∧ S64 s
@@ -764,6 +805,8 @@ def Event.Predicted : Event → Prop
   | .unload n _ => NameFits n
   | .javaLoad n _ => NameFits n
   | .javaUnload n _ => NameFits n
+  | .nodeLoad n _ => NameFits n
+  | .nodeUnload n _ => NameFits n
   | .keyRevoke _ => True
   | .tree s _ => S64 s
   | .leave t s _ => IdFits t ∧ S64 s
@@ -776,6 +819,8 @@ theorem Event.Admitted.predicted {e : Event} (h : e.Admitted) :
   | unload n p => exact NameAdmitted.fits h
   | javaLoad n p => exact NameAdmitted.fits h
   | javaUnload n p => exact NameAdmitted.fits h
+  | nodeLoad n p => exact NameAdmitted.fits h
+  | nodeUnload n p => exact NameAdmitted.fits h
   | keyRevoke => trivial
   | tree s o => exact h
   | leave t s r => exact h
@@ -790,6 +835,8 @@ def Event.fields : Event → Fields
   | .unload n p => .unload n p
   | .javaLoad n p => .javaLoad n p
   | .javaUnload n p => .javaUnload n p
+  | .nodeLoad n p => .nodeLoad n p
+  | .nodeUnload n p => .nodeUnload n p
   | .keyRevoke c => .keyRevoke c
   | .tree s o => .tree s o
   | .leave t s r => .leave t s r
@@ -841,6 +888,8 @@ theorem Event.admitted_fields {e : Event} (h : e.Admitted) :
   | unload n p => exact h
   | javaLoad n p => exact h
   | javaUnload n p => exact h
+  | nodeLoad n p => exact h
+  | nodeUnload n p => exact h
   | keyRevoke => trivial
   | tree s o => exact h
   | leave t s r => exact h
@@ -853,6 +902,8 @@ theorem Event.predicted_fits {e : Event} (h : e.Predicted) :
   | unload n p => exact h
   | javaLoad n p => exact h
   | javaUnload n p => exact h
+  | nodeLoad n p => exact h
+  | nodeUnload n p => exact h
   | keyRevoke => trivial
   | tree s o => exact h
   | leave t s r => exact h
@@ -889,6 +940,8 @@ theorem Event.digest_injective_on (a b : Event) (ha : a.Predicted)
     | (simp only [Fields.unload.injEq] at hf; rw [hf.1, hf.2])
     | (simp only [Fields.javaLoad.injEq] at hf; rw [hf.1, hf.2])
     | (simp only [Fields.javaUnload.injEq] at hf; rw [hf.1, hf.2])
+    | (simp only [Fields.nodeLoad.injEq] at hf; rw [hf.1, hf.2])
+    | (simp only [Fields.nodeUnload.injEq] at hf; rw [hf.1, hf.2])
     | (simp only [Fields.keyRevoke.injEq] at hf; rw [hf])
     | (simp only [Fields.tree.injEq] at hf; rw [hf.1, hf.2])
     | (simp only [Fields.leave.injEq] at hf; rw [hf.1, hf.2.1, hf.2.2])

@@ -296,6 +296,10 @@ signed config image.
      - A CommonJS module signs into a Node.js upatch and a directive
        that names its digest. The Node.js payload type is signed.
        Empty modules and modules with NUL bytes are refused.
+   * - ``t3017-node-startup``
+     - A selected module runs before the Node.js entry point in reporting
+       and enforcing modes. Disabled startup leaves it out. A missing
+       module reports an activation failure and the application starts.
    * - ``t3022-plain-bpf-build``
      - ``build --bpf`` writes the header of an unsigned BPF object and
        the object's bytes as they were, and refuses ``--keys-dir``,
@@ -450,6 +454,10 @@ signed config image.
        drops to zero after the unload; a sleepable ``usdt.s`` reads its
        args too; a target whose build ID changed is refused with
        ``binary_mismatch`` before any BPF load.
+   * - ``t3124-node-signed``
+     - A signed Node.js upatch extends the register and publishes its
+       sealed module. Reconcile switches the startup manifest to enforce.
+       A signed unload removes both the archive and the module.
    * - ``t3131-plain-bpf-refused``
      - ``upatch load`` refuses an unsigned BPF object from ``build
        --bpf`` in its parse phase as ``parser_rejected`` with
