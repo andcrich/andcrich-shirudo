@@ -47,12 +47,6 @@ struct upatch;
 void measured_upatch_of(struct measured_upatch *e, const struct upatch *u);
 
 /*
- * The payload type an init record's member names in its "type": BPF
- * where it names none, Java for "java", Node.js for "node".
- */
-int measured_member_type(const char *text, __u32 *type);
-
-/*
  * A member added to the *n of set, which holds at most max: 0, -EINVAL
  * for one upatch_member_valid() refuses or a type with no events, -EEXIST for a name the set
  * holds, for an init event lists each upatch once and sorts by name, or

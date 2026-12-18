@@ -30,9 +30,9 @@
 #include "json.h"
 #include "log.h"
 #include "malloc.h"
-#include "measured.h"
 #include "paths.h"
 #include "seal.h"
+#include "upatch.h"
 
 const char *eventlog_path(void)
 {
@@ -721,7 +721,7 @@ static int upatches_set_entry(void *arg)
 
 	if (!s->entry[0].seen || !s->entry[1].seen)
 		return -EINVAL;
-	u->ret = measured_member_type(u->member_type, &type);
+	u->ret = upatch_member_type(u->member_type, &type);
 	if (!u->ret)
 		u->ret = upatches_member(u, EVENTLOG_UPATCH_LOAD, type);
 	u->name[0] = '\0';

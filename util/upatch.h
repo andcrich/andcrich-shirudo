@@ -155,6 +155,12 @@ const void *upatch_signed_node(const struct upatch *u, __u32 *len);
  * leaves the bpffs or the archive directory, and short enough for its pin
  * directory, which spells each '.' in two bytes, to fit NAME_MAX.
  */
+/*
+ * The payload type an init record's member names in its "type": BPF
+ * where it names none, Java for "java", Node.js for "node".
+ */
+int upatch_member_type(const char *text, __u32 *type);
+
 bool upatch_name_valid(const char *name);
 
 /* A scandir() filter for the archived .upatch files. */

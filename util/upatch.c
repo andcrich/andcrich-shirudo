@@ -675,6 +675,23 @@ bool upatch_name_valid(const char *name)
 	return true;
 }
 
+int upatch_member_type(const char *text, __u32 *type)
+{
+	if (!text[0]) {
+		*type = UPATCH_TYPE_SIGNED_BPF;
+		return 0;
+	}
+	if (!strcmp(text, "java")) {
+		*type = UPATCH_TYPE_JAVA;
+		return 0;
+	}
+	if (!strcmp(text, "node")) {
+		*type = UPATCH_TYPE_NODE;
+		return 0;
+	}
+	return -EINVAL;
+}
+
 bool upatch_member_valid(const char *name, const char *payload_hex)
 {
 	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];

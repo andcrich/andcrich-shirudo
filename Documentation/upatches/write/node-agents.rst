@@ -11,7 +11,7 @@ Activate a Node.js upatch at startup
 A Node.js upatch is a signed CommonJS module. It runs in each Node.js
 process that preloads the Shirudo startup script. A patch can hook a
 vulnerable operation and report or block matching calls while leaving
-benign calls to the original implementation.
+benign calls to the original implementation. The tested Node.js major lines\nare 22, 24 and 26.
 
 Configure the target
 --------------------

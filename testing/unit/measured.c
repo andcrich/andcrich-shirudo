@@ -7,6 +7,7 @@
 #include "crypto.h"
 #include "measured.h"
 #include "unit.h"
+#include "upatch.h"
 
 #define BPF	UPATCH_TYPE_SIGNED_BPF
 #define JAVA	UPATCH_TYPE_JAVA
@@ -34,16 +35,18 @@ static void set_takes_each_upatch_once(void)
 	EXPECT_UEQ(set[1].type, JAVA);
 }
 
-static void member_type_is_bpf_or_java(void)
+static void member_type_selects_bpf_java_or_node(void)
 {
 	__u32 type = 0;
 
-	EXPECT_EQ(measured_member_type("", &type), 0);
+	EXPECT_EQ(upatch_member_type("", &type), 0);
 	EXPECT_UEQ(type, BPF);
-	EXPECT_EQ(measured_member_type("java", &type), 0);
+	EXPECT_EQ(upatch_member_type("java", &type), 0);
 	EXPECT_UEQ(type, JAVA);
-	EXPECT_EQ(measured_member_type("bpf", &type), -EINVAL);
-	EXPECT_EQ(measured_member_type("Java", &type), -EINVAL);
+	EXPECT_EQ(upatch_member_type("node", &type), 0);
+	EXPECT_UEQ(type, UPATCH_TYPE_NODE);
+	EXPECT_EQ(upatch_member_type("bpf", &type), -EINVAL);
+	EXPECT_EQ(upatch_member_type("Java", &type), -EINVAL);
 }
 
 /*
@@ -69,7 +72,7 @@ static void init_event_tells_java_from_bpf(void)
 
 static const struct unit_case cases[] = {
 	UNIT_CASE(set_takes_each_upatch_once),
-	UNIT_CASE(member_type_is_bpf_or_java),
+	UNIT_CASE(member_type_selects_bpf_java_or_node),
 	UNIT_CASE(init_event_tells_java_from_bpf),
 	{}
 };

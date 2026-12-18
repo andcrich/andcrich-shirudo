@@ -419,12 +419,15 @@ static size_t read_reply(char *data, size_t size, size_t members, void *arg)
 static bool valid_url(const char *url, __u16 port)
 {
 	char prefix[sizeof(NODE_WS_PREFIX) + 6];
-	const char *uuid = url;
+	const char *uuid;
 	size_t i;
+	int len;
 
-	if (strsprintf(prefix, sizeof(prefix), NODE_WS_PREFIX "%u/", port) < 0 ||
-	    !str_skip_prefix(&uuid, prefix) || strlen(uuid) != 36)
+	len = strsprintf(prefix, sizeof(prefix), NODE_WS_PREFIX "%u/", port);
+	if (len < 0 || strlen(url) != (size_t)len + 36 ||
+	    memcmp(url, prefix, (size_t)len))
 		return false;
+	uuid = url + len;
 	for (i = 0; i < 36; i++) {
 		if (i == 8 || i == 13 || i == 18 || i == 23) {
 			if (uuid[i] != '-')
@@ -545,6 +548,8 @@ static int send_rpc(CURL *curl, curl_socket_t fd, const struct json_emit *json,
 		CURLcode code;
 		int ret;
 
+		if (now_ms() >= until)
+			return -ETIMEDOUT;
 		code = curl_ws_send(curl, json->buf + off, json->len - off,
 				    &sent, off ? 0 : (curl_off_t)json->len, flags);
 		if (code != CURLE_OK && code != CURLE_AGAIN)
@@ -568,6 +573,8 @@ static int receive_rpc(CURL *curl, curl_socket_t fd, struct node_reply *reply,
 		CURLcode code;
 		int ret;
 
+		if (now_ms() >= until)
+			return -ETIMEDOUT;
 		code = curl_ws_recv(curl, reply->data + reply->len,
 				    sizeof(reply->data) - reply->len - 1, &got, &frame);
 		if (code == CURLE_AGAIN) {

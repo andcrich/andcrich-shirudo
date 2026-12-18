@@ -2573,6 +2573,14 @@ R24 Userspace upatches depend on the workload launch environment
    after startup. Attestation covers installation of the signed module.
    Workload logs report activation and each module reports matching
    operations. See :doc:`/upatches/write/node-agents`.
+   Live attachment temporarily opens the Node.js Inspector in the
+   selected workload's network namespace. The attach verifies socket
+   ownership before sending a module. Every process that can reach
+   loopback in that namespace can connect during the activation window.
+   A host must explicitly allow a shared namespace when the target
+   uses the caller's network namespace. The command checks closure and
+   reports when it cannot verify that the listener has stopped.
+
 
 .. _tm-r25:
 

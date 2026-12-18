@@ -124,7 +124,7 @@ static int record_set_entry(void *arg)
 	if (!s->entry[0].seen || !s->entry[1].seen)
 		ret = -EINVAL;
 	else
-		ret = measured_member_type(r->member_type, &type);
+		ret = upatch_member_type(r->member_type, &type);
 	if (!ret)
 		ret = measured_set_add(r->set, &r->n, MEASURED_MAX, r->name,
 				       r->payload_hex, type);
@@ -391,22 +391,6 @@ void measured_upatch_of(struct measured_upatch *e, const struct upatch *u)
 	e->type = u->hdr.type;
 }
 
-int measured_member_type(const char *text, __u32 *type)
-{
-	if (!text[0]) {
-		*type = UPATCH_TYPE_SIGNED_BPF;
-		return 0;
-	}
-	if (!strcmp(text, "java")) {
-		*type = UPATCH_TYPE_JAVA;
-		return 0;
-	}
-	if (!strcmp(text, "node")) {
-		*type = UPATCH_TYPE_NODE;
-		return 0;
-	}
-	return -EINVAL;
-}
 
 int measured_set_add(struct measured_upatch *set, size_t *n, size_t max,
 		     const char *name, const char *payload_hex, __u32 type)
