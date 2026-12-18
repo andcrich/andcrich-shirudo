@@ -35,6 +35,7 @@ int upatch_payload_digest(const struct upatch *u,
  * for a signature no such certificate made, or another negative errno
  * when the check could not run.
  */
+int upatch_agent_verify(const struct upatch *u);
 int java_upatch_verify(const struct upatch *u) __must_check;
 
 /*

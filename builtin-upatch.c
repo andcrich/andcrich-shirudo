@@ -462,7 +462,7 @@ static int cmd_upatch_info(int argc, const char **argv)
 	struct opt_parser p;
 	int opt, err, ret = 1;
 	bool json = false;
-	__u32 attach_len, jar_len;
+	__u32 attach_len, jar_len, module_len;
 
 	OPT_INIT(&p, "upatch info", upatch_info_opts, &upatch_info_help, argc,
 		 argv, 1);
@@ -504,6 +504,7 @@ static int cmd_upatch_info(int argc, const char **argv)
 	upatch_header_name(&u, name);
 	upatch_signed_attach(&u, &attach_len);
 	upatch_signed_jar(&u, &jar_len);
+	upatch_signed_node(&u, &module_len);
 	unload_payload = upatch_signed_unload_payload(&u);
 
 	if (json) {
@@ -538,6 +539,8 @@ static int cmd_upatch_info(int argc, const char **argv)
 		}
 		json_kv_int(&e, "attach_metadata_len", attach_len);
 		json_kv_int(&e, "jar_len", jar_len);
+		if (u.hdr.type == UPATCH_TYPE_NODE)
+			json_kv_int(&e, "module_len", module_len);
 		if (unload_payload) {
 			hex_encode(unload_payload, 32, payload_hex);
 			json_kv_string(&e, "unload_payload_sha256", payload_hex);
@@ -592,8 +595,8 @@ static int cmd_upatch_info(int argc, const char **argv)
 	printf("\n");
 	printf("%-22s %zu bytes\n", "File size:", u.map_size);
 
-	/* A Java upatch runs no loader; its jar is a signed section. */
-	if (u.hdr.type != UPATCH_TYPE_JAVA) {
+	/* Only BPF upatches carry a loader. */
+	if (u.hdr.type == UPATCH_TYPE_SIGNED_BPF) {
 		printf("\nLoader:\n");
 		printf("  %-22s %u\n", "Instructions offset:",
 		       u.hdr.loader_insns_off);
@@ -620,7 +623,9 @@ static int cmd_upatch_info(int argc, const char **argv)
 		printf("  %-22s %u bytes\n", "Attach metadata:", attach_len);
 	else
 		printf("  %-22s none\n", "Attach metadata:");
-	if (jar_len)
+	if (u.hdr.type == UPATCH_TYPE_NODE)
+		printf("  %-22s %u bytes\n", "Node.js module:", module_len);
+	else if (jar_len)
 		printf("  %-22s %u bytes\n", "Java agent jar:", jar_len);
 	else
 		printf("  %-22s none\n", "Java agent jar:");
@@ -3207,6 +3212,12 @@ static int upatch_apply(struct upatch *u, const char *label, bool verify_only,
 
 	if (u->hdr.type == UPATCH_TYPE_JAVA)
 		return java_apply(u, label, verify_only, rep);
+	if (u->hdr.type == UPATCH_TYPE_NODE) {
+		pr_err("upatch: %s: Node.js activation is unavailable", label);
+		rep_fail(rep, "pre_flight", "unknown", EOPNOTSUPP,
+			 "Node.js activation is unavailable");
+		return 1;
+	}
 	sl.vlog = xmalloc(VERIFIER_LOG_MAX);
 	if (!sl.vlog) {
 		rep_fail(rep, "parse", "unknown", ENOMEM, "out of memory");
@@ -4110,6 +4121,12 @@ static int upatch_unload(const struct op_args *args, int fd)
 		pr_err("upatch unload: read %s: %s", file, strerror(-err));
 		rep_fail(&rep, "parse", "parser_rejected", -err,
 			 "cannot read .upatch");
+		goto done;
+	}
+	if (u.hdr.type == UPATCH_TYPE_NODE) {
+		pr_err("upatch unload: %s: Node.js activation is unavailable", file);
+		rep_fail(&rep, "pre_flight", "unknown", EOPNOTSUPP,
+			 "Node.js activation is unavailable");
 		goto done;
 	}
 	if (!upatch_is_unload(&u)) {

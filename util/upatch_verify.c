@@ -45,15 +45,17 @@ int upatch_payload_digest(const struct upatch *u,
 			upatch_data(u), u->hdr.data_len, out);
 }
 
-static bool java_sections_complete(const struct upatch *u)
+static bool agent_sections_complete(const struct upatch *u)
 {
 	__u32 len;
 
-	if (u->hdr.type != UPATCH_TYPE_JAVA ||
-	    upatch_signed_type(u) != UPATCH_TYPE_JAVA || !upatch_name_signed(u))
+	if ((u->hdr.type != UPATCH_TYPE_JAVA && u->hdr.type != UPATCH_TYPE_NODE) ||
+	    upatch_signed_type(u) != u->hdr.type || !upatch_name_signed(u))
 		return false;
 	if (upatch_is_unload(u))
 		return upatch_signed_unload_payload(u);
+	if (u->hdr.type == UPATCH_TYPE_NODE)
+		return upatch_signed_node(u, &len);
 	return upatch_signed_jar(u, &len);
 }
 
@@ -85,7 +87,7 @@ static int signer_enrolled(const struct trusted_set *set,
 	return ret ? 0 : -EKEYREJECTED;
 }
 
-static int java_signature_verify(const struct upatch *u)
+static int agent_signature_verify(const struct upatch *u)
 {
 	struct trusted_set *set;
 	__u8 signer[32];
@@ -108,19 +110,24 @@ static int java_signature_verify(const struct upatch *u)
 	return ret;
 }
 
-int java_upatch_verify(const struct upatch *u)
+int upatch_agent_verify(const struct upatch *u)
 {
 	__u8 digest[UPATCH_PAYLOAD_HASH_LEN];
 	int ret;
 
-	if (!java_sections_complete(u))
+	if (!agent_sections_complete(u))
 		return -EBADMSG;
 	ret = upatch_payload_digest(u, digest);
 	if (ret)
 		return ret;
 	if (memneq_explicit(digest, u->hdr.payload_sha256, sizeof(digest)))
 		return -EBADMSG;
-	return java_signature_verify(u);
+	return agent_signature_verify(u);
+}
+
+int java_upatch_verify(const struct upatch *u)
+{
+	return u->hdr.type == UPATCH_TYPE_JAVA ? upatch_agent_verify(u) : -EBADMSG;
 }
 
 int upatch_verify_fd(int fd, const __u8 payload[UPATCH_PAYLOAD_HASH_LEN],

@@ -8,8 +8,9 @@
 shirudo build
 =============
 
-Write a ``.upatch`` containing a SignedBPF loader, a signed Java agent
-``.jar``, an unsigned BPF object, or a signed unload directive.
+Write a ``.upatch`` containing a SignedBPF loader, a signed Java agent,
+a signed Node.js agent, an unsigned BPF object, or a signed unload
+directive.
 
 Runs on: operator host, without the image gate. Requires: the
 ``shirudo-build`` helper, a key and certificate for signing, and clang
@@ -20,13 +21,13 @@ Usage
 
 .. code-block:: none
 
-   shirudo build <input.bpf.c|.bpf.o|.jar> [-o <path>] [--name <upatch-name>]
+   shirudo build <input.bpf.c|.bpf.o|.jar|.cjs> [-o <path>] [--name <upatch-name>]
                  [--keys-dir <dir>] [--key <signing_key.pem>] [--cert <cert.der>]
                  [--vmlinux <vmlinux.h>] [--extra-cflags '<flags>']
                  [--sysroot <dir>] [--uprobe-file <path>=<file>]...
                  [--emit-artifacts] [--bpf]
    shirudo build --unload <upatch-name> [-o <path>]
-                 [--payload-sha256 <hex> [--java]]
+                 [--payload-sha256 <hex> [--java|--node]]
                  [--keys-dir <dir>] [--key <signing_key.pem>] [--cert <cert.der>]
    shirudo build --help
    shirudo-build --help
@@ -54,7 +55,7 @@ Building a upatch
    ``/var/lib/shirudo/keys``. The key must be a regular file with mode
    0600 and the certificate readable.
 #. It selects the output: ``-o``, else the input path with a trailing
-   ``.c``, ``.o`` or ``.jar`` replaced by ``.upatch``, beside the input
+   ``.c``, ``.o``, ``.jar`` or ``.cjs`` replaced by ``.upatch``, beside the input
    (``fix.bpf.c`` becomes ``fix.bpf.upatch``, ``agent.jar``
    ``agent.upatch``).
 #. For a ``.bpf.c`` input, it finds ``vmlinux.h``: ``--vmlinux``, else
@@ -84,10 +85,10 @@ Building a upatch
    not searched. The object goes to a temporary file in
    ``/tmp``, or with ``--emit-artifacts`` beside the output.
 #. A ``.bpf.o`` or ``.o`` input is packaged as it is. A ``.jar`` input is
-   a Java agent, see `Building a Java upatch`_. Any other input is
-   refused.
+   a Java agent, see `Building a Java upatch`_. A ``.cjs`` input
+   is a CommonJS module, see `Building a Node.js upatch`_.
 #. It names the upatch: ``--name``, else the input file name without
-   ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``.
+   ``.bpf.c``, ``.bpf.o``, ``.o``, ``.jar`` or ``.cjs``.
 #. For SignedBPF, it generates the loader for the object, signs it with
    the key and writes the artifact. The detached CMS signature covers the loader
    instructions and the loader's data, which hold the payload and the
@@ -145,6 +146,14 @@ type and the jar, and the detached CMS signature covers that data alone
 The helper prints ``wrote <output> (java sig=<n> data=<n> name=<name>)``.
 :doc:`/upatches/write/java-agents` describes what a target does with it.
 
+Building a Node.js upatch
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Sign a self-contained CommonJS module from a ``.cjs`` file. The helper
+refuses an empty file or one containing a NUL byte. The module and its
+signature must fit the 16 MiB artifact limit. The signed data carries
+the name, payload type and module. Target activation is unavailable.
+
 Signing an unload directive
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -158,10 +167,10 @@ digest:
 #. Without ``--payload-sha256``, the helper reads the digest from
    ``/var/lib/shirudo/upatches/<name>.upatch`` on the host it runs on,
    and refuses with exit status 2 when that file is absent. It signs a
-   Java directive when that upatch is a Java one.
-#. With ``--payload-sha256``, ``--java`` signs the directive of a Java
-   upatch: no unload program, the name, the payload type and the digest
-   in the signed data.
+   directive of the archived upatch's kind.
+#. With ``--payload-sha256``, use ``--java`` for a Java upatch or
+   ``--node`` for a Node.js upatch. Their directives carry the name, the
+   payload type and the digest in the signed data.
 #. The output is ``-o``, else ``<name>.unload.upatch`` in the current
    directory.
 
@@ -266,6 +275,11 @@ Options
      - off
      - Sign the directive of a Java upatch. Only with ``--unload`` and
        ``--payload-sha256``.
+   * - ``--node``
+     - none
+     - off
+     - Sign the directive of a Node.js upatch. Only with ``--unload`` and
+       ``--payload-sha256``.
    * - ``-h``, ``--help``
      - none
      -
@@ -293,8 +307,8 @@ Exit status
      - A usage error: an unknown option or one given twice, a value
        missing or empty, a second input, an input that is not
        ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``, no input, an input
-       together with ``--unload``, ``--java`` without ``--unload`` and
-       ``--payload-sha256``, a ``--payload-sha256`` that is not 64
+       together with ``--unload``, ``--java`` or ``--node`` without both
+       ``--unload`` and ``--payload-sha256``, a ``--payload-sha256`` that is not 64
        hexadecimal characters, a ``--uprobe-file`` that is not
        ``<path>=<file>`` with an absolute ``<path>``, or names a
        ``<path>`` twice or a 65th one, or ``--sysroot`` or

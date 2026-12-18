@@ -106,8 +106,8 @@ static int validate_bpf_bounds(const struct upatch_host_header *h,
 	return 0;
 }
 
-/* A Java payload is all data: none of the loader's fields apply. */
-static int validate_java_bounds(const struct upatch_host_header *h)
+/* Userspace payloads have no BPF loader. */
+static int validate_agent_bounds(const struct upatch_host_header *h)
 {
 	if (h->loader_insns_off || h->loader_insns_len ||
 	    h->log_buf_sz || h->nr_maps || h->nr_progs ||
@@ -132,7 +132,8 @@ static int validate_bounds(const struct upatch_host_header *h,
 	case UPATCH_TYPE_SIGNED_BPF:
 		return validate_bpf_bounds(h, n);
 	case UPATCH_TYPE_JAVA:
-		return validate_java_bounds(h);
+	case UPATCH_TYPE_NODE:
+		return validate_agent_bounds(h);
 	default:
 		return -EINVAL;
 	}
@@ -271,6 +272,8 @@ static void forget_signed_sections(struct upatch *u)
 	u->signed_type = NULL;
 	u->signed_jar = NULL;
 	u->signed_jar_len = 0;
+	u->signed_node = NULL;
+	u->signed_node_len = 0;
 }
 
 /*
@@ -368,6 +371,13 @@ static void parse_signed_sections(struct upatch *u)
 			u->signed_jar = data + off;
 			u->signed_jar_len = len;
 			break;
+		case UPATCH_SECTION_NODE:
+			bit = 128;
+			if (!len || memchr(data + off, '\0', len))
+				goto reject;
+			u->signed_node = data + off;
+			u->signed_node_len = len;
+			break;
 		default:
 			goto reject;
 		}
@@ -378,6 +388,16 @@ static void parse_signed_sections(struct upatch *u)
 	return;
 reject:
 	forget_signed_sections(u);
+}
+
+static bool node_sections_complete(const struct upatch *u)
+{
+	if (!upatch_name_signed(u) || u->signed_jar || u->signed_attach ||
+	    u->signed_policy_labels || u->decoder_blob)
+		return false;
+	if (upatch_is_unload(u))
+		return u->signed_unload_payload && !u->signed_node;
+	return u->signed_node && !u->signed_unload_payload;
 }
 
 static int upatch_parse(const void *data, size_t size,
@@ -402,7 +422,9 @@ static int upatch_parse(const void *data, size_t size,
 	 * The header is not signed: a type it names that the signed
 	 * sections do not would route the bytes to the wrong verifier.
 	 */
-	if (upatch_signed_type(out) != out->hdr.type) {
+	if (upatch_signed_type(out) != out->hdr.type ||
+	    (out->hdr.type == UPATCH_TYPE_NODE &&
+	     !node_sections_complete(out))) {
 		ret = -EINVAL;
 		goto err;
 	}
@@ -571,7 +593,14 @@ bool upatch_is_unload(const struct upatch *u)
 
 const char *upatch_type_str(const struct upatch *u)
 {
-	return u->hdr.type == UPATCH_TYPE_JAVA ? "java" : "bpf";
+	switch (u->hdr.type) {
+	case UPATCH_TYPE_JAVA:
+		return "java";
+	case UPATCH_TYPE_NODE:
+		return "node";
+	default:
+		return "bpf";
+	}
 }
 
 __u32 upatch_signed_type(const struct upatch *u)
@@ -585,6 +614,12 @@ const void *upatch_signed_jar(const struct upatch *u, __u32 *len)
 {
 	*len = u->map ? u->signed_jar_len : 0;
 	return u->map ? u->signed_jar : NULL;
+}
+
+const void *upatch_signed_node(const struct upatch *u, __u32 *len)
+{
+	*len = u->map ? u->signed_node_len : 0;
+	return u->map ? u->signed_node : NULL;
 }
 
 bool upatch_has_decoders(const struct upatch *u)

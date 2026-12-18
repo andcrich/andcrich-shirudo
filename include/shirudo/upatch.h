@@ -17,8 +17,8 @@
 /*
  * The PKCS#7 signature covers insns || data (the gen_loader metadata
  * blob), verified by the kernel at load time; payload_sha256 is SHA-256
- * of that same concatenation. A Java payload has no insns, and the target
- * verifies its signature over the data against the sealed certificates.
+ * of that same concatenation. Java and Node.js payloads have no insns. The target
+ * verifies their signatures over the data against the sealed certificates.
  * See the kernel's Documentation/bpf/signing.rst and
  * Documentation/reference/formats/upatch-format.rst in this tree.
  */
@@ -31,6 +31,7 @@ enum upatch_type {
 	UPATCH_TYPE_SIGNED_BPF = 1,
 	UPATCH_TYPE_JAVA = 2,
 	UPATCH_TYPE_PLAIN_BPF = 3,
+	UPATCH_TYPE_NODE = 4,
 };
 
 #define UPATCH_NAME_MAX		256
@@ -75,9 +76,9 @@ BUILD_BUG_ON(sizeof(struct upatch_header) != UPATCH_HEADER_SIZE);
  * ignores the bytes behind its own.
  * A LOAD carries its name and its attach metadata, an UNLOAD directive
  * the name of its target and the payload digest it expects, and a LOAD
- * carries decoders when its programs declare any. A Java upatch carries
- * its payload type, which the header's type must match, and a Java LOAD
- * its agent .jar.
+ * carries decoders when its programs declare any. Java and Node.js upatches carry their
+ * payload type, which the header's type must match. A userspace LOAD
+ * also carries its agent.
  */
 #define UPATCH_SIGNED_TRAILER_MAGIC	0x52544753u	/* "SGTR" le */
 #define UPATCH_SIGNED_VERSION		1u
@@ -91,6 +92,7 @@ enum upatch_section_tag {
 	UPATCH_SECTION_POLICY_LABELS	= 0x4c504853u,	/* "SHPL" le */
 	UPATCH_SECTION_TYPE	= 0x50595450u,	/* "PTYP" le */
 	UPATCH_SECTION_JAR	= 0x4156414au,	/* "JAVA" le */
+	UPATCH_SECTION_NODE	= 0x45444f4eu,	/* "NODE" le */
 };
 
 #define UPATCH_POLICY_LABELS_MAGIC	0x4c504853u	/* "SHPL" le */

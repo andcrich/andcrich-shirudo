@@ -666,11 +666,37 @@ static void java_header_needs_the_signed_type(void)
 	f.trailer.nr_sections = cpu_to_le32(2);
 	EXPECT_EQ(upatch_open_memory(&f, sizeof(f), &u), -EINVAL);
 	java_load(&f, UPATCH_TYPE_JAVA);
-	f.header.type = cpu_to_le32(4);
+	f.header.type = cpu_to_le32(UPATCH_TYPE_NODE);
 	EXPECT_EQ(upatch_open_memory(&f, sizeof(f), &u), -EINVAL);
 	java_load(&f, UPATCH_TYPE_JAVA);
 	f.header.type = cpu_to_le32(UPATCH_TYPE_PLAIN_BPF);
 	EXPECT_EQ(upatch_open_memory(&f, sizeof(f), &u), -ENOEXEC);
+}
+
+static void node_load_needs_a_signed_module(void)
+{
+	struct java_fixture f;
+	struct upatch u;
+	const void *module;
+	__u32 len;
+
+	java_load(&f, UPATCH_TYPE_NODE);
+	f.header.type = cpu_to_le32(UPATCH_TYPE_NODE);
+	EXPECT_EQ(upatch_open_memory(&f, sizeof(f), &u), -EINVAL);
+
+	f.dir[1].tag = cpu_to_le32(UPATCH_SECTION_NODE);
+	memcpy(f.jar, "void 0; ", sizeof(f.jar));
+	ASSERT_EQ(upatch_open_memory(&f, sizeof(f), &u), 0);
+	EXPECT_STREQ(upatch_type_str(&u), "node");
+	EXPECT_UEQ(upatch_signed_type(&u), UPATCH_TYPE_NODE);
+	EXPECT_TRUE(upatch_name_signed(&u));
+	module = upatch_signed_node(&u, &len);
+	EXPECT_UEQ(len, sizeof(f.jar));
+	EXPECT_TRUE(module && !memcmp(module, f.jar, sizeof(f.jar)));
+	upatch_close(&u);
+
+	f.jar[0] = 0;
+	EXPECT_EQ(upatch_open_memory(&f, sizeof(f), &u), -EINVAL);
 }
 
 static void java_header_carries_no_loader(void)
@@ -773,6 +799,7 @@ static const struct unit_case cases[] = {
 	UNIT_CASE(xdp_masks_are_signed_and_bounded),
 	UNIT_CASE(xdp_programs_select_disjoint_classes),
 	UNIT_CASE(java_load_opens_with_its_jar),
+	UNIT_CASE(node_load_needs_a_signed_module),
 	UNIT_CASE(java_header_needs_the_signed_type),
 	UNIT_CASE(java_header_carries_no_loader),
 	UNIT_CASE(one_signature_keeps_its_sections_in_one_split),

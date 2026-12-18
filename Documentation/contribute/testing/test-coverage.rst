@@ -292,6 +292,10 @@ signed config image.
        the programs of a upatch; a missing probe, a binary without a build
        ID, a relative path, a probe without provider or name, other
        ``usdt`` forms and a program without ``usdt.bpf.h`` are refused.
+   * - ``t3016-node-build``
+     - A CommonJS module signs into a Node.js upatch and a directive
+       that names its digest. The Node.js payload type is signed.
+       Empty modules and modules with NUL bytes are refused.
    * - ``t3022-plain-bpf-build``
      - ``build --bpf`` writes the header of an unsigned BPF object and
        the object's bytes as they were, and refuses ``--keys-dir``,

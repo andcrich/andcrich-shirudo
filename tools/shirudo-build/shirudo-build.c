@@ -47,6 +47,7 @@ enum build_opt {
 	BUILD_UNLOAD,
 	BUILD_PAYLOAD_SHA256,
 	BUILD_JAVA,
+	BUILD_NODE,
 	BUILD_BPF,
 	BUILD_EMIT_ARTIFACTS,
 	BUILD_SYSROOT,
@@ -80,6 +81,8 @@ static const struct opt_spec build_opts[] = {
 	[BUILD_JAVA] = { "--java", 0, 0, NULL,
 		"with --unload and --payload-sha256, sign the directive of a "
 		"Java upatch, which the archive tells otherwise" },
+	[BUILD_NODE] = { "--node", 0, 0, NULL,
+		"with --unload and --payload-sha256, sign a Node.js unload directive" },
 	[BUILD_BPF] = { "--bpf", 0, 0, NULL,
 		"embed an unsigned BPF ELF object without a loader" },
 	[BUILD_EMIT_ARTIFACTS] = { "--emit-artifacts", 0, 0, NULL,
@@ -98,14 +101,14 @@ static const struct help_section build_sections[] = {
 };
 
 static const struct help build_help = {
-	.usage	    = "shirudo build <input.bpf.c|.bpf.o|.jar> "
+	.usage	    = "shirudo build <input.bpf.c|.bpf.o|.jar|.cjs> "
 		      "[-o <path>] [options]\n"
 		      "       shirudo build --unload <upatch-name> "
 		      "[-o <path>] [options]",
 	.summary    = "Compile a .bpf.c, or take a .bpf.o or a Java agent "
-		      ".jar, and sign it into a\n.upatch, or sign the UNLOAD "
-		      "directive of a loaded upatch.\nprobe.bpf.c becomes "
-		      "probe.bpf.upatch, agent.jar agent.upatch. Runs on the\n"
+		      ".jar or Node.js .cjs, and sign it into a .upatch,\n"
+		      "or sign the UNLOAD directive of a loaded upatch.\n"
+		      "probe.bpf.c becomes probe.bpf.upatch. Runs on the\n"
 		      "operator host, with the signing key.",
 	.sections   = build_sections,
 	.n_sections = ARRAY_SIZE(build_sections),
@@ -128,7 +131,8 @@ static int derive_output(const char *input, char *buf, size_t buf_sz)
 	if (name_has_suffix(input, stem, ".c") ||
 	    name_has_suffix(input, stem, ".o"))
 		stem -= 2;
-	else if (name_has_suffix(input, stem, ".jar"))
+	else if (name_has_suffix(input, stem, ".jar") ||
+		 name_has_suffix(input, stem, ".cjs"))
 		stem -= 4;
 
 	if (strsprintf(buf, buf_sz, "%.*s.upatch", (int)stem, input) < 0)
@@ -214,7 +218,8 @@ static int build_upatch_main(int argc, const char **args,
 	char name_buf[256];
 	const char *bpf_o;
 	int emit_artifacts = 0;
-	bool java = false, bpf = false;
+	enum upatch_type kind = UPATCH_TYPE_SIGNED_BPF;
+	bool agent_input, bpf = false;
 	int pkey_explicit = 0;
 	int cert_explicit = 0;
 	struct opt_parser p;
@@ -253,8 +258,17 @@ static int build_upatch_main(int argc, const char **args,
 			payload_sha256_hex = p.value;
 			break;
 		case BUILD_JAVA:
-			java = true;
+		case BUILD_NODE: {
+			enum upatch_type selected = opt == BUILD_JAVA ?
+				UPATCH_TYPE_JAVA : UPATCH_TYPE_NODE;
+
+			if (kind != UPATCH_TYPE_SIGNED_BPF && kind != selected) {
+				opt_usage(&p, "--java and --node are mutually exclusive");
+				return EXIT_USAGE;
+			}
+			kind = selected;
 			break;
+		}
 		case BUILD_BPF:
 			bpf = true;
 			break;
@@ -300,22 +314,24 @@ static int build_upatch_main(int argc, const char **args,
 		return EXIT_USAGE;
 	}
 	if (!unload_name && !input) {
-		opt_usage(&p, "takes <input.bpf.c|.bpf.o|.jar> or --unload <upatch-name>");
+		opt_usage(&p, "takes <input.bpf.c|.bpf.o|.jar|.cjs> or --unload <upatch-name>");
 		return EXIT_USAGE;
 	}
-	if (java && (!unload_name || !payload_sha256_hex)) {
-		opt_usage(&p, "--java takes --unload and --payload-sha256");
+	if (kind != UPATCH_TYPE_SIGNED_BPF && (!unload_name || !payload_sha256_hex)) {
+		opt_usage(&p, "%s takes --unload and --payload-sha256",
+			  kind == UPATCH_TYPE_JAVA ? "--java" : "--node");
 		return EXIT_USAGE;
 	}
-	if (bpf && (unload_name ||
-		    name_has_suffix(input, strlen(input), ".jar") ||
+	agent_input = input && (name_has_suffix(input, strlen(input), ".jar") ||
+				name_has_suffix(input, strlen(input), ".cjs"));
+	if (bpf && (unload_name || agent_input ||
 		    usrc->nr_files || usrc->sysroot ||
 		    keys_dir_arg || pkey_explicit || cert_explicit)) {
 		opt_usage(&p, "--bpf takes a BPF input without --sysroot, --uprobe-file, --keys-dir, --key or --cert");
 		return EXIT_USAGE;
 	}
 	if ((usrc->nr_files || usrc->sysroot) &&
-	    (unload_name || name_has_suffix(input, strlen(input), ".jar"))) {
+	    (unload_name || agent_input)) {
 		opt_usage(&p, "--sysroot and --uprobe-file go with a .bpf.c or .bpf.o input");
 		return EXIT_USAGE;
 	}
@@ -374,7 +390,7 @@ static int build_upatch_main(int argc, const char **args,
 			if (upatch_open(archive, &u) == 0) {
 				memcpy(payload_sha256, u.hdr.payload_sha256,
 				       sizeof(payload_sha256));
-				java = u.hdr.type == UPATCH_TYPE_JAVA;
+				kind = u.hdr.type;
 				upatch_close(&u);
 				pr_info("%s: --payload-sha256 derived from archive %s",
 					build_cmd, archive);
@@ -395,10 +411,10 @@ static int build_upatch_main(int argc, const char **args,
 			output = output_buf;
 		}
 
-		if (java)
-			ret = build_package_java_unload(unload_name,
-							payload_sha256, output,
-							pkey, cert);
+		if (kind == UPATCH_TYPE_JAVA || kind == UPATCH_TYPE_NODE)
+			ret = build_package_agent_unload(kind, unload_name,
+							 payload_sha256, output,
+							 pkey, cert);
 		else
 			ret = build_package_unload(unload_name, payload_sha256,
 						   output, pkey, cert);
@@ -435,8 +451,11 @@ static int build_upatch_main(int argc, const char **args,
 		name = name_buf;
 	}
 
-	if (name_has_suffix(input, strlen(input), ".jar")) {
-		ret = build_package_java_load(input, output, name, pkey, cert);
+	if (agent_input) {
+		kind = name_has_suffix(input, strlen(input), ".jar") ?
+			UPATCH_TYPE_JAVA : UPATCH_TYPE_NODE;
+		ret = build_package_agent_load(kind, input, output, name,
+					       pkey, cert);
 		if (ret == 0 && emit_artifacts)
 			printf("emitted:\n  upatch: %s\n", output);
 		return ret ? 1 : 0;
@@ -479,7 +498,7 @@ static int build_upatch_main(int argc, const char **args,
 	} else if (name_has_suffix(input, strlen(input), ".o")) {
 		bpf_o = input;		/* decoder paths resolve from the cwd */
 	} else {
-		pr_err("%s: input must be .bpf.c, .bpf.o or .jar", build_cmd);
+		pr_err("%s: input must be .bpf.c, .bpf.o, .jar or .cjs", build_cmd);
 		return 2;
 	}
 

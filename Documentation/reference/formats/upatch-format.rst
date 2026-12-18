@@ -165,6 +165,7 @@ Header
        Java (``UPATCH_TYPE_JAVA``) is ``2`` (see `Java payloads`_).
        PlainBPF (``UPATCH_TYPE_PLAIN_BPF``) is ``3`` (see
        `Unsigned BPF objects`_).
+       Node.js (``UPATCH_TYPE_NODE``) is ``4`` (see `Node.js payloads`_).
        For signed artifacts, equal to the signed ``PTYP`` section, or
        ``1`` if absent.
    * - 356
@@ -216,6 +217,7 @@ Signature
      - At most 16 KiB from the writer. The kernel accepts at most 64 KiB.
    * - Verifier
      - For a Java payload, the target in userspace, see `Java payloads`_.
+       See `Node.js payloads`_ for Node.js artifacts.
        For a BPF payload, the kernel, during ``BPF_PROG_LOAD`` of the loader, with
        ``attr.keyring_id`` set to ``KEY_SPEC_BPF_KEYRING`` (the ``.bpf``
        keyring). The target passes ``data`` as the frozen value of a
@@ -346,17 +348,32 @@ Section tags
      - ``0x50595450``
      - 4
      - The payload type, a little-endian ``__u32`` equal to the header
-       ``type``. Required in a Java payload, absent from a BPF one.
+       ``type``. Required in a Java or Node.js payload, absent from a BPF one.
    * - ``JAVA``
      - ``0x4156414a``
      - variable, non-zero
      - The Java agent ``.jar``, byte for byte. Required in a Java load
        artifact.
 
+   * - ``NODE``
+     - ``0x45444f4e``
+     - variable, non-zero
+     - The CommonJS module, with no NUL bytes. Required in a Node.js
+       load artifact.
+
 For a BPF payload the writer emits ``NAME``, then ``UNLD`` for an unload
 directive, or ``UPGM`` and optional ``DCDB`` and ``SHPL`` sections for a
-load artifact. For a Java payload it emits ``NAME`` and ``PTYP``, then
-``UNLD`` for an unload directive or ``JAVA`` for a load artifact.
+load artifact. For a Java or Node.js payload it emits ``NAME`` and
+``PTYP``, then ``UNLD`` for an unload directive or the corresponding
+``JAVA`` or ``NODE`` section for a load artifact.
+
+Node.js payloads
+~~~~~~~~~~~~~~~~
+
+A Node.js upatch (``type`` 4) has no BPF loader. Its signed sections
+contain ``NAME`` and ``PTYP``, then ``NODE`` for a load or ``UNLD`` for
+an unload directive. The detached CMS signature covers the data alone.
+The target refuses activation of this payload type.
 
 Java payloads
 ~~~~~~~~~~~~~

@@ -2340,15 +2340,16 @@ int build_package_unload(const char *upatch_name,
 }
 
 /*
- * A Java upatch has no loader: its data is the signed sections alone,
- * NAME and PTYP, then the jar of a load or the digest an unload expects.
+ * A userspace upatch contains only the signed data: NAME, PTYP and
+ * the agent or the digest an unload expects.
  * The target verifies the signature over that data in userspace.
  */
-static int finalize_java(const char *out_path, const char *upatch_name,
-			 __u32 flags, const struct signed_section *payload,
-			 const char *pkey_path, const char *cert_path)
+static int finalize_agent(const char *out_path, const char *upatch_name,
+			  enum upatch_type kind, __u32 flags,
+			  const struct signed_section *payload,
+			  const char *pkey_path, const char *cert_path)
 {
-	__le32 type = cpu_to_le32(UPATCH_TYPE_JAVA);
+	__le32 type = cpu_to_le32(kind);
 	char signed_name[UPATCH_NAME_MAX] = {};
 	__u32 signed_data_len = 0, data_off;
 	struct signed_section sections[3];
@@ -2390,12 +2391,12 @@ static int finalize_java(const char *out_path, const char *upatch_name,
 	if (check_add_overflow(sizeof(hdr), sio.signature_sz, &data_off) ||
 	    data_off > UPATCH_FILE_MAX ||
 	    signed_data_len > UPATCH_FILE_MAX - data_off) {
-		pr_err("%s: the jar and its signature do not fit a upatch of %u bytes",
+		pr_err("%s: the agent and its signature do not fit a upatch of %u bytes",
 		       upatch_name, UPATCH_FILE_MAX);
 		err = -E2BIG;
 		goto out;
 	}
-	err = pack_header(&hdr, upatch_name, UPATCH_TYPE_JAVA, flags,
+	err = pack_header(&hdr, upatch_name, kind, flags,
 			  sio.payload_sha256, 0, 0,
 			  (__u32)sizeof(hdr), (__u32)sio.signature_sz,
 			  data_off, signed_data_len, 0, 0, 0, 0);
@@ -2404,10 +2405,12 @@ static int finalize_java(const char *out_path, const char *upatch_name,
 				     sio.signature_sz, signed_data,
 				     signed_data_len);
 	if (!err && build_cmd_reports)
-		pr_info("%s: wrote %s, %s %s, a Java agent of %u bytes",
+		pr_info("%s: wrote %s, %s %s, a %s agent of %u bytes",
 			build_cmd, out_path,
 			(flags & DIRECTIVE_UNLOAD) ? "unload directive of" :
-			"upatch", upatch_name, signed_data_len);
+			"upatch", upatch_name,
+			kind == UPATCH_TYPE_JAVA ? "Java" : "Node.js",
+			signed_data_len);
 out:
 	xfree(sig_buf, MAX_SIG_SIZE);
 	xfree(signed_data, signed_data_len);
@@ -2435,49 +2438,59 @@ static int check_agent_jar(const char *path, const __u8 *buf, size_t len)
 	return err;
 }
 
-int build_package_java_load(const char *jar_path, const char *out_path,
-			    const char *upatch_name,
-			    const char *pkey_path, const char *cert_path)
+int build_package_agent_load(enum upatch_type kind, const char *source,
+			     const char *out_path, const char *upatch_name,
+			     const char *pkey_path, const char *cert_path)
 {
-	struct signed_section jar;
+	struct signed_section agent;
 	size_t len = 0;
 	__u8 *buf;
 	int err;
 
+	if (kind != UPATCH_TYPE_JAVA && kind != UPATCH_TYPE_NODE)
+		return -EINVAL;
 	err = check_upatch_name(upatch_name);
 	if (err)
 		return err;
-	err = read_file(jar_path, UPATCH_FILE_MAX, &buf, &len);
+	err = read_file(source, UPATCH_FILE_MAX, &buf, &len);
 	if (err) {
-		pr_err("%s: read %s: %s", build_cmd, jar_path, strerror(-err));
+		pr_err("%s: read %s: %s", build_cmd, source, strerror(-err));
 		return err;
 	}
-	err = check_agent_jar(jar_path, buf, len);
-	if (err)
-		goto out;
-	jar = (struct signed_section){ UPATCH_SECTION_JAR, buf, (__u32)len };
-	err = finalize_java(out_path, upatch_name, 0, &jar, pkey_path,
-			    cert_path);
-out:
+	if (kind == UPATCH_TYPE_JAVA) {
+		err = check_agent_jar(source, buf, len);
+	} else if (!len || memchr(buf, '\0', len)) {
+		pr_err("%s: %s must be nonempty JavaScript without NUL bytes",
+		       build_cmd, source);
+		err = -EINVAL;
+	}
+	agent = (struct signed_section){
+		kind == UPATCH_TYPE_JAVA ? UPATCH_SECTION_JAR : UPATCH_SECTION_NODE,
+		buf, (__u32)len,
+	};
+	if (!err)
+		err = finalize_agent(out_path, upatch_name, kind, 0, &agent,
+				     pkey_path, cert_path);
 	xfree(buf, len + 1);
 	return err;
 }
 
-int build_package_java_unload(const char *upatch_name,
-			      const __u8 payload_sha256[32],
-			      const char *out_path,
-			      const char *pkey_path, const char *cert_path)
+int build_package_agent_unload(enum upatch_type kind, const char *upatch_name,
+			       const __u8 payload_sha256[32], const char *out_path,
+			       const char *pkey_path, const char *cert_path)
 {
 	struct signed_section unload = {
 		UPATCH_SECTION_UNLOAD, payload_sha256, UPATCH_PAYLOAD_HASH_LEN,
 	};
 	int err;
 
+	if (kind != UPATCH_TYPE_JAVA && kind != UPATCH_TYPE_NODE)
+		return -EINVAL;
 	err = check_upatch_name(upatch_name);
 	if (err)
 		return err;
-	return finalize_java(out_path, upatch_name, DIRECTIVE_UNLOAD, &unload,
-			     pkey_path, cert_path);
+	return finalize_agent(out_path, upatch_name, kind, DIRECTIVE_UNLOAD,
+			      &unload, pkey_path, cert_path);
 }
 
 static bool is_bpf_object(__u8 *buf, size_t len)

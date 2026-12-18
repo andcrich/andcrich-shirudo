@@ -33,7 +33,7 @@ a package may have:
        source, target                 a file shipped as it is
    [[upatches]]                       up to 128
        source                         the BPF program, names the upatch
-       type                           bpf or java
+       type                           bpf, java or node
        load_target, unload_target     where the artifacts go
      [[upatches.rodata]]              up to 16 per upatch
        symbol, input, generator,      generated .rodata

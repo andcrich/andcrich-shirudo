@@ -62,6 +62,8 @@ struct upatch {
 	const __u8			*signed_type;	/* __le32 */
 	const __u8			*signed_jar;
 	__u32				signed_jar_len;
+	const __u8			*signed_node;
+	__u32				signed_node_len;
 };
 
 struct upatch_decoder_view {
@@ -145,6 +147,8 @@ const void *upatch_signed_policy_labels(const struct upatch *u,
 __u32 upatch_signed_type(const struct upatch *u);
 /* The agent .jar of a Java load, NULL where there is none. */
 const void *upatch_signed_jar(const struct upatch *u, __u32 *len);
+/* The CommonJS module of a Node.js load, NULL where there is none. */
+const void *upatch_signed_node(const struct upatch *u, __u32 *len);
 
 /*
  * A upatch name: [A-Za-z0-9._-]+ not starting with '.', so nothing that

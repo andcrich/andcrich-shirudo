@@ -8,6 +8,8 @@
 #ifndef SHIRUDO_BUILD_PACKAGE_H
 #define SHIRUDO_BUILD_PACKAGE_H
 
+#include <shirudo/upatch.h>
+
 #include <stdbool.h>
 
 #include <shirudo/misc.h>
@@ -32,14 +34,14 @@ int build_package_unload(const char *name,
 int build_package_bpf_object(const char *obj_path, const char *out_upatch,
 			     const char *upatch_name);
 
-/* A Java agent jar, and the unload directive of a Java upatch. */
-int build_package_java_load(const char *jar_path, const char *out_upatch,
-			    const char *upatch_name,
-			    const char *pkey_path, const char *cert_path);
-int build_package_java_unload(const char *name,
-			      const __u8 payload_sha256[32],
-			      const char *out_upatch,
-			      const char *pkey_path, const char *cert_path);
+/* A Java or Node.js agent and the unload directive of that upatch. */
+int build_package_agent_load(enum upatch_type kind, const char *source,
+			     const char *out_upatch, const char *upatch_name,
+			     const char *pkey_path, const char *cert_path);
+int build_package_agent_unload(enum upatch_type kind, const char *name,
+			       const __u8 payload_sha256[32],
+			       const char *out_upatch,
+			       const char *pkey_path, const char *cert_path);
 
 int build_package_patch_rodata(const char *input, const char *output,
 			       const char *symbol, const __u8 *value,

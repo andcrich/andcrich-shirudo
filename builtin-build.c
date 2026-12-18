@@ -26,7 +26,7 @@
 
 /* What build --help prints where the helper, which has the options, is not. */
 static const struct help build_help = {
-	.usage	 = "shirudo build <input.bpf.c|.bpf.o|.jar> [-o <path>] "
+	.usage	 = "shirudo build <input.bpf.c|.bpf.o|.jar|.cjs> [-o <path>] "
 		   "[options]\n"
 		   "       shirudo build --unload <upatch-name> [-o <path>] "
 		   "[options]",

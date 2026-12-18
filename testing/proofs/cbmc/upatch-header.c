@@ -5,7 +5,7 @@
  * The header of a .upatch, the target's first look at a file from disk or
  * a registry, for files of every size: util/upatch.c reads nothing past
  * the header, and the sections of a header it accepts lie inside the file
- * and behind the header, a BPF payload with its loader and a Java payload
+ * and behind the header, a BPF payload with its loader and a userspace payload
  * with none of the loader's fields. An unsigned BPF object, and nothing
  * else, is refused with -ENOEXEC.
  */
@@ -42,13 +42,14 @@ void harness(void)
 	if (ret)
 		return;
 	__CPROVER_assert(h.type == UPATCH_TYPE_SIGNED_BPF ||
-			 h.type == UPATCH_TYPE_JAVA, "a known payload");
+			 h.type == UPATCH_TYPE_JAVA ||
+			 h.type == UPATCH_TYPE_NODE, "a known payload");
 	__CPROVER_assert(inside(h.loader_insns_off, h.loader_insns_len, n) &&
 			 inside(h.signature_off, h.signature_len, n) &&
 			 inside(h.data_off, h.data_len, n),
 			 "every section inside the file, behind the header");
 	__CPROVER_assert(h.signature_len, "a signature");
-	if (h.type == UPATCH_TYPE_JAVA) {
+	if (h.type == UPATCH_TYPE_JAVA || h.type == UPATCH_TYPE_NODE) {
 		__CPROVER_assert(!h.loader_insns_off && !h.loader_insns_len &&
 				 !h.log_buf_sz &&
 				 !h.nr_maps && !h.nr_progs &&

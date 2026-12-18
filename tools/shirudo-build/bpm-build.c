@@ -407,9 +407,12 @@ static bool build_upatch_type_ok(const struct bpm_build_upatch *u)
 {
 	if (!strcmp(u->type, "bpf"))
 		return true;
-	return !strcmp(u->type, "java") &&
-	       name_has_suffix(u->source, strlen(u->source), ".jar") &&
-	       !u->n_rodata && !u->n_policies;
+	if (u->n_rodata || u->n_policies)
+		return false;
+	if (!strcmp(u->type, "java"))
+		return name_has_suffix(u->source, strlen(u->source), ".jar");
+	return !strcmp(u->type, "node") &&
+	       name_has_suffix(u->source, strlen(u->source), ".cjs");
 }
 
 static int build_default_targets(struct bpm_build_upatch *u)
@@ -1261,7 +1264,7 @@ int build_upatch_name(const char *source, char *out, size_t cap)
 		out[n - 6] = '\0';
 	else if (name_has_suffix(out, n, ".o"))
 		out[n - 2] = '\0';
-	else if (name_has_suffix(out, n, ".jar"))
+	else if (name_has_suffix(out, n, ".jar") || name_has_suffix(out, n, ".cjs"))
 		out[n - 4] = '\0';
 	return 0;
 }
@@ -1371,7 +1374,7 @@ static int build_upatch_unload(struct bpm_build_upatch *u, const char *load,
 {
 	__u8 payload[CRYPTO_SHA256_LEN];
 	struct upatch parsed = {};
-	bool java;
+	enum upatch_type kind;
 	int ret;
 
 	if (upatch_open(load, &parsed))
@@ -1386,29 +1389,31 @@ static int build_upatch_unload(struct bpm_build_upatch *u, const char *load,
 	memcpy(payload, parsed.hdr.payload_sha256, sizeof(payload));
 	ret = strscpy(u->type, upatch_type_str(&parsed), sizeof(u->type)) < 0 ?
 	      -EINVAL : 0;
-	java = parsed.hdr.type == UPATCH_TYPE_JAVA;
+	kind = parsed.hdr.type;
 	upatch_close(&parsed);
 	if (ret)
 		return ret;
-	if (java)
-		ret = build_package_java_unload(u->name, payload, unload, pkey,
-						cert);
+	if (kind == UPATCH_TYPE_JAVA || kind == UPATCH_TYPE_NODE)
+		ret = build_package_agent_unload(kind, u->name, payload, unload,
+						 pkey, cert);
 	else
 		ret = build_package_unload(u->name, payload, unload, pkey,
 					   cert);
 	return ret < 0 ? ret : ret ? -EIO : 0;
 }
 
-static int build_java_upatch(struct bpm_build_upatch *u, const char *source,
-			     const char *load, const char *unload,
-			     const char *pkey, const char *cert)
+static int build_agent_upatch(struct bpm_build_upatch *u, const char *source,
+			      const char *load, const char *unload,
+			      const char *pkey, const char *cert)
 {
+	enum upatch_type kind = !strcmp(u->type, "java") ?
+				UPATCH_TYPE_JAVA : UPATCH_TYPE_NODE;
 	char name[UPATCH_NAME_MAX];
 	int ret;
 
 	if (build_upatch_name(source, name, sizeof(name)))
 		return -ENAMETOOLONG;
-	ret = build_package_java_load(source, load, name, pkey, cert);
+	ret = build_package_agent_load(kind, source, load, name, pkey, cert);
 	if (ret)
 		return ret < 0 ? ret : -EIO;
 	return build_upatch_unload(u, load, unload, pkey, cert);
@@ -1467,9 +1472,9 @@ static int build_upatches(struct bpm_build_spec *spec, const char *pkey,
 		if (strscpy(u->load_path, load, sizeof(u->load_path)) < 0 ||
 		    strscpy(u->unload_path, unload, sizeof(u->unload_path)) < 0)
 			return -ENAMETOOLONG;
-		if (!strcmp(u->type, "java")) {
-			ret = build_java_upatch(u, source, load, unload, pkey,
-						cert);
+		if (strcmp(u->type, "bpf")) {
+			ret = build_agent_upatch(u, source, load, unload, pkey,
+						 cert);
 			if (ret)
 				return ret;
 			continue;

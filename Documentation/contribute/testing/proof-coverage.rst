@@ -1377,11 +1377,11 @@ upatch format, metadata and writers
      - Every file: the header is read from a buffer of exactly its size
        for files of any size
      - Reads no byte past the header; an accepted header has its magic,
-       version, zero reserved fields and a terminated name, a BPF or Java
-       payload, a signature, every section inside the file and behind
+       version, zero reserved fields and a terminated name, a BPF, Java
+       or Node.js payload, a signature, every section inside the file and behind
        the header; a BPF payload has a loader of whole aligned
-       instructions and a ``.rodata`` offset inside the data, a Java
-       payload data and none of the loader's fields; ``-ENOEXEC`` refuses
+       instructions and a ``.rodata`` offset inside the data, Java and Node.js
+       payloads have data and none of the loader's fields; ``-ENOEXEC`` refuses
        an unsigned BPF object and no other header
    * - ``upatch-signed-sections``
      - ``parse_signed_sections()``
@@ -1390,7 +1390,8 @@ upatch format, metadata and writers
        where the trailer begins, so that the signed trailer gives the
        length of the data, each section inside the data below the
        directory; none of a directory with a reserved word set or a tag
-       unknown or repeated; nothing kept on refusal
+       unknown or repeated; nothing kept on refusal; a Node.js module
+       has no NUL bytes
    * - ``upatch-signed-name``
      - The ``NAME`` and ``DECODERS`` sections of
        ``parse_signed_sections()``

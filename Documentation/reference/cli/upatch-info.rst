@@ -33,12 +33,12 @@ The human output has these parts:
 
 - the path, name, type (``load`` or ``unload``), payload type, format
   version, payload digest and file size
-- the loader, which a Java upatch has none of: offset and length of its
+- the loader, present for BPF upatches: offset and length of its
   instructions, the log buffer size, and offset and length of its data
 - the signature: offset and length
 - the signed sections: the name, the length of the attach metadata, the
-  length of a Java load's agent jar and, for a directive, the
-  expected payload digest
+  length of the agent jar or CommonJS module, and the expected payload
+  digest for an unload directive
 - the decoders: target upatch and map, language and API version, input
   format, export signal (``log`` or ``metric``) and source
 
@@ -73,7 +73,8 @@ Options
        with ``language``, ``api_version``, ``input_format``,
        ``export_signal``, ``upatch`` (``null`` when the manifest names
        none), ``map``, ``source_file``, ``entrypoint`` and
-       ``source_len``.
+       ``source_len``. Node.js artifacts also carry ``module_len``, which
+       is zero for an unload directive.
 
 Exit status
 -----------
