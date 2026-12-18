@@ -29,6 +29,7 @@
 #include "json.h"
 #include "malloc.h"
 #include "node_inspector.h"
+#include "paths.h"
 #include "upatch.h"
 
 #define NODE_INSPECTOR_PORT	9229
@@ -106,7 +107,7 @@ static bool exact_argv(const __u8 *data, size_t len, __u16 *port)
 	return arg && *arg && *arg != '-';
 }
 
-static bool no_node_options(const __u8 *data, size_t len, __u16 *port)
+static bool supported_node_options(const __u8 *data, size_t len, __u16 *port)
 {
 	const char *p = (const char *)data, *end = p + len;
 
@@ -116,7 +117,8 @@ static bool no_node_options(const __u8 *data, size_t len, __u16 *port)
 
 		if (!nul)
 			return false;
-		if (str_skip_prefix(&value, "NODE_OPTIONS=") && *value)
+		if (str_skip_prefix(&value, "NODE_OPTIONS=") && *value &&
+		    strcmp(value, "--require=" NODE_STARTUP_PATH))
 			return false;
 		p = nul + 1;
 	}
@@ -169,7 +171,8 @@ static int node_process_open(struct node_process *process, pid_t pid)
 		return -ENOEXEC;
 	ret = check_proc_file(process->proc, "cmdline", exact_argv, &process->port);
 	if (!ret)
-		ret = check_proc_file(process->proc, "environ", no_node_options, NULL);
+		ret = check_proc_file(process->proc, "environ",
+				      supported_node_options, NULL);
 	if (ret)
 		return ret;
 	process->saved_net = open("/proc/thread-self/ns/net", O_RDONLY | O_CLOEXEC);

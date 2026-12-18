@@ -461,7 +461,9 @@ signed config image.
    * - ``t3125-node-runtime``
      - The native connector discovers two bare Node.js processes in one
        isolated network namespace. A signed module reports, enforces
-       and removes its hook on both original processes.
+       and removes its hook on both original processes. A live attach
+       also changes the mode and removes a hook applied by the startup
+       preload, without restarting its process.
    * - ``t3131-plain-bpf-refused``
      - ``upatch load`` refuses an unsigned BPF object from ``build
        --bpf`` in its parse phase as ``parser_rejected`` with

@@ -66,9 +66,10 @@ See :doc:`/reference/cli/upatch-node-attach` for selection and Inspector
 port limits.
 
 To switch modes without restarting a selected process, change
-``node.mode`` in the active configuration and run the same attach again.
-Run with ``--remove`` before unloading the signed artifact if the hook
-needs to be removed from an existing process.
+``node.mode`` in the active configuration and run the attach command.
+This also updates a hook activated by the startup preload in the main
+isolate. Run with ``--remove`` before unloading the signed artifact to
+remove the hook from an existing process.
 
 Write a module
 --------------

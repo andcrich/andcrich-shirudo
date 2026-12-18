@@ -58,9 +58,10 @@ Description
 
 The command verifies the installed artifact against the register and the
 enrolled keyring. It selects a Node.js process launched with a script,
-with no options before that script except a fixed loopback ``--inspect-port``,
-and with an empty ``NODE_OPTIONS``. It enters
-the process's network namespace and signals it to open the Inspector on
+with no options before that script except a fixed loopback ``--inspect-port``.
+The process can set ``NODE_OPTIONS`` to Shirudo's startup preload
+``--require=/run/shirudo-node/startup.cjs`` or leave it empty. The command
+enters the process's network namespace and signals it to open the Inspector on
 its default loopback port ``9229`` or a port configured at launch with
 ``--inspect-port=127.0.0.1:<port>``. An occupied port prevents the signal.
 Shirudo requires a known port. Node.js also accepts port ``0`` to choose

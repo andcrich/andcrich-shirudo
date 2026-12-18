@@ -22,9 +22,10 @@ done
 
 WORK=$(mktemp -d)
 UNIT="shirudo-test-node-runtime-$$"
+PRELOAD_UNIT="shirudo-test-node-preload-$$"
 
 cleanup() {
-	systemctl stop "$UNIT.service" >/dev/null 2>&1 || true
+	systemctl stop "$UNIT.service" "$PRELOAD_UNIT.service" >/dev/null 2>&1 || true
 	"$SHIRUDO_BIN" upatch unload "$UNLOAD" >/dev/null 2>&1 || true
 	"$SHIRUDO_BIN" image update "$CONFIGS/config-a" >/dev/null 2>&1 || true
 	"$SHIRUDO_BIN" upatch reconcile >/dev/null 2>&1 || true
@@ -50,13 +51,27 @@ printf '%s\n' "$one" "$two" >"$1/pids"
 wait
 SH
 
+cat >"$WORK/preload.sh" <<'SH'
+set -eu
+ip link set lo up
+printf '%s\n' "$$" >"$1/preloaded.pid"
+NODE_OPTIONS=--require=/run/shirudo-node/startup.cjs \
+	exec node "$1/app.cjs" "$1/preloaded"
+SH
+
 wait_mode() {
+	expected=$1
+	shift
 	i=0
 	while [ "$i" -lt 50 ]; do
-		if grep -qxF "$1" "$WORK/one" 2>/dev/null &&
-		   grep -qxF "$1" "$WORK/two" 2>/dev/null; then
-			return 0
-		fi
+		matches=1
+		for output; do
+			if ! grep -qxF "$expected" "$output" 2>/dev/null; then
+				matches=0
+				break
+			fi
+		done
+		[ "$matches" -eq 0 ] || return 0
 		i=$((i + 1))
 		sleep .1
 	done
@@ -65,7 +80,7 @@ wait_mode() {
 
 systemd-run --quiet --collect --unit="$UNIT" unshare --net \
 	sh "$WORK/start.sh" "$WORK" || test_skip_all "cannot start isolated Node.js processes"
-wait_mode off || test_skip_all "Node.js processes did not start"
+wait_mode off "$WORK/one" "$WORK/two" || test_skip_all "Node.js processes did not start"
 pid=$(sed -n '1p' "$WORK/pids")
 group=$(sed -n 's/^0:://p' "/proc/$pid/cgroup")
 [ -n "$group" ] || test_skip_all "no cgroup v2"
@@ -78,19 +93,34 @@ test_expect_success 'a signed upatch reaches two bare Node.js processes in one n
 	"$SHIRUDO_BIN" image update "$CONFIGS/config-node-report" &&
 	"$SHIRUDO_BIN" upatch load "$LOAD" &&
 	attach &&
-	wait_mode report
+	wait_mode report "$WORK/one" "$WORK/two"
 '
 
 test_expect_success 'native attachment switches the original processes to enforce' '
 	"$SHIRUDO_BIN" image update "$CONFIGS/config-node-enforce" &&
 	attach &&
-	wait_mode enforce &&
+	wait_mode enforce "$WORK/one" "$WORK/two" &&
 	[ "$(sed -n "1p" "$WORK/pids")" = "$pid" ]
 '
 
 test_expect_success 'native removal disables the hook without restarting either process' '
 	attach --remove &&
-	wait_mode off &&
+	wait_mode off "$WORK/one" "$WORK/two"
+'
+
+test_expect_success 'live attachment changes and removes a hook applied at startup' '
+	"$SHIRUDO_BIN" image update "$CONFIGS/config-node-report" &&
+	"$SHIRUDO_BIN" upatch reconcile &&
+	systemd-run --quiet --collect --unit="$PRELOAD_UNIT" unshare --net \
+		sh "$WORK/preload.sh" "$WORK" &&
+	wait_mode report "$WORK/preloaded" &&
+	preloaded_pid=$(cat "$WORK/preloaded.pid") &&
+	"$SHIRUDO_BIN" image update "$CONFIGS/config-node-enforce" &&
+	"$SHIRUDO_BIN" upatch node-attach "$NAME" --pid "$preloaded_pid" &&
+	wait_mode enforce "$WORK/preloaded" &&
+	"$SHIRUDO_BIN" upatch node-attach "$NAME" --pid "$preloaded_pid" --remove &&
+	wait_mode off "$WORK/preloaded" &&
+	kill -0 "$preloaded_pid" &&
 	"$SHIRUDO_BIN" upatch unload "$UNLOAD"
 '
 
