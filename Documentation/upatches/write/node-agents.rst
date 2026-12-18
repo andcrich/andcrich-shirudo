@@ -54,6 +54,22 @@ needs its launch configuration corrected. The preload records module
 failures and lets the application continue. Check the workload's logs
 before relying on enforcing mode.
 
+Attach to a running process
+---------------------------
+
+Set ``node.runtime = true`` in the authenticated configuration and load
+the signed upatch. Run ``shirudo upatch node-attach`` with its name and a
+host PID or a workload's cgroup v2 path. The process may have started
+before Shirudo loaded the upatch. With a cgroup, the command discovers
+the eligible processes directly in that cgroup at the time of the pass.
+See :doc:`/reference/cli/upatch-node-attach` for selection and Inspector
+port limits.
+
+To switch modes without restarting a selected process, change
+``node.mode`` in the active configuration and run the same attach again.
+Run with ``--remove`` before unloading the signed artifact if the hook
+needs to be removed from an existing process.
+
 Write a module
 --------------
 

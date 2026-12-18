@@ -36,6 +36,7 @@ enum node_patch_mode {
 struct config {
 	bool		node_valid;
 	bool		node_startup;
+	bool		node_runtime;
 	enum node_patch_mode node_mode;
 	__u64		eventlog_max_bytes;	/* 0 = unlimited */
 	/*

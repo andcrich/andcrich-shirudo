@@ -912,7 +912,13 @@ build_node_fixture()
 	local trusted="$FIXTURE_WORK/trusted"
 	local payload
 
-	printf "%s\n" "exports.apply = () => 'applied';" >"$out.cjs"
+	cat >"$out.cjs" <<-'NODE'
+		exports.apply = ({ mode }) => {
+		  globalThis.shirudoTestMode = mode;
+		  return 'applied';
+		};
+		exports.remove = () => { delete globalThis.shirudoTestMode; };
+	NODE
 	"$builder" "$out.cjs" -o "$out.upatch" \
 		--key "$trusted/signing_key.pem" --cert "$trusted/cert.der"
 	payload="$("$REPO_ROOT/shirudo" upatch info "$out.upatch" --json |

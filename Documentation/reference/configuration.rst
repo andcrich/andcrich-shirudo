@@ -174,6 +174,10 @@ Settings
      - ``true`` or ``false``
      - ``false``
      - Config image
+   * - ``node.runtime``
+     - ``true`` or ``false``
+     - ``false``
+     - Config image
    * - ``node.mode``
      - ``report`` or ``enforce``
      - ``report``
@@ -329,7 +333,7 @@ On a target, the effective settings combine the files as follows:
 - ``tpm.owner_auth``, ``tpm.tcti`` and ``tls.classical_hosts`` come from
   the bootstrap. The config image cannot carry them.
 - ``eventlog.max_bytes``, ``map_export.*``, ``enroll.*`` and
-  ``tenant.*``, ``node.startup`` and ``node.mode`` come from the config image.
+  ``tenant.*``, ``node.startup``, ``node.runtime`` and ``node.mode`` come from the config image.
   A value in a bootstrap file applies only while no config image is
   active, as for ``status`` during an activation it cannot verify.
 - On a host without a config image, ``SHIRUDO_TPM_TCTI`` and
@@ -398,7 +402,7 @@ PCR. They refuse the image when:
 - a line is longer than 1023 bytes or contains a NUL byte (``E2BIG``);
 - a non-blank line that is not a comment has no ``=`` (``EINVAL``);
 - a key is none of ``eventlog.max_bytes``, ``map_export.*``,
-  ``enroll.*``, ``tenant.*``, ``node.startup`` and ``node.mode`` (``EPERM``);
+  ``enroll.*``, ``tenant.*``, ``node.startup``, ``node.runtime`` and ``node.mode`` (``EPERM``);
 - ``eventlog.max_bytes`` is not a decimal integer (``EINVAL``);
 - the map export, enrollment or Node.js settings are invalid (``EINVAL``).
 

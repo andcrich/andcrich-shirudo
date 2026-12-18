@@ -199,7 +199,8 @@ static int validate_settings(int root_fd)
 		} else if (!str_has_prefix(p, "map_export.") &&
 			   !str_has_prefix(p, "enroll.") &&
 			   !str_has_prefix(p, "tenant.") &&
-			   strcmp(p, "node.startup") && strcmp(p, "node.mode")) {
+			   strcmp(p, "node.startup") && strcmp(p, "node.mode") &&
+			   strcmp(p, "node.runtime")) {
 			ret = -EPERM;
 			break;
 		}

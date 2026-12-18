@@ -458,6 +458,10 @@ signed config image.
      - A signed Node.js upatch extends the register and publishes its
        sealed module. Reconcile switches the startup manifest to enforce.
        A signed unload removes both the archive and the module.
+   * - ``t3125-node-runtime``
+     - The native connector discovers two bare Node.js processes in one
+       isolated network namespace. A signed module reports, enforces
+       and removes its hook on both original processes.
    * - ``t3131-plain-bpf-refused``
      - ``upatch load`` refuses an unsigned BPF object from ``build
        --bpf`` in its parse phase as ``parser_rejected`` with

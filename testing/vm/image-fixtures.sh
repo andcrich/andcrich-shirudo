@@ -258,7 +258,7 @@ for name in config-boot-keys config-live-new-key config-live-revoke-a config-rsa
 				"$root/etc/shirudo/bpm/upatch-tree.conf"
 		;;
 	config-node-report|config-node-enforce)
-		printf 'node.startup = true\nnode.mode = %s\n' "${name#config-node-}" \
+		printf 'node.startup = true\nnode.runtime = true\nnode.mode = %s\n' "${name#config-node-}" \
 			>"$root/etc/shirudo/shirudo.conf"
 		;;
 	config-otel)

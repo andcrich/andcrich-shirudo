@@ -36,6 +36,7 @@ install beside ``shirudo``.
    upatch-get
    upatch-map
    upatch-reconcile
+   upatch-node-attach
    bpm
    bpm-config
    bpm-install

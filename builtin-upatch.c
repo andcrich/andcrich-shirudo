@@ -50,6 +50,7 @@
 #include "util/io.h"
 #include "util/java_agent.h"
 #include "util/node_agent.h"
+#include "util/node_inspector.h"
 #include "util/json.h"
 #include "util/kernel_abi.h"
 #include "util/identity.h"
@@ -6044,6 +6045,235 @@ done:
 	return ret;
 }
 
+enum node_attach_opt {
+	NODE_ATTACH_PID,
+	NODE_ATTACH_CGROUP,
+	NODE_ATTACH_SHARED_NET,
+	NODE_ATTACH_REMOVE,
+};
+
+static const struct opt_spec node_attach_opts[] = {
+	[NODE_ATTACH_PID] = { "--pid", 0, 0, "<pid>",
+		"the Node.js process ID as seen by shirudo" },
+	[NODE_ATTACH_CGROUP] = { "--cgroup", 0, 0, "<path>",
+		"discover Node.js processes directly in a cgroup v2 workload" },
+	[NODE_ATTACH_SHARED_NET] = { "--shared-netns", 0, 0, NULL,
+		"allow the process to share shirudo's network namespace" },
+	[NODE_ATTACH_REMOVE] = { "--remove", 0, 0, NULL,
+		"remove the in-process hook before unloading its artifact" },
+};
+
+static const struct help_section node_attach_sections[] = {
+	HELP_OPTIONS("options:", node_attach_opts),
+};
+
+static const struct help node_attach_help = {
+	.usage = "shirudo upatch node-attach <name> (--pid <pid> | --cgroup <path>) [--shared-netns] [--remove]",
+	.summary = "Apply a measured Node.js upatch to selected running processes.",
+	.sections = node_attach_sections,
+	.n_sections = ARRAY_SIZE(node_attach_sections),
+};
+
+static int node_attach_archive(const char *name, struct upatch *u)
+{
+	char payload_hex[2 * UPATCH_PAYLOAD_HASH_LEN + 1];
+	__u8 payload[UPATCH_PAYLOAD_HASH_LEN];
+	struct measured_set *set;
+	int ret;
+
+	ret = measured_set_boot(&set);
+	if (ret)
+		return ret;
+	ret = node_archive_payload(name, payload);
+	if (!ret) {
+		hex_encode(payload, sizeof(payload), payload_hex);
+		if (!measured_holds(set, name, payload_hex))
+			ret = -ESTALE;
+	}
+	measured_set_free(set);
+	if (ret)
+		return ret;
+	ret = upatch_archive_verify(name, payload, u);
+	if (ret)
+		return ret;
+	if (u->hdr.type != UPATCH_TYPE_NODE || upatch_is_unload(u))
+		ret = -EBADMSG;
+	else
+		ret = upatch_agent_verify(u);
+	if (ret)
+		upatch_close(u);
+	return ret;
+}
+
+static int attach_node_pid(const struct upatch *u, const char *name, pid_t pid,
+			   const char *mode, bool shared, const char *cgroup)
+{
+	struct node_attach_result result;
+	int ret;
+
+	ret = node_inspector_apply(pid, u, mode, shared, cgroup, &result);
+	if (result.signaled && !result.closed)
+		pr_err("upatch node-attach: pid %d: Inspector closure could not be verified", pid);
+	if (!ret)
+		pr_audit("upatch node-attach: %s pid %d mode %s result %s",
+			 name, pid, mode, result.applicable ?
+			 (!strcmp(mode, "off") ? "removed" : "applied") : "not_applicable");
+	if (result.signaled && !result.closed)
+		return -ENOTRECOVERABLE;
+	return ret;
+}
+
+static int node_cgroup_file(const char *path)
+{
+	int root, group, fd;
+
+	root = open("/sys/fs/cgroup", O_PATH | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+	if (root < 0)
+		return -errno;
+	group = open_beneath_same_mount(root, path + 1, O_PATH | O_DIRECTORY);
+	close(root);
+	if (group < 0)
+		return group;
+	fd = open_beneath_same_mount(group, "cgroup.procs", O_RDONLY);
+	close(group);
+	return fd;
+}
+
+static int attach_node_cgroup(const struct upatch *u, const char *name,
+			      const char *path, const char *mode, bool shared)
+{
+	size_t capacity = 0;
+	char *line = NULL;
+	int fd, ret, failed = 0;
+	FILE *pids;
+	int attached = 0;
+
+	fd = node_cgroup_file(path);
+	if (fd < 0)
+		return fd;
+	pids = fdopen(fd, "r");
+	if (!pids) {
+		ret = -errno;
+		close(fd);
+		return ret;
+	}
+	while ((ret = read_text_line(pids, &line, &capacity, 32)) > 0) {
+		size_t len = strlen(line);
+		__u64 pid;
+
+		if (len && line[len - 1] == '\n')
+			len--;
+		if (parse_u64(line, len, INT_MAX, &pid) || pid < 2)
+			continue;
+		ret = attach_node_pid(u, name, (pid_t)pid, mode, shared, path);
+		if (ret == -ENOEXEC || ret == -ESRCH || ret == -ENOENT || ret == -EXDEV)
+			continue;
+		if (ret) {
+			pr_err("upatch node-attach: %s pid %llu: %s", name, pid, strerror(-ret));
+			if (!failed)
+				failed = ret;
+			if (ret == -ENOTRECOVERABLE)
+				break;
+		} else {
+			attached++;
+		}
+	}
+	xfree(line, capacity);
+	fclose(pids);
+	pr_info("upatch node-attach: %s cgroup %s: %d processes reached", name, path,
+		attached);
+	return failed ? failed : min(ret, 0);
+}
+
+static int node_attach_selected(const char *name, pid_t pid, const char *cgroup,
+				bool shared, bool remove)
+{
+	struct config cfg __cleanup(config_clear);
+	struct upatch u;
+	const char *mode;
+	int lock, ret;
+
+	ret = config_load(&cfg);
+	if (ret)
+		return ret;
+	if (!cfg.node_valid || !cfg.node_runtime) {
+		pr_err("upatch node-attach: enable node.runtime in the authenticated configuration");
+		return -EACCES;
+	}
+
+	lock = eventlog_lock();
+	if (lock < 0)
+		return lock;
+	ret = node_attach_archive(name, &u);
+	if (ret)
+		goto out;
+	mode = cfg.node_mode == NODE_PATCH_ENFORCE ? "enforce" : "report";
+	if (remove)
+		mode = "off";
+	if (cgroup)
+		ret = attach_node_cgroup(&u, name, cgroup, mode, shared);
+	else
+		ret = attach_node_pid(&u, name, pid, mode, shared, NULL);
+	upatch_close(&u);
+out:
+	eventlog_unlock(lock);
+	return ret;
+}
+
+static int cmd_node_attach(int argc, const char **argv)
+{
+	bool shared = false, remove = false;
+	const char *name = NULL, *cgroup = NULL;
+	struct opt_parser p;
+	__u64 pid = 0;
+	int opt, ret;
+
+	OPT_INIT(&p, "upatch node-attach", node_attach_opts, &node_attach_help, argc,
+		 argv, 1);
+	for (opt = opt_next(&p); opt != OPT_END; opt = opt_next(&p)) {
+		switch (opt) {
+		case NODE_ATTACH_PID:
+			if (parse_u64(p.value, strlen(p.value), INT_MAX, &pid) || pid < 2) {
+				opt_usage(&p, "--pid requires a process ID of at least 2");
+				return EXIT_USAGE;
+			}
+			break;
+		case NODE_ATTACH_CGROUP:
+			if (p.value[0] != '/' || !p.value[1]) {
+				opt_usage(&p, "--cgroup requires an absolute non-root cgroup path");
+				return EXIT_USAGE;
+			}
+			cgroup = p.value;
+			break;
+		case NODE_ATTACH_SHARED_NET:
+			shared = true;
+			break;
+		case NODE_ATTACH_REMOVE:
+			remove = true;
+			break;
+		case OPT_ARG:
+			if (name) {
+				opt_usage(&p, "unexpected argument '%s'", p.value);
+				return EXIT_USAGE;
+			}
+			name = p.value;
+			break;
+		case OPT_DONE:
+			return 0;
+		default:
+			return EXIT_USAGE;
+		}
+	}
+	if (!name || !upatch_name_valid(name) || (!!pid == !!cgroup)) {
+		opt_usage(&p, "takes a upatch name and either --pid or --cgroup");
+		return EXIT_USAGE;
+	}
+	ret = node_attach_selected(name, (pid_t)pid, cgroup, shared, remove);
+	if (ret)
+		pr_err("upatch node-attach: %s: %s", name, strerror(-ret));
+	return ret ? 1 : 0;
+}
+
 static const struct help_item upatch_subcmds[] = {
 	{ "load",   "load a signed .upatch and measure it (target)" },
 	{ "unload", "apply a signed unload directive and measure it (target)" },
@@ -6052,6 +6282,7 @@ static const struct help_item upatch_subcmds[] = {
 	{ "get",    "describe a loaded upatch (target)" },
 	{ "map",    "show or export the maps of loaded upatches (target)" },
 	{ "reconcile", "refresh XDP links and Node.js startup upatches (target)" },
+	{ "node-attach", "apply a measured Node.js upatch to a running process (target)" },
 };
 
 static const struct help_section upatch_help_sections[] = {
@@ -6101,5 +6332,7 @@ int cmd_upatch(int argc, const char **argv)
 		return cmd_upatch_map(argc - 1, argv + 1);
 	if (strcmp(canonical, "reconcile") == 0)
 		return cmd_upatch_reconcile(argc - 1, argv + 1);
+	if (!strcmp(canonical, "node-attach"))
+		return cmd_node_attach(argc - 1, argv + 1);
 	return EXIT_USAGE;	/* unreachable */
 }

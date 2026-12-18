@@ -60,8 +60,8 @@ TARGET_SYSTEM_LIBDIR ?= $(firstword \
 
 OPENSSL_PKG_CONFIG_PATH := $(TARGET_OPENSSL_PREFIX)/lib/pkgconfig
 
-# shirudo's clients speak HTTPS to OCI registries and OTLP/S3 endpoints
-# and nothing else. Pin every optional libcurl dependency off so the
+# Remote endpoints use HTTPS. The Node.js Inspector client uses HTTP and
+# WebSockets on loopback. Pin every optional libcurl dependency off so the
 # static closure does not change with the build host's -dev packages
 # (zlib stays: it is already part of the target runtime archives).
 CURL_FEATURE_FLAGS ?= \
@@ -70,7 +70,7 @@ CURL_FEATURE_FLAGS ?= \
 	--disable-dateparse --disable-doh \
 	--disable-form-api --disable-get-easy-options --disable-headers-api \
 	--disable-hsts --disable-ipfs --disable-mime --disable-netrc \
-	--disable-websockets --disable-ares --enable-threaded-resolver \
+	--enable-websockets --disable-ares --enable-threaded-resolver \
 	--without-libpsl --without-brotli --without-zstd \
 	--without-nghttp2 --without-nghttp3 --without-ngtcp2 \
 	--without-libidn2 --without-librtmp --without-libssh2 \
@@ -156,7 +156,7 @@ $(OPENSSL_STAMP):
 	@$(MAKE) -C "$(OPENSSL_SOURCE)" DESTDIR= install_sw
 	@touch "$@"
 
-$(CURL_STAMP): $(OPENSSL_STAMP)
+$(CURL_STAMP): $(OPENSSL_STAMP) Makefile.target-deps
 	@mkdir -p "$(TARGET_SOURCE_DIR)" "$(TARGET_CURL_PREFIX)"
 	$(call fetch-source,https://curl.se/download/curl-$(CURL_VERSION).tar.xz,$(CURL_TARBALL),$(CURL_SHA256))
 	@rm -rf "$(CURL_SOURCE)"

@@ -96,7 +96,7 @@ VM_KERNEL_STAMP := $(VM_KERNEL_ARTIFACT_DIR)/$(VM_KERNEL_IMAGE_NAME).sha256sum
 TEST_VM_BUNDLE_STAMP := $(TEST_VM_BUNDLE_DIR)/.stamp
 TEST_VM_BUNDLE_SOURCES := $(sort $(wildcard \
 	$(ROOT)/*.c $(ROOT)/*.h $(ROOT)/include/shirudo/*.h \
-	$(ROOT)/util/*.c $(ROOT)/util/*.h \
+	$(ROOT)/util/*.c $(ROOT)/util/*.h $(ROOT)/util/*.cjs \
 	$(ROOT)/bpf/*.c $(ROOT)/bpf/lib/*.h \
 	$(ROOT)/tools/shirudo-build/*.c $(ROOT)/tools/shirudo-build/*.h \
 	$(ROOT)/vendor/libbpf/bpf/*.c $(ROOT)/vendor/libbpf/bpf/*.h \

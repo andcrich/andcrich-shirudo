@@ -36,6 +36,10 @@ if (mode === 'report' || mode === 'enforce') {
       const result = patch.apply({ mode, require: appRequire });
       if (result !== 'applied' && result !== 'not_applicable')
         throw Error('expected applied or not_applicable');
+      if (result === 'applied') {
+        const registry = globalThis[Symbol.for('shirudo.node.upatches')] ??= new Map();
+        registry.set(name, { digest: payload, mod: { exports: patch } });
+      }
       report(name, result);
     } catch (error) {
       report(name, 'failed', error?.code ?? error?.message ?? String(error));

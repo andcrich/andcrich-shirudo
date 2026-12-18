@@ -251,6 +251,7 @@ UTIL_SRCS := \
     util/measured.c \
     util/java_agent.c \
     util/node_agent.c \
+    util/node_inspector.c \
     util/keyring.c \
     util/keys.c \
     util/identity.c \
@@ -1459,6 +1460,7 @@ $(FUZZ_OUT)/fuzz-upatch-info: testing/fuzz/fuzz-upatch-info.c $(FUZZ_BASE) \
                               util/help.c util/identity.c util/initrd.c \
                               util/io.c util/java_agent.c util/kernel_abi.c \
                               util/node_agent.c util/node-startup.cjs \
+                              util/node_inspector.c \
                               util/keyring.c util/keys.c util/measured.c \
                               util/nv_writer.c \
                               util/options.c util/paths.c util/report.c \

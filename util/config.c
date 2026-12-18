@@ -277,6 +277,10 @@ static int config_parse(struct config *cfg, FILE *f,
 			if (!parse_bool(val, &cfg->node_startup))
 				setting_bad(&cfg->node_valid, key, val,
 					    "expected true or false");
+		} else if (!strcmp(key, "node.runtime")) {
+			if (!parse_bool(val, &cfg->node_runtime))
+				setting_bad(&cfg->node_valid, key, val,
+					    "expected true or false");
 		} else if (!strcmp(key, "node.mode")) {
 			if (!strcmp(val, "report"))
 				cfg->node_mode = NODE_PATCH_REPORT;

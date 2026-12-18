@@ -77,7 +77,7 @@ LDFLAGS="-L$openssl/lib" \
 	--disable-dateparse --disable-doh \
 	--disable-form-api --disable-get-easy-options --disable-headers-api \
 	--disable-hsts --disable-ipfs --disable-mime --disable-netrc \
-	--disable-websockets --disable-ares --enable-threaded-resolver \
+	--enable-websockets --disable-ares --enable-threaded-resolver \
 	--without-libpsl --without-brotli --without-zstd \
 	--without-nghttp2 --without-nghttp3 --without-ngtcp2 \
 	--without-libidn2 --without-librtmp --without-libssh2 \
