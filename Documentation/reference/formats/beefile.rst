@@ -191,9 +191,10 @@ reproducers.
 ``[[upatches]]``
 ~~~~~~~~~~~~~~~~
 
-One table per upatch to build. ``bpm build`` compiles a ``.bpf.c``,
-signs the object into a load artifact and generates its unload directive
-from the artifact's payload digest, so a package always ships both.
+One table per upatch to build. ``bpm build`` compiles BPF source files,
+signs each object, agent jar or CommonJS module into a load artifact
+and generates an unload directive from its payload digest. A package
+ships both artifacts.
 
 .. list-table::
    :header-rows: 1
@@ -207,17 +208,16 @@ from the artifact's payload digest, so a package always ships both.
      - string
      - yes
      - A ``.bpf.c``, ``.bpf.o`` or ``.o`` file inside the package
-       directory, or a ``.jar`` for a Java upatch, under the same rules as
-       a file ``source``. The upatch name is its base name without
-       ``.bpf.c``, ``.bpf.o``, ``.o`` or ``.jar``. There is no key to set
-       another name.
+       directory, a ``.jar`` for a Java upatch, or a ``.cjs`` for a Node.js
+       upatch, under the same rules as a file ``source``. The source's
+       base name without its suffix is the upatch name.
    * - ``type``
      - string
      - no
-     - ``bpf``, the default, or ``java``, in any case. A ``java`` upatch
-       signs its ``.jar`` source as a Java agent (see
-       :doc:`/reference/cli/build`) and takes no ``[[upatches.rodata]]``
-       or ``[[upatches.policy]]``.
+     - ``bpf``, the default, ``java`` or ``node``, in any case. Java and
+       Node.js upatches sign their source directly (see
+       :doc:`/reference/cli/build`). The ``[[upatches.rodata]]`` and
+       ``[[upatches.policy]]`` tables apply to BPF upatches.
    * - ``load_target``
      - string
      - no

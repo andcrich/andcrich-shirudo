@@ -1028,18 +1028,21 @@ unload later refuses for the section it lacks, and
 #. Each entry has ``reserved`` 0 and a section that ends at or before
    ``dir_off``.
 #. Each tag is ``NAME``, ``UPGM``, ``UNLD``, ``DCDB``, ``SHPL``, ``PTYP``
-   or ``JAVA``, and appears at most once.
+   ``JAVA`` or ``NODE``, and appears at most once.
 #. ``NAME`` is 256 bytes and contains a NUL. ``UPGM`` is not empty.
-   ``UNLD`` is 32 bytes. ``PTYP`` is 4 bytes. ``JAVA`` is not empty.
+   ``UNLD`` is 32 bytes. ``PTYP`` is 4 bytes. ``JAVA`` and ``NODE`` are
+   nonempty. ``NODE`` contains no NUL bytes.
 #. ``DCDB`` has magic ``DCDB``, version 1, at least one entry, all entries
    inside the section, NUL-terminated strings, non-zero ``language``,
    ``api_version``, ``input_format`` and ``export_signal``, and each source
    inside the section behind the entries.
 
 Last, the reader rejects the file unless the header ``type`` equals the
-``PTYP`` value, or is 1 where the sections carry no ``PTYP``. A Java file
-whose directory is malformed is therefore rejected rather than read with
-no sections.
+``PTYP`` value, or is 1 where the sections carry no ``PTYP``. A malformed
+directory therefore makes Java and Node.js artifacts invalid. For a
+Node.js artifact, the signed name must match the header name. The
+artifact must carry ``NODE`` for a load and ``UNLD`` for an unload,
+with no sections beyond those listed under `Node.js payloads`_.
 
 CBMC proves these checks of the reader for every header, of a file of
 any size, and for the signed sections, decoders, policy labels and

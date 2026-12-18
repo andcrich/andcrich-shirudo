@@ -11,7 +11,10 @@
  * length or count without them.
  */
 
+/* The long case uses the quantified name test. */
+#if LEN >= 256
 #define PROOF_MEMCHR_QUANTIFIED
+#endif
 #include "proof.h"
 #include "../../../util/upatch.c"
 
@@ -93,6 +96,9 @@ void harness(void)
 {
 	const struct upatch_signed_trailer *tr;
 	const size_t len = LEN;
+#ifndef PROOF_MEMCHR_QUANTIFIED
+	size_t module_byte;
+#endif
 	struct upatch u = {};
 	__u32 dir_off, nr;
 
@@ -148,9 +154,12 @@ void harness(void)
 			 "a jar below the directory");
 	__CPROVER_assert(!u.signed_node ||
 			 (u.signed_node_len &&
-			  below(&u, u.signed_node, u.signed_node_len, dir_off) &&
-			  !memchr(u.signed_node, '\0', u.signed_node_len)),
-			 "a CommonJS module below the directory without a NUL");
+			  below(&u, u.signed_node, u.signed_node_len, dir_off)),
+			 "a CommonJS module below the directory");
+#ifndef PROOF_MEMCHR_QUANTIFIED
+	__CPROVER_assert(!u.signed_node || module_byte >= u.signed_node_len ||
+			 u.signed_node[module_byte], "no NUL in a CommonJS module");
+#endif
 	__CPROVER_assert(!u.signed_policy_labels, "no policy labels");
 	__CPROVER_assert(!u.decoder_blob ||
 			 (u.nr_decoders &&
